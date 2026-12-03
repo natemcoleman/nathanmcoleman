@@ -10,8 +10,8 @@ export function createEarthTheater(scene) {
   let cachedGlobalImg = null;
   let cachedGlobalUrl = null;
 
-  const SEGMENTS = 104;
-  const PATCH_METERS = 26000;
+  const SEGMENTS = 120;
+  const PATCH_METERS = 28000;
   const terrainGeo = new THREE.PlaneGeometry(PATCH_METERS, PATCH_METERS, SEGMENTS, SEGMENTS);
   terrainGeo.rotateX(-Math.PI / 2);
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array((SEGMENTS + 1) * (SEGMENTS + 1) * 3), 3));
@@ -37,6 +37,21 @@ export function createEarthTheater(scene) {
     return (((lon + 180) % 360) + 360) % 360 - 180;
   }
 
+  // Bilinear pixel lookup so terrain slopes are smooth and never stair-step
+  function sampleRawBilinear(u, v) {
+    const fx = THREE.MathUtils.clamp(u, 0, 1) * (width - 1);
+    const fy = THREE.MathUtils.clamp(v, 0, 1) * (height - 1);
+    const x0 = Math.floor(fx), y0 = Math.floor(fy);
+    const x1 = Math.min(width - 1, x0 + 1), y1 = Math.min(height - 1, y0 + 1);
+    const tx = fx - x0, ty = fy - y0;
+
+    const c00 = pixels[(y0 * width + x0) * 4];
+    const c10 = pixels[(y0 * width + x1) * 4];
+    const c01 = pixels[(y1 * width + x0) * 4];
+    const c11 = pixels[(y1 * width + x1) * 4];
+    return (c00 * (1 - tx) + c10 * tx) * (1 - ty) + (c01 * (1 - tx) + c11 * tx) * ty;
+  }
+
   function sampleElevationMeters(lat, lon) {
     if (!manifest || !pixels) return null;
 
@@ -45,22 +60,12 @@ export function createEarthTheater(scene) {
       const wLon = wrapLon180(lon);
       const u = (wLon + 180) / 360;
       const v = (90 - lat) / 180;
-      const px = Math.min(width - 1, Math.max(0, Math.floor(u * (width - 1))));
-      const py = Math.min(height - 1, Math.max(0, Math.floor(v * (height - 1))));
-      const val = pixels[(py * width + px) * 4]; // Grayscale 0..255 (0 = ocean)
-      if (val > 0) {
-        return Math.max(2.0, (val / 255) * manifest.maxElevM);
+      const val = sampleRawBilinear(u, v);
+      if (val > 2.0) {
+        return Math.max(1.5, (val / 255) * manifest.maxElevM);
       }
-      // Check immediate 1-pixel neighbors for shallow coastal shelf depth
-      for (let dy = -1; dy <= 1; dy++) {
-        const ny = py + dy;
-        if (ny < 0 || ny >= height) continue;
-        for (let dx = -1; dx <= 1; dx++) {
-          const nx = (px + dx + width) % width;
-          if (pixels[(ny * width + nx) * 4] > 0) return -12.0; // ~6.5 fathoms near beach
-        }
-      }
-      return -220.0; // ~120 fathoms open sea
+      // Smooth coastal shelf apron (val 0..2 from bilinear bleed near shore)
+      return -220.0 + (val / 2.0) * 212.0;
     }
 
     const u = (lon - manifest.minLon) / (manifest.maxLon - manifest.minLon);
@@ -75,8 +80,7 @@ export function createEarthTheater(scene) {
   }
 
   function buildCoastOverlayCanvas() {
-    const outW = 1024;
-    const outH = 1024;
+    const outW = 1024, outH = 1024;
     coastOverlayCanvas = document.createElement('canvas');
     coastOverlayCanvas.width = outW;
     coastOverlayCanvas.height = outH;
@@ -113,7 +117,8 @@ export function createEarthTheater(scene) {
 
     buildCoastOverlayCanvas();
     terrainMesh.visible = true;
-    lastMeshLat = null;
+    anchorLat = null;
+    anchorLon = null;
   }
 
   async function loadGlobalPng(pngUrl, regionConfig) {
@@ -178,28 +183,47 @@ export function createEarthTheater(scene) {
     return elev !== null && elev > 0.0;
   }
 
-  let lastMeshLat = null, lastMeshLon = null;
+  // Raycast along a compass bearing from the ship to find the first landfall (for Spyglass bearings)
+  function raycastLandAlongBearing(startLat, startLon, bearingRad, maxMeters = 22000) {
+    if (!manifest || !pixels) return null;
+    const cosLat = Math.cos(startLat * DEG2RAD);
+    const stepM = 250;
+    for (let d = 400; d <= maxMeters; d += stepM) {
+      const lat = startLat + (Math.cos(bearingRad) * d) / METERS_PER_DEG;
+      const lon = startLon + (Math.sin(bearingRad) * d) / (METERS_PER_DEG * cosLat);
+      const elev = sampleElevationMeters(lat, lon);
+      if (elev !== null && elev > 2.0) {
+        return { lat, lon, distMeters: d, elevM: Math.round(elev) };
+      }
+    }
+    return null;
+  }
+
+  // Lock terrain vertices to fixed world lat/lon coordinates so peaks NEVER morph as the ship moves
+  let anchorLat = null, anchorLon = null;
   function updateTerrainAroundShip(shipLat, shipLon) {
     if (!manifest || !pixels) return;
-    const moved = lastMeshLat === null
+    const distFromAnchor = anchorLat === null
       ? Infinity
-      : Math.hypot(...Object.values(latLonDeltaToMeters(shipLat, shipLon, lastMeshLat, lastMeshLon)));
+      : Math.hypot(...Object.values(latLonDeltaToMeters(shipLat, shipLon, anchorLat, anchorLon)));
 
-    if (moved > 500) {
-      lastMeshLat = shipLat;
-      lastMeshLon = shipLon;
+    if (distFromAnchor > 5500) {
+      // Snap anchor to a fixed 0.1° world grid
+      anchorLat = Math.round(shipLat * 10) / 10;
+      anchorLon = Math.round(shipLon * 10) / 10;
+
       const pos = terrainGeo.attributes.position;
       const col = terrainGeo.attributes.color;
-      const cosLat = Math.cos(shipLat * DEG2RAD);
+      const cosLat = Math.cos(anchorLat * DEG2RAD);
 
       for (let i = 0; i < pos.count; i++) {
         const vx = pos.getX(i);
         const vz = pos.getZ(i);
-        const vLat = shipLat - vz / METERS_PER_DEG;
-        const vLon = shipLon + vx / (METERS_PER_DEG * cosLat);
+        const vLat = anchorLat - vz / METERS_PER_DEG;
+        const vLon = anchorLon + vx / (METERS_PER_DEG * cosLat);
         const elevM = sampleElevationMeters(vLat, vLon);
 
-        const y = elevM > -12 ? Math.max(-10, elevM * 0.65) : -16;
+        const y = elevM > -8 ? Math.max(-10, elevM * 0.65) : -16;
         pos.setY(i, y);
 
         if (elevM <= 2.5) col.setXYZ(i, 0.85, 0.76, 0.56);
@@ -210,11 +234,11 @@ export function createEarthTheater(scene) {
       pos.needsUpdate = true;
       col.needsUpdate = true;
       terrainGeo.computeVertexNormals();
-      terrainMesh.position.set(0, 0, 0);
-    } else {
-      const { dx, dz } = latLonDeltaToMeters(lastMeshLat, lastMeshLon, shipLat, shipLon);
-      terrainMesh.position.set(dx, 0, dz);
     }
+
+    // Translate the rigid terrain mesh smoothly relative to the ship
+    const { dx, dz } = latLonDeltaToMeters(anchorLat, anchorLon, shipLat, shipLon);
+    terrainMesh.position.set(dx, 0, dz);
   }
 
   return {
@@ -227,6 +251,7 @@ export function createEarthTheater(scene) {
     clear,
     sampleElevationMeters,
     isLand,
+    raycastLandAlongBearing,
     updateTerrainAroundShip,
   };
 }
