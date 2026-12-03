@@ -366,21 +366,22 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
         }
       }
 
+      // Spyglass Triangulation Bearing Rays (drawn in both fictional and real-world theaters)
+      for (const ray of bearingRays) {
+        const p0 = latLonToXY(ray.originLat, ray.originLon);
+        const lenPx = 3.2 * pxPerDeg;
+        const x1 = p0.x + Math.sin(ray.bearingRad) * lenPx;
+        const y1 = p0.y - Math.cos(ray.bearingRad) * lenPx;
+        ctx.strokeStyle = 'rgba(30, 64, 175, 0.55)';
+        ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(x1, y1); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#1e3a8a';
+        ctx.beginPath(); ctx.arc(p0.x, p0.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+
       // Fictional Theater Islands (only when not using real NASA elevation theater)
       if (!useRealEarth) {
-        for (const ray of bearingRays) {
-          const p0 = latLonToXY(ray.originLat, ray.originLon);
-          const lenPx = 3.2 * pxPerDeg;
-          const x1 = p0.x + Math.sin(ray.bearingRad) * lenPx;
-          const y1 = p0.y - Math.cos(ray.bearingRad) * lenPx;
-          ctx.strokeStyle = 'rgba(30, 64, 175, 0.55)';
-          ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
-          ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(x1, y1); ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = '#1e3a8a';
-          ctx.beginPath(); ctx.arc(p0.x, p0.y, 2.5, 0, Math.PI * 2); ctx.fill();
-        }
-
         for (const isl of ISLANDS) {
           const p = latLonToXY(isl.lat, isl.lon);
           if (isl.charted) {
