@@ -141,6 +141,7 @@ async function activateTheaterById(id) {
     setTheaterBounds(m);
     fogGrid = createFogGrid(m.startLat, m.startLon);
     ship.resetPosition(m.startLat, m.startLon, 0.0);
+    gmtHours = (((11.7 - m.startLon / 15) % 24) + 24) % 24;
     document.getElementById('chart-theater-tag').textContent = `NAUTICAL CHART · ${m.title.toUpperCase()}`;
     document.getElementById('menu-theater-state').textContent = m.title.slice(0, 18);
     showToast(`Loaded ${m.title}!`);
@@ -154,6 +155,7 @@ async function activateTheaterById(id) {
     setTheaterBounds(m);
     fogGrid = createFogGrid(m.startLat, m.startLon);
     ship.resetPosition(m.startLat, m.startLon, 0.0);
+    gmtHours = (((11.7 - m.startLon / 15) % 24) + 24) % 24;
     document.getElementById('chart-theater-tag').textContent = `NAUTICAL CHART · ${m.title.toUpperCase()}`;
     document.getElementById('menu-theater-state').textContent = m.title.slice(0, 18);
     showToast(`Loaded ${m.title}!`);
@@ -176,6 +178,7 @@ theaterFolderInput.addEventListener('change', async () => {
   chart.clearAll();
   fogGrid = createFogGrid(m.startLat, m.startLon);
   ship.resetPosition(m.startLat, m.startLon, 0.0);
+  gmtHours = (((11.7 - m.startLon / 15) % 24) + 24) % 24;
   const opt = document.createElement('option');
   opt.value = m.id;
   opt.textContent = m.title;
@@ -245,6 +248,24 @@ const chart = createChart({
 chart.setCenterHandler(() => ship.state);
 
 function handleMarkBearing({ island, bearingRad, bearingDeg }) {
+  if (!island) {
+    const ray = {
+      islandId: 'real-coast',
+      originLat: ship.state.drLat,
+      originLon: ship.state.drLon,
+      bearingRad,
+      bearingDeg,
+    };
+    chart.addBearingRay(ray);
+    sfx.playChartInk();
+    if (landHit) {
+      revealFog(fogGrid, landHit.lat, landHit.lon, 0.35);
+      showToast(`Bearing ${String(bearingDeg).padStart(3, '0')}° inked — coastline charted at ${(landHit.distMeters / 1852).toFixed(1)} nm!`);
+    } else {
+      showToast(`Compass bearing ${String(bearingDeg).padStart(3, '0')}° inked on chart.`);
+    }
+    return;
+  }
   const ray = {
     islandId: island.id,
     originLat: ship.state.drLat,
@@ -297,7 +318,7 @@ function handleMarkBearing({ island, bearingRad, bearingDeg }) {
   saveProgress();
 }
 
-const spyglass = createSpyglass({ sfx, onMarkBearing: handleMarkBearing });
+const spyglass = createSpyglass({ sfx, earthTheater, onMarkBearing: handleMarkBearing });
 
 const sextant = createSextant({
   sfx,
