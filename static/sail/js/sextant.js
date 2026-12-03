@@ -1,0 +1,431 @@
+import * as THREE from 'three';
+import { DEG2RAD } from './world.js';
+
+export function formatClock(hours) {
+  const norm = ((hours % 24) + 24) % 24;
+  const h = Math.floor(norm);
+  const m = Math.floor((norm - h) * 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function renderCurvedEarthDiagram(svgEl, captionEl, sight) {
+  const cx = 110, cy = 142, R = 95;
+  const latAbs = Math.min(65, Math.max(5, Math.abs(sight.measuredLat)));
+  const isSouth = sight.measuredLat < 0;
+  const theta = latAbs * DEG2RAD;
+
+  const eqX = cx + R, eqY = cy;
+  const shipX = cx + R * Math.cos(theta);
+  const shipY = cy - R * Math.sin(theta);
+
+  const zx = Math.cos(theta), zy = -Math.sin(theta);
+  const hx = Math.sin(theta), hy = Math.cos(theta);
+
+  const h1X = shipX - hx * 46, h1Y = shipY - hy * 46;
+  const h2X = shipX + hx * 56, h2Y = shipY + hy * 56;
+  const zEndX = shipX + zx * 66, zEndY = shipY + zy * 66;
+  const sunRayStartX = shipX + 95, sunRayStartY = shipY;
+  const aR = 30;
+  const azX = shipX + zx * aR, azY = shipY + zy * aR;
+  const asX = shipX + aR, asY = shipY;
+  const ahX = shipX + hx * aR, ahY = shipY + hy * aR;
+
+  const cR = 34;
+  const cEqX = cx + cR, cEqY = cy;
+  const cShX = cx + cR * Math.cos(theta), cShY = cy - cR * Math.sin(theta);
+
+  const H0 = sight.measuredAlt.toFixed(1);
+  const Z = latAbs.toFixed(1);
+
+  if (sight.isStarSight) {
+    svgEl.innerHTML = `
+      <defs><clipPath id="globe-clip"><rect x="0" y="0" width="360" height="150"/></clipPath></defs>
+      <g clip-path="url(#globe-clip)">
+        <circle cx="${cx}" cy="${cy}" r="${R}" fill="#0f2942" stroke="#475569" stroke-width="1.5"/>
+        <line x1="${cx}" y1="${cy - R - 28}" x2="${cx}" y2="${cy}" stroke="#7dd3fc" stroke-width="1.4" stroke-dasharray="4 3"/>
+        <text x="${cx - 48}" y="${cy - R - 14}" fill="#7dd3fc" font-size="9.5" font-family="JetBrains Mono, monospace">CELESTIAL POLE</text>
+        <line x1="${cx}" y1="${cy}" x2="${eqX + 36}" y2="${eqY}" stroke="#64748b" stroke-width="1.2"/>
+        <text x="${eqX + 8}" y="${eqY - 4}" fill="#94a3b8" font-size="9" font-family="JetBrains Mono, monospace">EQUATOR 0°</text>
+        <line x1="${cx}" y1="${cy}" x2="${shipX}" y2="${shipY}" stroke="#f4d58d" stroke-width="1.4"/>
+        <path d="M ${cEqX} ${cEqY} A ${cR} ${cR} 0 0 0 ${cShX} ${cShY}" fill="none" stroke="#f4d58d" stroke-width="2"/>
+        <text x="${cx + 39}" y="${cy - 8}" fill="#f4d58d" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">${Z}°</text>
+        <line x1="${h1X}" y1="${h1Y}" x2="${h2X}" y2="${h2Y}" stroke="#7dd3fc" stroke-width="1.6"/>
+        <line x1="${shipX}" y1="${shipY}" x2="${shipX}" y2="${shipY - 75}" stroke="#e0f2fe" stroke-width="2"/>
+        <text x="${shipX + 6}" y="${shipY - 62}" fill="#e0f2fe" font-size="9" font-family="JetBrains Mono, monospace">POLE STAR</text>
+        <circle cx="${shipX}" cy="${shipY}" r="4.5" fill="#7ec4a0"/>
+      </g>`;
+    captionEl.textContent = `Because the Celestial Pole sits straight above Earth's pole, its angle above your horizon (${H0}°) equals your Latitude (${Z}° ${isSouth ? 'S' : 'N'}) directly!`;
+  } else {
+    svgEl.innerHTML = `
+      <defs><clipPath id="globe-clip"><rect x="0" y="0" width="360" height="150"/></clipPath></defs>
+      <g clip-path="url(#globe-clip)">
+        <circle cx="${cx}" cy="${cy}" r="${R}" fill="#0f2942" stroke="#475569" stroke-width="1.5"/>
+        <line x1="${cx}" y1="${cy}" x2="${eqX + 85}" y2="${eqY}" stroke="#f4d58d" stroke-width="1.3" stroke-dasharray="4 3"/>
+        <text x="${eqX + 12}" y="${eqY - 5}" fill="#f4d58d" font-size="9" font-family="JetBrains Mono, monospace">EQUATOR (SUN 90°)</text>
+        <line x1="${cx}" y1="${cy}" x2="${shipX}" y2="${shipY}" stroke="#7ec4a0" stroke-width="1.4"/>
+        <path d="M ${cEqX} ${cEqY} A ${cR} ${cR} 0 0 0 ${cShX} ${cShY}" fill="none" stroke="#f4d58d" stroke-width="2.2"/>
+        <text x="${cx + 39}" y="${cy - 8}" fill="#f4d58d" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">Lat ${Z}°</text>
+        <line x1="${h1X}" y1="${h1Y}" x2="${h2X}" y2="${h2Y}" stroke="#7dd3fc" stroke-width="1.6"/>
+        <text x="${h2X - 24}" y="${h2Y + 11}" fill="#7dd3fc" font-size="8.5" font-family="JetBrains Mono, monospace">HORIZON</text>
+        <line x1="${shipX}" y1="${shipY}" x2="${zEndX}" y2="${zEndY}" stroke="#7ec4a0" stroke-width="1.4" stroke-dasharray="3 3"/>
+        <text x="${zEndX - 16}" y="${zEndY - 5}" fill="#7ec4a0" font-size="8.5" font-family="JetBrains Mono, monospace">ZENITH</text>
+        <line x1="${shipX}" y1="${shipY}" x2="${sunRayStartX}" y2="${sunRayStartY}" stroke="#fde047" stroke-width="2"/>
+        <text x="${sunRayStartX - 54}" y="${sunRayStartY - 6}" fill="#fde047" font-size="9" font-family="JetBrains Mono, monospace">NOON SUN</text>
+        <path d="M ${azX} ${azY} A ${aR} ${aR} 0 0 1 ${asX} ${asY}" fill="none" stroke="#f4d58d" stroke-width="2.4"/>
+        <text x="${shipX + 24}" y="${shipY - 19}" fill="#f4d58d" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace">z=${Z}°</text>
+        <path d="M ${asX} ${asY} A ${aR} ${aR} 0 0 1 ${ahX} ${ahY}" fill="none" stroke="#7dd3fc" stroke-width="2"/>
+        <text x="${shipX + 33}" y="${shipY + 14}" fill="#7dd3fc" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace">H₀=${H0}°</text>
+        <circle cx="${shipX}" cy="${shipY}" r="4.5" fill="#7ec4a0"/>
+      </g>`;
+    captionEl.textContent = sight.hasChronometer
+      ? `Latitude (${Z}°) comes from Sun height. Meanwhile, Chronometer GMT at Local Noon (12:00) reveals Earth's rotation (15°/hr) → Longitude ${sight.measuredLon.toFixed(1)}° E!`
+      : `Horizon to Zenith is 90°. Subtracting your sextant angle (H₀ = ${H0}°) leaves the yellow wedge (z = ${Z}°), matching Earth's curve from the Equator!`;
+  }
+}
+
+export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpToNoon, onClose }) {
+  const overlay = document.getElementById('sextant-overlay');
+  const whiteoutEl = document.getElementById('whiteout-overlay');
+  const modeTag = document.getElementById('sex-mode-tag');
+  const lensBg = document.getElementById('sex-lens-bg');
+  const horizonG = document.getElementById('sex-horizon-g');
+  const sunDisk = document.getElementById('sex-sun-disk');
+  const sunGlare = document.getElementById('sex-sun-glare');
+  const sunCore = document.getElementById('sex-sun-core');
+  const starDisk = document.getElementById('sex-star-disk');
+  const angleVal = document.getElementById('sex-angle-val');
+  const noonStatus = document.getElementById('sex-noon-status');
+  const sunDirEl = document.getElementById('sex-sun-dir');
+  const braceBar = document.getElementById('sex-brace-bar');
+  const swayLabel = document.getElementById('sex-sway-label');
+  const slider = document.getElementById('sex-slider');
+  const shadeBtn = document.getElementById('sex-shade-btn');
+  const warpNoonBtn = document.getElementById('sex-warp-noon-btn');
+  const braceBtn = document.getElementById('sex-brace-btn');
+  const markBtn = document.getElementById('sex-mark-btn');
+  const closeBtn = document.getElementById('sex-close-btn');
+
+  const resultCard = document.getElementById('sex-result-card');
+  const resultBadge = document.getElementById('sex-result-badge');
+  const resultLat = document.getElementById('sex-result-lat');
+  const zenithPill = document.getElementById('sex-zenith-pill');
+  const diagramSvg = document.getElementById('earth-diagram-svg');
+  const diagramCaption = document.getElementById('diagram-caption');
+  const formulaEl = document.getElementById('sex-formula');
+  const qualityEl = document.getElementById('sex-quality-note');
+  const manualBtn = document.getElementById('sex-plot-manual-btn');
+  const autoBtn = document.getElementById('sex-plot-auto-btn');
+  const retakeBtn = document.getElementById('sex-retake-btn');
+
+  let active = false;
+  let indexAngle = 48.0;
+  let lastTickAngle = 48.0;
+  let bracing = false;
+  let shadeOn = false;
+  let stamina = 1.0;
+  let currentSwayDeg = 0;
+  let currentRollDeg = 0;
+  let lastSun = null;
+  let lastGmtHours = 0;
+  let hasChronometer = false;
+  let swayScale = 1.0;
+  let lastSight = null;
+  let manualPlotsDone = 0;
+  let peakSunAltSeen = -99;
+
+  function applyShadeVisuals(isNight) {
+    if (isNight) {
+      shadeBtn.classList.add('hidden');
+      lensBg.setAttribute('fill', 'rgba(4, 10, 22, 0.45)');
+      whiteoutEl.style.opacity = '0';
+      return;
+    }
+    shadeBtn.classList.remove('hidden');
+    shadeBtn.textContent = `Sun Shade: ${shadeOn ? 'ON' : 'OFF'}`;
+    shadeBtn.classList.toggle('shade-on', shadeOn);
+    if (shadeOn) {
+      lensBg.setAttribute('fill', 'rgba(95, 16, 16, 0.36)');
+      sunGlare.setAttribute('fill', 'rgba(239, 68, 68, 0.14)');
+      sunCore.setAttribute('fill', '#fca5a5');
+      whiteoutEl.style.opacity = '0';
+    } else {
+      lensBg.setAttribute('fill', 'rgba(255, 248, 220, 0.10)');
+      sunGlare.setAttribute('fill', 'rgba(255, 250, 205, 0.75)');
+      sunCore.setAttribute('fill', '#ffffff');
+    }
+  }
+
+  function toggleShade() {
+    shadeOn = !shadeOn;
+    sfx.playShadeFlip();
+    applyShadeVisuals(lastSun && lastSun.altDeg < -2);
+  }
+
+  function open(sun, manualPlots, chronoUnlocked = false, shipSwayMult = 1.0) {
+    active = true;
+    manualPlotsDone = manualPlots;
+    hasChronometer = chronoUnlocked;
+    swayScale = shipSwayMult;
+    lastSun = sun;
+    lastSight = null;
+    stamina = 1.0;
+    peakSunAltSeen = sun.altDeg;
+
+    const isNight = sun.altDeg < -2;
+    const targetAlt = isNight ? sun.poleStar.altDeg : (sun.altDeg > 10 ? sun.altDeg : 55);
+    indexAngle = THREE.MathUtils.clamp(targetAlt - 14, 15, 85);
+    lastTickAngle = indexAngle;
+    slider.value = indexAngle.toFixed(1);
+
+    sunDisk.classList.toggle('hidden', isNight);
+    starDisk.classList.toggle('hidden', !isNight);
+    modeTag.textContent = isNight
+      ? `BRASS SEXTANT · NIGHT STAR SIGHT (${sun.poleStar.name.toUpperCase()})`
+      : hasChronometer
+        ? 'BRASS SEXTANT + CHRONOMETER · FULL 2D MERIDIAN FIX'
+        : 'BRASS SEXTANT · NOON MERIDIAN SIGHT (LATITUDE ONLY)';
+
+    applyShadeVisuals(isNight);
+    resultCard.classList.add('hidden');
+    overlay.classList.remove('hidden');
+  }
+
+  function close() {
+    active = false;
+    bracing = false;
+    whiteoutEl.style.opacity = '0';
+    overlay.classList.add('hidden');
+    resultCard.classList.add('hidden');
+    onClose?.();
+  }
+
+  function adjustAngle(delta) {
+    if (!active || !resultCard.classList.contains('hidden')) return;
+    indexAngle = THREE.MathUtils.clamp(indexAngle + delta, 15, 85);
+    slider.value = indexAngle.toFixed(1);
+    if (Math.abs(indexAngle - lastTickAngle) >= 0.45) {
+      lastTickAngle = indexAngle;
+      sfx.playSextantTick();
+    }
+  }
+
+  function markSight() {
+    if (!active || !lastSun) return;
+    const isNight = lastSun.altDeg < -2;
+
+    if (!isNight) {
+      if (!shadeOn) {
+        noonStatus.textContent = 'BLINDED BY SOLAR GLARE! Flip Sun Shade [F] first so you can safely align the Sun!';
+        return;
+      }
+      const noonDeltaMin = Math.abs(lastSun.localHours - 12) * 60;
+      if (lastSun.altDeg < 5) {
+        noonStatus.textContent = 'The Sun is too low! Click "Warp to 11:45" for a noon sight.';
+        return;
+      }
+      if (noonDeltaMin > 45) {
+        noonStatus.textContent = `Local Sun Time is ${formatClock(lastSun.localHours)}. Click "Warp to 11:45" to track the noon peak.`;
+        return;
+      }
+
+      const apparentSunAlt = lastSun.altDeg + currentSwayDeg;
+      const alignError = apparentSunAlt - indexAngle;
+      const measuredAlt = THREE.MathUtils.clamp(lastSun.altDeg - alignError, 5, 89.5);
+      const northSun = lastSun.azDeg < 90 || lastSun.azDeg > 270;
+      const latMag = 90 - measuredAlt;
+      const measuredLat = northSun ? -latMag : latMag;
+      const absErr = Math.abs(alignError);
+
+      // Compute Longitude from Chronometer GMT vs Local Solar Time (15 deg per hour)
+      let deltaHours = lastSun.localHours - lastGmtHours;
+      if (deltaHours < 0) deltaHours += 24;
+      const measuredLon = deltaHours * 15;
+      const lonOffsetFrom180 = measuredLon - 180; // signed offset from 180° meridian on chart
+
+      lastSight = {
+        measuredAlt,
+        measuredLat,
+        measuredLon: hasChronometer ? measuredLon : null,
+        lonOffsetFrom180: hasChronometer ? lonOffsetFrom180 : null,
+        zenithDist: latMag,
+        absErr,
+        isStarSight: false,
+        hasChronometer,
+      };
+
+      if (hasChronometer) {
+        resultBadge.textContent = 'CHRONOMETER + SEXTANT 2D FIX';
+        resultLat.textContent = `${latMag.toFixed(1)}° ${northSun ? 'S' : 'N'} · ${measuredLon.toFixed(1)}° E`;
+        zenithPill.textContent = `GMT ${formatClock(lastGmtHours)} → ${measuredLon.toFixed(1)}° E`;
+        formulaEl.textContent =
+          `Latitude: 90° − ${measuredAlt.toFixed(1)}° = ${latMag.toFixed(1)}° ${northSun ? 'S' : 'N'}\n` +
+          `Chronometer GMT: ${formatClock(lastGmtHours)} vs Local Sun: ${formatClock(lastSun.localHours)}\n` +
+          `Time Diff: ${deltaHours.toFixed(2)} hrs × 15°/hr = ${measuredLon.toFixed(1)}° E`;
+      } else {
+        resultBadge.textContent = 'SOLAR MERIDIAN SIGHT (LATITUDE)';
+        resultLat.textContent = `${latMag.toFixed(1)}° ${northSun ? 'S' : 'N'}`;
+        zenithPill.textContent = `ZENITH DIST (z): ${latMag.toFixed(1)}°`;
+        formulaEl.textContent =
+          `Sun Noon Altitude (H₀) = ${measuredAlt.toFixed(1)}° (bearing ${northSun ? 'North' : 'South'})\n` +
+          `Zenith Distance (z) = 90° − ${measuredAlt.toFixed(1)}° = ${latMag.toFixed(1)}° ${northSun ? 'S' : 'N'}\n` +
+          `Longitude: Requires Marine Chronometer (chart 1 new island to unlock)`;
+      }
+
+      if (absErr < 0.35) qualityEl.textContent = 'Crisp shaded horizon kiss! Accurate within ±0.3°.';
+      else if (absErr < 1.1) qualityEl.textContent = 'Fair sight — slight swell drift. Hold Space to steady the deck.';
+      else qualityEl.textContent = 'Rough sight — Sun limb was off the horizon line. You can plot or retake.';
+    } else {
+      const pole = lastSun.poleStar;
+      const apparentStarAlt = pole.altDeg + currentSwayDeg;
+      const alignError = apparentStarAlt - indexAngle;
+      const measuredAlt = THREE.MathUtils.clamp(pole.altDeg - alignError, 5, 89.5);
+      const latMag = measuredAlt;
+      const measuredLat = pole.isSouth ? -latMag : latMag;
+      const absErr = Math.abs(alignError);
+
+      lastSight = {
+        measuredAlt,
+        measuredLat,
+        measuredLon: null,
+        lonOffsetFrom180: null,
+        zenithDist: latMag,
+        absErr,
+        isStarSight: true,
+        hasChronometer: false,
+      };
+      resultBadge.textContent = 'NIGHT POLE STAR SIGHT';
+      resultLat.textContent = `${latMag.toFixed(1)}° ${pole.isSouth ? 'S' : 'N'}`;
+      zenithPill.textContent = `POLE ALT: ${measuredAlt.toFixed(1)}°`;
+      formulaEl.textContent =
+        `Target: ${pole.name} (South Celestial Pole)\n` +
+        `Measured Star Altitude (H₀) = ${measuredAlt.toFixed(1)}°\n` +
+        `Pole Altitude = Latitude → ${latMag.toFixed(1)}° ${pole.isSouth ? 'South' : 'North'}`;
+
+      qualityEl.textContent = absErr < 0.45
+        ? 'Clean star sight! Night fixes work any hour the sky is clear.'
+        : 'Slight swell wobble on the star — hold Space to steady your stance.';
+    }
+
+    sfx.playShipBell(false);
+    renderCurvedEarthDiagram(diagramSvg, diagramCaption, lastSight);
+
+    autoBtn.classList.toggle('hidden', manualPlotsDone < 2);
+    manualBtn.textContent = manualPlotsDone < 2
+      ? `Step Off with Dividers (${manualPlotsDone}/2 to unlock Auto)`
+      : 'Plot with Dividers';
+    resultCard.classList.remove('hidden');
+  }
+
+  slider.addEventListener('input', () => {
+    indexAngle = parseFloat(slider.value);
+    if (Math.abs(indexAngle - lastTickAngle) >= 0.45) {
+      lastTickAngle = indexAngle;
+      sfx.playSextantTick();
+    }
+  });
+  window.addEventListener('wheel', (e) => {
+    if (!active) return;
+    e.preventDefault();
+    adjustAngle(e.deltaY > 0 ? -0.45 : 0.45);
+  }, { passive: false });
+
+  const setBrace = (v) => { bracing = v; braceBtn.classList.toggle('on', v); };
+  braceBtn.addEventListener('pointerdown', () => setBrace(true));
+  braceBtn.addEventListener('pointerup', () => setBrace(false));
+  braceBtn.addEventListener('pointerleave', () => setBrace(false));
+
+  shadeBtn.addEventListener('click', toggleShade);
+  markBtn.addEventListener('click', markSight);
+  closeBtn.addEventListener('click', close);
+  warpNoonBtn.addEventListener('click', () => onWarpToNoon?.());
+  retakeBtn.addEventListener('click', () => resultCard.classList.add('hidden'));
+  manualBtn.addEventListener('click', () => {
+    if (!lastSight) return;
+    const s = lastSight;
+    close();
+    onSightPlotManual?.(s);
+  });
+  autoBtn.addEventListener('click', () => {
+    if (!lastSight) return;
+    const s = lastSight;
+    close();
+    onSightPlotAuto?.(s);
+  });
+
+  return {
+    isActive: () => active,
+    open, close, adjustAngle, markSight, setBracing: setBrace, toggleShade,
+
+    getNoonTrackMultiplier(sun) {
+      if (!active || !resultCard.classList.contains('hidden')) return 1;
+      const isNight = sun.altDeg < -2;
+      if (!isNight && Math.abs(sun.localHours - 12) <= 0.65) return 14;
+      return 1;
+    },
+
+    update(dt, waveTime, shipState, sun, gmtHours) {
+      if (!active) return;
+      lastSun = sun;
+      lastGmtHours = gmtHours;
+
+      const effectiveBrace = bracing && stamina > 0.04;
+      stamina = THREE.MathUtils.clamp(stamina + (effectiveBrace ? -dt * 0.22 : dt * 0.30), 0, 1);
+      braceBar.style.width = `${Math.round(stamina * 100)}%`;
+      swayLabel.textContent = effectiveBrace ? 'STEADYING…' : 'HOLD SPACE';
+
+      const swayMult = (effectiveBrace ? 0.14 : 1.0) * swayScale;
+      const organicPitch = Math.sin(waveTime * 1.9) * 1.35 + Math.cos(waveTime * 3.1) * 0.5;
+      currentSwayDeg = (shipState.pitch * 18 + organicPitch) * swayMult;
+      currentRollDeg = (shipState.roll * 26 + Math.sin(waveTime * 1.4) * 3.0) * swayMult;
+
+      const pxPerDeg = 11;
+      const horizonY = currentSwayDeg * pxPerDeg;
+      horizonG.setAttribute('transform', `translate(0, ${horizonY.toFixed(1)}) rotate(${currentRollDeg.toFixed(1)})`);
+
+      const isNight = sun.altDeg < -2;
+      sunDisk.classList.toggle('hidden', isNight);
+      starDisk.classList.toggle('hidden', !isNight);
+      applyShadeVisuals(isNight);
+
+      if (!isNight) {
+        const sunOffsetY = horizonY - (sun.altDeg - indexAngle) * pxPerDeg - 11;
+        sunDisk.setAttribute('transform', `translate(0, ${THREE.MathUtils.clamp(sunOffsetY, -180, 180).toFixed(1)})`);
+        sunDirEl.textContent = `SUN BEARING: ${Math.round(sun.azDeg)}°`;
+
+        const angularDistToCenter = Math.abs((sun.altDeg + currentSwayDeg) - indexAngle);
+        if (!shadeOn && sun.altDeg > 2 && angularDistToCenter < 12) {
+          const glareIntensity = THREE.MathUtils.clamp(1.0 - (angularDistToCenter / 12), 0, 1);
+          whiteoutEl.style.opacity = (Math.pow(glareIntensity, 1.3) * 0.96).toFixed(2);
+          if (resultCard.classList.contains('hidden')) {
+            noonStatus.textContent = '☀ BLINDING SOLAR GLARE! Press [F] or click "Sun Shade: OFF" to flip down the dark glass!';
+          }
+        } else {
+          whiteoutEl.style.opacity = '0';
+          const noonDeltaMin = Math.abs(sun.localHours - 12) * 60;
+          const inWindow = noonDeltaMin <= 45 && sun.altDeg >= 5;
+          warpNoonBtn.classList.toggle('hidden', inWindow);
+
+          if (sun.altDeg > peakSunAltSeen) peakSunAltSeen = sun.altDeg;
+          const isDipping = sun.localHours > 12.01 && (peakSunAltSeen - sun.altDeg) > 0.03;
+
+          if (resultCard.classList.contains('hidden')) {
+            if (!inWindow) noonStatus.textContent = `Local Sun Time is ${formatClock(sun.localHours)}. Click "Warp to 11:45" to watch the Sun peak at noon.`;
+            else if (isDipping) noonStatus.textContent = `THE SUN IS DIPPING (${formatClock(sun.localHours)})! It passed its noon peak — press Mark Sight [Enter]!`;
+            else noonStatus.textContent = `TRACKING NOON ARC (${formatClock(sun.localHours)}) — Keep lower limb on horizon as it climbs; mark when it peaks!`;
+          }
+        }
+      } else {
+        whiteoutEl.style.opacity = '0';
+        const starOffsetY = horizonY - (sun.poleStar.altDeg - indexAngle) * pxPerDeg;
+        starDisk.setAttribute('transform', `translate(0, ${THREE.MathUtils.clamp(starOffsetY, -180, 180).toFixed(1)})`);
+        sunDirEl.textContent = `STAR BEARING: ${Math.round(sun.poleStar.azDeg)}°`;
+        warpNoonBtn.classList.remove('hidden');
+        if (resultCard.classList.contains('hidden')) {
+          noonStatus.textContent = `NIGHT SIGHT (${formatClock(sun.localHours)}) — Align ${sun.poleStar.name} to the horizon & press Mark Sight [Enter].`;
+        }
+      }
+
+      angleVal.textContent = `${indexAngle.toFixed(1)}°`;
+    },
+  };
+}

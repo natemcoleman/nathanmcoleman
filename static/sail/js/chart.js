@@ -1,0 +1,520 @@
+import { THEATER, ISLANDS, getWindAt, getCurrentAt } from './world.js';
+
+function drawArrow(ctx, x, y, dx, dy, color) {
+  ctx.strokeStyle = color; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+  const a = Math.atan2(dy, dx);
+  ctx.beginPath();
+  ctx.moveTo(x + dx, y + dy);
+  ctx.lineTo(x + dx - Math.cos(a - 0.5) * 6, y + dy - Math.sin(a - 0.5) * 6);
+  ctx.moveTo(x + dx, y + dy);
+  ctx.lineTo(x + dx - Math.cos(a + 0.5) * 6, y + dy - Math.sin(a + 0.5) * 6);
+  ctx.stroke();
+}
+
+function drawCompassRose(ctx, cx, cy, r) {
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.strokeStyle = 'rgba(41, 37, 36, 0.55)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -r - 6); ctx.lineTo(0, r + 6); ctx.moveTo(-r - 6, 0); ctx.lineTo(r + 6, 0); ctx.stroke();
+  ctx.fillStyle = '#292524'; ctx.font = '700 11px "JetBrains Mono", monospace';
+  ctx.fillText('N', -4, -r - 9);
+  ctx.restore();
+}
+
+function drawVerticalDividers(ctx, x, y0, y1, onTarget) {
+  const midY = (y0 + y1) * 0.5;
+  const spread = Math.abs(y1 - y0);
+  const hingeX = x + Math.min(48, Math.max(18, spread * 0.32));
+
+  ctx.save();
+  ctx.strokeStyle = onTarget ? '#15803d' : '#b45309';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(hingeX, midY); ctx.lineTo(x, y1); ctx.stroke();
+
+  ctx.fillStyle = '#f4d58d'; ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(hingeX, midY, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#1c1917';
+  ctx.beginPath(); ctx.arc(x, y0, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawHorizontalDividers(ctx, x0, x1, y, onTarget) {
+  const midX = (x0 + x1) * 0.5;
+  const spread = Math.abs(x1 - x0);
+  const hingeY = y - Math.min(48, Math.max(18, spread * 0.32));
+
+  ctx.save();
+  ctx.strokeStyle = onTarget ? '#15803d' : '#b45309';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(midX, hingeY); ctx.lineTo(x1, y); ctx.stroke();
+
+  ctx.fillStyle = '#f4d58d'; ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(midX, hingeY, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#1c1917';
+  ctx.beginPath(); ctx.arc(x0, y, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) {
+  const modal = document.getElementById('chart-modal');
+  const canvas = document.getElementById('chart-canvas');
+  const wrap = canvas.parentElement;
+  const ctx = canvas.getContext('2d');
+  const closeBtn = document.getElementById('chart-close-btn');
+  const overlayBtn = document.getElementById('chart-overlay-btn');
+  const soundingsBtn = document.getElementById('chart-soundings-btn');
+  const centerBtn = document.getElementById('chart-center-btn');
+  const plotBanner = document.getElementById('chart-plot-banner');
+  const plotTargetEl = document.getElementById('chart-plot-target');
+  const plotCancelBtn = document.getElementById('chart-plot-cancel');
+  const cursorCoordsEl = document.getElementById('chart-cursor-coords');
+
+  let openState = false;
+  let showVectors = false;
+  let showSoundings = true;
+  let camLat = -33.5;
+  let camLon = 173.0;
+  let pxPerDeg = 50;
+  let dragging = false;
+  let lastPtr = { x: 0, y: 0 };
+  let hoverLat = null;
+  let hoverLon = null;
+
+  let pendingSight = null;
+  let plotStage = 'lat';
+  let dividerLon = 171.0;
+
+  const plottedFixes = [];
+  const bearingRays = [];
+  const soundings = [];
+
+  function resize() {
+    const rect = wrap.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function latLonToXY(lat, lon) {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    return { x: w * 0.5 + (lon - camLon) * pxPerDeg, y: h * 0.5 - (lat - camLat) * pxPerDeg };
+  }
+
+  function xyToLatLon(x, y) {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    return { lon: camLon + (x - w * 0.5) / pxPerDeg, lat: camLat - (y - h * 0.5) / pxPerDeg };
+  }
+
+  function open(shipState, sightForManualPlot = null) {
+    openState = true;
+    modal.classList.remove('hidden');
+    resize();
+    pendingSight = sightForManualPlot;
+    plotStage = 'lat';
+    wrap.classList.toggle('plotting', !!pendingSight);
+    plotBanner.classList.toggle('hidden', !pendingSight);
+
+    if (pendingSight) {
+      const anchorLat = pendingSight.isStarSight ? 0 : (pendingSight.decDeg || 0);
+      const targetLat = pendingSight.measuredLat;
+      camLat = (anchorLat + targetLat) * 0.5;
+      camLon = shipState.drLon;
+      dividerLon = shipState.drLon;
+      const spanDeg = Math.max(34, Math.abs(targetLat - anchorLat) + 10);
+      pxPerDeg = Math.max(12, Math.min(34, (wrap.clientHeight * 0.78) / spanDeg));
+      const anchorName = pendingSight.isStarSight
+        ? 'Equator (0°)'
+        : `Solar Parallel (${Math.abs(anchorLat).toFixed(1)}°${anchorLat >= 0 ? 'N' : 'S'})`;
+      plotTargetEl.textContent = `Step 1: Dividers pinned at ${anchorName}. Stretch until span = ${pendingSight.zenithDist.toFixed(1)}°, then click to ink Latitude!`;
+    } else {
+      camLat = shipState.drLat;
+      camLon = shipState.drLon;
+      pxPerDeg = 52;
+    }
+  }
+
+  function close() {
+    openState = false;
+    pendingSight = null;
+    wrap.classList.remove('plotting');
+    plotBanner.classList.add('hidden');
+    modal.classList.add('hidden');
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+
+    if (pendingSight) {
+      const { lat, lon } = xyToLatLon(x, y);
+      if (plotStage === 'lat') {
+        const anchorLat = pendingSight.isStarSight ? 0 : (pendingSight.decDeg || 0);
+        const spanDeg = Math.abs(lat - anchorLat);
+        const rightSide = pendingSight.measuredLat <= anchorLat ? lat <= anchorLat : lat >= anchorLat;
+        if (rightSide && Math.abs(spanDeg - pendingSight.zenithDist) <= 0.85) {
+          sfx.playChartInk();
+          if (pendingSight.hasChronometer && typeof pendingSight.measuredLon === 'number') {
+            plotStage = 'lon';
+            camLat = pendingSight.measuredLat;
+            camLon = (180 + pendingSight.measuredLon) * 0.5;
+            pxPerDeg = 42;
+            const dirStr = pendingSight.measuredLon < 180 ? 'West' : 'East';
+            const deltaDeg = Math.abs(pendingSight.measuredLon - 180).toFixed(1);
+            plotTargetEl.textContent = `Step 2 (Chronometer): Dividers pinned at 180° Meridian. Stretch ${deltaDeg}° ${dirStr} to ${pendingSight.measuredLon.toFixed(1)}° E and click!`;
+          } else {
+            const sight = pendingSight;
+            pendingSight = null;
+            wrap.classList.remove('plotting');
+            plotBanner.classList.add('hidden');
+            pxPerDeg = 52;
+            camLat = sight.measuredLat;
+            onManualPlotComplete?.(sight);
+          }
+        } else {
+          plotTargetEl.textContent = `Divider span is ${spanDeg.toFixed(1)}° — stretch to ${pendingSight.zenithDist.toFixed(1)}° toward your hemisphere!`;
+        }
+      } else if (plotStage === 'lon') {
+        if (Math.abs(lon - pendingSight.measuredLon) <= 0.85) {
+          const sight = pendingSight;
+          pendingSight = null;
+          wrap.classList.remove('plotting');
+          plotBanner.classList.add('hidden');
+          pxPerDeg = 52;
+          camLat = sight.measuredLat;
+          camLon = sight.measuredLon;
+          sfx.playChartInk();
+          onManualPlotComplete?.(sight);
+        } else {
+          plotTargetEl.textContent = `Longitude pointer is at ${lon.toFixed(1)}° E — move to ${pendingSight.measuredLon.toFixed(1)}° E and click!`;
+        }
+      }
+      return;
+    }
+
+    dragging = true;
+    lastPtr = { x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const { lat, lon } = xyToLatLon(e.clientX - rect.left, e.clientY - rect.top);
+    hoverLat = lat;
+    hoverLon = lon;
+    cursorCoordsEl.textContent = `${Math.abs(lat).toFixed(1)}° ${lat < 0 ? 'S' : 'N'} · ${lon.toFixed(1)}° E`;
+    if (dragging) {
+      camLon -= (e.clientX - lastPtr.x) / pxPerDeg;
+      camLat += (e.clientY - lastPtr.y) / pxPerDeg;
+      lastPtr = { x: e.clientX, y: e.clientY };
+    }
+  });
+
+  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('pointercancel', () => { dragging = false; });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    pxPerDeg = Math.max(11, Math.min(180, pxPerDeg * (e.deltaY > 0 ? 0.9 : 1.12)));
+  }, { passive: false });
+
+  overlayBtn.addEventListener('click', () => {
+    showVectors = !showVectors;
+    overlayBtn.textContent = `Winds & Currents: ${showVectors ? 'ON' : 'OFF'}`;
+    overlayBtn.classList.toggle('on', showVectors);
+  });
+  soundingsBtn.addEventListener('click', () => {
+    showSoundings = !showSoundings;
+    soundingsBtn.textContent = `Soundings & Reefs: ${showSoundings ? 'ON' : 'OFF'}`;
+    soundingsBtn.classList.toggle('on', showSoundings);
+  });
+  closeBtn.addEventListener('click', close);
+  plotCancelBtn.addEventListener('click', () => {
+    pendingSight = null;
+    wrap.classList.remove('plotting');
+    plotBanner.classList.add('hidden');
+  });
+
+  window.addEventListener('resize', () => { if (openState) resize(); });
+
+  return {
+    isOpen: () => openState,
+    open, close,
+    clearAll() {
+      plottedFixes.length = 0;
+      bearingRays.length = 0;
+      soundings.length = 0;
+    },
+    getState() { return { plottedFixes, bearingRays, soundings }; },
+    loadState(saved) {
+      if (Array.isArray(saved?.plottedFixes)) plottedFixes.splice(0, plottedFixes.length, ...saved.plottedFixes);
+      if (Array.isArray(saved?.bearingRays)) bearingRays.splice(0, bearingRays.length, ...saved.bearingRays);
+      if (Array.isArray(saved?.soundings)) soundings.splice(0, soundings.length, ...saved.soundings);
+    },
+    addPlottedFix(lat, lon, timeLabel) {
+      plottedFixes.push({ lat, lon, timeLabel });
+      if (plottedFixes.length > 8) plottedFixes.shift();
+    },
+    addBearingRay(ray) {
+      bearingRays.push(ray);
+      if (bearingRays.length > 28) bearingRays.shift();
+    },
+    addSounding(s) {
+      const existingIdx = soundings.findIndex((x) => Math.hypot(x.lat - s.lat, x.lon - s.lon) < 0.08);
+      if (existingIdx >= 0) soundings[existingIdx] = s;
+      else soundings.push(s);
+      if (soundings.length > 140) soundings.shift();
+    },
+    setCenterHandler(fn) {
+      centerBtn.addEventListener('click', () => { const s = fn(); camLat = s.drLat; camLon = s.drLon; });
+    },
+
+    render(shipState, fogGrid, gmtHours, solarDecDeg = 0) {
+      if (!openState) return;
+      const w = wrap.clientWidth, h = wrap.clientHeight;
+
+      ctx.fillStyle = '#d9ccb0';
+      ctx.fillRect(0, 0, w, h);
+
+      // Draw Real NASA Coastline Overlay if a real-world theater is active!
+      const useRealEarth = earthTheater && earthTheater.isActive();
+      if (useRealEarth) {
+        const m = earthTheater.getManifest();
+        const coastImg = earthTheater.getCoastOverlayCanvas();
+        if (m && coastImg) {
+          const tl = latLonToXY(m.maxLat, m.minLon);
+          const br = latLonToXY(m.minLat, m.maxLon);
+          ctx.drawImage(coastImg, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+        }
+      }
+
+      // Fog of War (hides uncharted real coastlines & unknown sea alike until explored!)
+      const { minLat, maxLat, minLon, maxLon, fogCols, fogRows } = THEATER;
+      const cellLonW = (maxLon - minLon) / fogCols;
+      const cellLatH = (maxLat - minLat) / fogRows;
+      ctx.fillStyle = useRealEarth ? 'rgba(217, 204, 176, 0.92)' : 'rgba(72, 61, 45, 0.22)';
+      for (let r = 0; r < fogRows; r++) {
+        const latTop = maxLat - r * cellLatH;
+        const pTop = latLonToXY(latTop, minLon);
+        const pBot = latLonToXY(latTop - cellLatH, minLon);
+        if (pBot.y < 0 || pTop.y > h) continue;
+        for (let c = 0; c < fogCols; c++) {
+          if (fogGrid[r * fogCols + c]) continue;
+          const lonL = minLon + c * cellLonW;
+          const x0 = w * 0.5 + (lonL - camLon) * pxPerDeg;
+          const cw = cellLonW * pxPerDeg + 0.6;
+          if (x0 + cw < 0 || x0 > w) continue;
+          ctx.fillRect(x0, pTop.y, cw, pBot.y - pTop.y + 0.6);
+        }
+      }
+
+      // Graticule + Solar Declination Parallel
+      const latStep = pxPerDeg < 24 ? 5 : 1;
+      ctx.font = '600 11px "JetBrains Mono", monospace';
+      for (let lon = Math.floor(minLon); lon <= Math.ceil(maxLon); lon += 2) {
+        const { x } = latLonToXY(camLat, lon);
+        if (x < -20 || x > w + 20) continue;
+        if (lon === 180) {
+          ctx.strokeStyle = '#1e3a8a'; ctx.lineWidth = 2.0;
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+          ctx.fillStyle = '#1e3a8a'; ctx.fillText('180° MERIDIAN', x + 4, 15);
+        } else {
+          ctx.strokeStyle = 'rgba(55, 45, 32, 0.20)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+          ctx.fillStyle = '#473c2d'; ctx.fillText(`${lon}°E`, x + 4, 15);
+        }
+      }
+      for (let lat = Math.floor(minLat); lat <= Math.ceil(maxLat); lat++) {
+        if (lat !== 0 && Math.abs(lat) % latStep !== 0) continue;
+        const { y } = latLonToXY(lat, camLon);
+        if (y < -20 || y > h + 20) continue;
+        if (lat === 0) {
+          ctx.strokeStyle = 'rgba(153, 27, 27, 0.65)'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+          ctx.fillStyle = '#991b1b'; ctx.fillText('0° EQUATOR', 8, y - 5);
+        } else {
+          ctx.strokeStyle = 'rgba(55, 45, 32, 0.22)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+          ctx.fillStyle = '#473c2d'; ctx.fillText(`${Math.abs(lat)}°${lat < 0 ? 'S' : 'N'}`, 8, y - 4);
+        }
+      }
+
+      // Draw live Solar Declination line (subsolar parallel)
+      const sunLineY = latLonToXY(solarDecDeg, camLon).y;
+      if (sunLineY >= -20 && sunLineY <= h + 20) {
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.moveTo(0, sunLineY); ctx.lineTo(w, sunLineY); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#92400e';
+        ctx.fillText(`SUN OVERHEAD (${Math.abs(solarDecDeg).toFixed(1)}°${solarDecDeg >= 0 ? 'N' : 'S'})`, 110, sunLineY - 5);
+      }
+
+      if (showVectors) {
+        for (let lat = Math.floor(minLat); lat <= Math.ceil(maxLat); lat += 2) {
+          for (let lon = Math.floor(minLon); lon <= Math.ceil(maxLon); lon += 2) {
+            const p = latLonToXY(lat, lon);
+            if (p.x < -30 || p.x > w + 30 || p.y < -30 || p.y > h + 30) continue;
+            const curr = getCurrentAt(lat, lon);
+            const wind = getWindAt(lat, lon, gmtHours);
+            drawArrow(ctx, p.x, p.y, curr.uEast * 14, -curr.vNorth * 14, 'rgba(13, 128, 128, 0.78)');
+            drawArrow(ctx, p.x, p.y, Math.sin(wind.dirTo) * 18, -Math.cos(wind.dirTo) * 18, 'rgba(30, 64, 125, 0.55)');
+          }
+        }
+      }
+
+      // Fictional Theater Islands (only when not using real NASA elevation theater)
+      if (!useRealEarth) {
+        for (const ray of bearingRays) {
+          const p0 = latLonToXY(ray.originLat, ray.originLon);
+          const lenPx = 3.2 * pxPerDeg;
+          const x1 = p0.x + Math.sin(ray.bearingRad) * lenPx;
+          const y1 = p0.y - Math.cos(ray.bearingRad) * lenPx;
+          ctx.strokeStyle = 'rgba(30, 64, 175, 0.55)';
+          ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+          ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(x1, y1); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#1e3a8a';
+          ctx.beginPath(); ctx.arc(p0.x, p0.y, 2.5, 0, Math.PI * 2); ctx.fill();
+        }
+
+        for (const isl of ISLANDS) {
+          const p = latLonToXY(isl.lat, isl.lon);
+          if (isl.charted) {
+            if (showSoundings && isl.reefsMapped) {
+              const reefR = Math.max(14, pxPerDeg * 0.34);
+              ctx.strokeStyle = 'rgba(185, 28, 28, 0.7)';
+              ctx.fillStyle = 'rgba(14, 165, 233, 0.14)';
+              ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+              ctx.beginPath(); ctx.arc(p.x, p.y, reefR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+              ctx.setLineDash([]);
+            }
+            const rPx = Math.max(8, pxPerDeg * 0.16);
+            ctx.fillStyle = '#7b8c60'; ctx.strokeStyle = '#2c2419'; ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let i = 0; i < 10; i++) {
+              const a = (i / 10) * Math.PI * 2;
+              const wobble = 1 + Math.sin(a * 3 + isl.lon) * 0.22;
+              const vx = p.x + Math.cos(a) * rPx * wobble;
+              const vy = p.y + Math.sin(a) * rPx * wobble;
+              if (i === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
+            }
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#1f1a12'; ctx.font = '700 12px Inter, sans-serif';
+            ctx.fillText(isl.name, p.x + rPx + 6, p.y + 4);
+          } else {
+            const approx = latLonToXY(isl.lat, isl.lon - 0.5);
+            ctx.fillStyle = 'rgba(71, 56, 38, 0.72)';
+            ctx.font = 'italic 11px Inter, sans-serif';
+            ctx.fillText(`? ${isl.rumor.slice(0, 42)}…`, approx.x - 30, approx.y);
+          }
+        }
+      }
+
+      if (showSoundings) {
+        ctx.font = '700 10px "JetBrains Mono", monospace';
+        for (const s of soundings) {
+          const p = latLonToXY(s.lat, s.lon);
+          if (p.x < -20 || p.x > w + 20 || p.y < -20 || p.y > h + 20) continue;
+          ctx.fillStyle = s.fathoms <= 6 ? '#991b1b' : s.fathoms <= 20 ? '#0369a1' : '#475569';
+          ctx.fillText(`${s.fathoms}`, p.x - 6, p.y + 3);
+        }
+      }
+
+      for (const fix of plottedFixes) {
+        const { y } = latLonToXY(fix.lat, camLon);
+        ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        ctx.fillStyle = '#854d0e'; ctx.font = '700 11px "JetBrains Mono", monospace';
+
+        if (typeof fix.lon === 'number') {
+          const { x } = latLonToXY(fix.lat, fix.lon);
+          ctx.strokeStyle = '#0369a1'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+          ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(x - 6, y - 6); ctx.lineTo(x + 6, y + 6);
+          ctx.moveTo(x + 6, y - 6); ctx.lineTo(x - 6, y + 6);
+          ctx.stroke();
+          ctx.fillText(`2D FIX ${Math.abs(fix.lat).toFixed(1)}°S, ${fix.lon.toFixed(1)}°E (${fix.timeLabel})`, x + 10, y - 8);
+        } else {
+          ctx.fillText(`LAT ${Math.abs(fix.lat).toFixed(1)}°S (${fix.timeLabel})`, 68, y - 5);
+        }
+      }
+
+      if (shipState.drTrack.length > 1) {
+        ctx.strokeStyle = '#292524'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        shipState.drTrack.forEach((pt, i) => {
+          const p = latLonToXY(pt.lat, pt.lon);
+          if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const drP = latLonToXY(shipState.drLat, shipState.drLon);
+      const uncPx = Math.max(10, shipState.drUncertaintyDeg * pxPerDeg);
+      ctx.fillStyle = 'rgba(180, 83, 9, 0.14)';
+      ctx.strokeStyle = 'rgba(180, 83, 9, 0.65)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(drP.x, drP.y, uncPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      ctx.save();
+      ctx.translate(drP.x, drP.y);
+      ctx.rotate(shipState.heading);
+      ctx.fillStyle = '#1c1917';
+      ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 4); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#1c1917'; ctx.font = '700 10.5px "JetBrains Mono", monospace';
+      ctx.fillText('EST. POS (DR)', drP.x + 12, drP.y - 8);
+
+      if (pendingSight && hoverLat !== null && hoverLon !== null) {
+        if (plotStage === 'lat') {
+          const anchorLat = pendingSight.isStarSight ? 0 : (pendingSight.decDeg || 0);
+          const anchor = latLonToXY(anchorLat, dividerLon);
+          const tip = latLonToXY(hoverLat, dividerLon);
+          const spanDeg = Math.abs(hoverLat - anchorLat);
+          const rightSide = pendingSight.measuredLat <= anchorLat ? hoverLat <= anchorLat : hoverLat >= anchorLat;
+          const onTarget = rightSide && Math.abs(spanDeg - pendingSight.zenithDist) <= 0.85;
+
+          drawVerticalDividers(ctx, anchor.x, anchor.y, tip.y, onTarget);
+          ctx.strokeStyle = onTarget ? '#15803d' : '#b45309'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(0, tip.y); ctx.lineTo(w, tip.y); ctx.stroke();
+
+          ctx.fillStyle = onTarget ? '#14532d' : '#78350f';
+          ctx.fillRect(anchor.x - 108, tip.y + 8, 216, 22);
+          ctx.fillStyle = '#fff'; ctx.font = '700 11px "JetBrains Mono", monospace';
+          ctx.fillText(
+            onTarget ? `SPAN ${spanDeg.toFixed(1)}° — CLICK TO INK!` : `DIVIDERS: ${spanDeg.toFixed(1)}° / ${pendingSight.zenithDist.toFixed(1)}°`,
+            anchor.x - 98, tip.y + 23
+          );
+        } else if (plotStage === 'lon') {
+          const latPt = latLonToXY(pendingSight.measuredLat, 180);
+          const tipPt = latLonToXY(pendingSight.measuredLat, hoverLon);
+          const onTarget = Math.abs(hoverLon - pendingSight.measuredLon) <= 0.85;
+
+          ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(0, latPt.y); ctx.lineTo(w, latPt.y); ctx.stroke();
+
+          drawHorizontalDividers(ctx, latPt.x, tipPt.x, latPt.y, onTarget);
+          ctx.strokeStyle = onTarget ? '#15803d' : '#0369a1'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(tipPt.x, 0); ctx.lineTo(tipPt.x, h); ctx.stroke();
+
+          ctx.fillStyle = onTarget ? '#14532d' : '#0c4a6e';
+          ctx.fillRect(tipPt.x - 105, latPt.y + 10, 210, 22);
+          ctx.fillStyle = '#fff'; ctx.font = '700 11px "JetBrains Mono", monospace';
+          ctx.fillText(
+            onTarget ? `FIX ${pendingSight.measuredLon.toFixed(1)}° E — CLICK TO INK!` : `LONGITUDE: ${hoverLon.toFixed(1)}° / ${pendingSight.measuredLon.toFixed(1)}° E`,
+            tipPt.x - 95, latPt.y + 25
+          );
+        }
+      }
+
+      drawCompassRose(ctx, w - 58, h - 58, 34);
+    },
+  };
+}

@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#07111e" />
+  <title>Meridian — Age of Sail Navigation</title>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three-r187/three.module.js",
+        "three/addons/": "./vendor/three-r187/addons/"
+      }
+    }
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/game.css" />
+</head>
+<body>
+
+  <div id="canvas-container"></div>
+  <div id="whiteout-overlay"></div>
+  <input id="glb-folder-input" type="file" webkitdirectory multiple class="hidden" />
+  <input id="theater-folder-input" type="file" webkitdirectory multiple class="hidden" />
+
+  <!-- START OVERLAY -->
+  <div id="start-overlay" class="overlay-backdrop">
+    <div class="hud-panel start-card">
+      <div class="start-top">
+        <span class="badge-gold"><span class="dot-sage"></span>ROYAL SOCIETY EXPEDITION · 1769</span>
+        <span id="asset-badge" class="mono muted small">Procedural Cutter</span>
+      </div>
+      <h1 class="start-title">Meridian</h1>
+      <p class="start-copy">
+        Navigate the South Pacific using an 18th-century mariner's instruments.
+        Account for <strong class="text-gold">seasonal solar declination</strong> with your Brass Sextant,
+        solve longitude with the <strong class="text-sky">Marine Chronometer</strong>, triangulate coastlines,
+        and sail real-world NASA topography theaters.
+      </p>
+
+      <div class="theater-picker-row">
+        <label for="theater-select" class="mono tiny text-sage">THEATER</label>
+        <select id="theater-select" class="theater-select">
+          <option value="fictional">South Pacific — 1769 Expedition (Default)</option>
+          <option value="gebco-nz">Aotearoa / New Zealand (GEBCO World)</option>
+          <option value="gebco-tahiti">Society Islands &amp; Tahiti (GEBCO World)</option>
+          <option value="gebco-hawaii">Hawaiian Islands (GEBCO World)</option>
+        </select>
+        <button id="load-theater-btn" class="btn-mini" title="Load a folder with theater.json + heightmap_16bit.png">Load Map…</button>
+      </div>
+
+      <p class="start-hint">
+        <span class="only-desktop"><kbd>W</kbd>/<kbd>S</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd> spyglass · <kbd>E</kbd> sextant · <kbd>L</kbd> lead line · <kbd>Tab</kbd> chart · <kbd>J</kbd> log</span>
+        <span class="only-touch">Left thumb steers, right buttons control sails, instruments, and warp.</span>
+      </p>
+      <p id="start-save-note" class="hidden save-note"></p>
+      <div class="start-actions">
+        <button id="start-btn" class="btn-primary">Set Sail</button>
+        <button id="load-glb-btn" class="btn-secondary" title="Select your Kenney Pirate Kit folder">Load Kenney Folder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud-root" class="hidden">
+    <div id="ui-top-left">
+      <div class="hud-panel status-bar">
+        <span id="status-pill" class="pill-tag">UNDER SAIL</span>
+        <div class="wind-chip" title="Wind direction">
+          <svg id="wind-arrow" class="wind-svg" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" fill="none" stroke="rgba(148,163,184,0.35)" stroke-width="1.3"/>
+            <path d="M12 4 L16 16 L12 13.5 L8 16 Z" fill="#7dd3fc"/>
+          </svg>
+          <span id="wind-label" class="mono small">WIND NW 12 kt</span>
+        </div>
+      </div>
+
+      <div class="hud-panel readouts-bar">
+        <div class="ro"><span class="ro-l">SPEED</span><span id="ro-speed" class="ro-v">0.0 kt</span></div>
+        <div class="ro"><span class="ro-l">HDG</span><span id="ro-hdg" class="ro-v">000°</span></div>
+        <div class="ro"><span class="ro-l">LOCAL SUN</span><span id="ro-clock" class="ro-v">11:42</span></div>
+        <div class="ro"><span id="ro-gmt-label" class="ro-l">SANDGLASS</span><span id="ro-gmt" class="ro-v text-gold">00:22</span></div>
+        <div class="ro"><span class="ro-l">ALMANAC</span><span id="ro-almanac" class="ro-v text-sky">Oct 7 · 5.7°S</span></div>
+        <div class="ro"><span id="ro-found-label" class="ro-l">CHARTED</span><span id="ro-found" class="ro-v text-sage">1/6</span></div>
+      </div>
+
+      <div id="autosurvey-pill" class="hud-panel autosurvey-pill hidden">
+        <div>
+          <div class="mono tiny text-gold">RUNNING SURVEY AUTOPILOT</div>
+          <div id="autosurvey-text" class="small text-white">Circling Mount Solitude…</div>
+        </div>
+        <button id="autosurvey-cancel-btn" class="btn-mini">STOP</button>
+      </div>
+    </div>
+
+    <div id="mission-slot">
+      <div id="tut-hud" class="hud-panel tut-card hidden">
+        <div class="tut-head">
+          <span id="tut-step" class="mono text-sage tiny">FIRST VOYAGE · 1/4</span>
+          <span class="tut-pips">
+            <span id="tut-pip-0" class="tut-pip"></span>
+            <span id="tut-pip-1" class="tut-pip"></span>
+            <span id="tut-pip-2" class="tut-pip"></span>
+            <span id="tut-pip-3" class="tut-pip"></span>
+            <button id="tut-skip-btn" class="btn-mini">SKIP</button>
+          </span>
+        </div>
+        <div id="tut-title" class="tut-title">Leave Port Endeavour</div>
+        <div id="tut-text" class="tut-text"></div>
+      </div>
+    </div>
+
+    <div id="ui-top-right">
+      <button id="log-btn" class="hud-panel ui-round-btn" title="Captain's Log [J]">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 016.5 18H20v3H6.5A2.5 2.5 0 014 20.5z"/>
+        </svg>
+        <span id="log-btn-count" class="ui-round-label text-sage">Log</span>
+      </button>
+      <button id="spyglass-btn" class="hud-panel ui-round-btn accent-sky" title="Spyglass [Q]">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/>
+        </svg>
+        <span class="ui-round-label">Spyglass</span>
+      </button>
+      <button id="chart-btn" class="hud-panel ui-round-btn" title="Chart Table [Tab]">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z"/><path d="M9 4v14M15 6v14"/>
+        </svg>
+        <span class="ui-round-label">Chart</span>
+      </button>
+      <button id="sextant-btn" class="hud-panel ui-round-btn accent-gold" title="Raise Sextant [E]">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M5 19L19 5M12 5a12 12 0 0 1 7 14"/><circle cx="12" cy="12" r="2"/>
+        </svg>
+        <span class="ui-round-label">Sextant</span>
+      </button>
+      <button id="menu-btn" class="hud-panel ui-round-btn" title="Menu">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>
+        </svg>
+      </button>
+    </div>
+
+    <div id="msg-rail">
+      <div id="toast-box" class="hud-panel toast hidden"></div>
+      <div id="key-hints" class="hud-panel key-hints">
+        <span><kbd>W</kbd>/<kbd>S</kbd> Sails (<span id="hint-sail">FURLED</span>)</span>
+        <span><kbd>A</kbd>/<kbd>D</kbd> Helm</span>
+        <span><kbd>Q</kbd> Spyglass</span>
+        <span><kbd>E</kbd> Sextant</span>
+        <span><kbd>L</kbd> Lead Line</span>
+        <span><kbd>Tab</kbd> Chart</span>
+        <span><kbd>J</kbd> Log</span>
+      </div>
+    </div>
+
+    <div id="joy-zone" class="hidden">
+      <div id="joy-base"><div id="joy-knob"></div></div>
+    </div>
+
+    <div id="ui-actions">
+      <div class="action-row">
+        <button id="act-harbor-btn" class="chip-btn hidden">Port Drydock</button>
+        <button id="act-auto-survey-btn" class="chip-btn hidden">Auto-Survey Coast</button>
+        <button id="act-auto-sound-btn" class="chip-btn hidden">Auto-Sound Reefs</button>
+        <button id="act-lead-btn" class="chip-btn">Lead Line [L]</button>
+        <button id="act-noon-btn" class="chip-btn hidden">Warp to Noon</button>
+        <button id="act-night-btn" class="chip-btn">Warp to Stars</button>
+        <button id="act-sail-down" class="chip-btn only-touch">Reef -</button>
+        <button id="act-sail-up" class="chip-btn only-touch">Sail +</button>
+      </div>
+      <div id="warp-strip" class="hud-panel warp-strip">
+        <span class="mono tiny muted">WARP</span>
+        <button class="warp-btn on" data-warp="1">1×</button>
+        <button class="warp-btn" data-warp="10">10×</button>
+        <button class="warp-btn" data-warp="60">60×</button>
+        <button class="warp-btn" data-warp="300">300×</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SPYGLASS OVERLAY -->
+  <div id="spyglass-overlay" class="hidden">
+    <div class="spy-topbar hud-panel">
+      <div>
+        <span class="mono tiny text-sky">BRASS SPYGLASS · RUNNING TRIANGULATION</span>
+        <div id="spy-target-status" class="small text-white">Center an island peak and press Mark Bearing [Enter] from two positions!</div>
+      </div>
+      <div class="sex-top-actions">
+        <button id="spy-mark-btn" class="btn-primary small-btn">Mark Bearing [Enter]</button>
+        <button id="spy-close-btn" class="btn-mini">STOW [Q]</button>
+      </div>
+    </div>
+    <div class="spy-reticle">
+      <div class="spy-cross-h"></div>
+      <div class="spy-cross-v"></div>
+    </div>
+    <div class="spy-bottom hud-panel">
+      <span id="spy-bearing" class="text-gold">BEARING: 045°</span>
+      <span class="muted">|</span>
+      <span id="spy-zoom" class="text-sky">MAG: 4.0×</span>
+    </div>
+  </div>
+
+  <!-- SEXTANT OVERLAY -->
+  <div id="sextant-overlay" class="hidden">
+    <div class="sex-topbar hud-panel">
+      <div>
+        <span id="sex-mode-tag" class="mono tiny text-gold">BRASS SEXTANT · NOON MERIDIAN SIGHT</span>
+        <div id="sex-almanac-slip" class="mono tiny text-sky" style="margin-top:2px;">ALMANAC (OCT 7): Sun Overhead at 5.7° S</div>
+        <div id="sex-noon-status" class="sex-status">Flip Sun Shade [F] before bringing the Sun down to the horizon!</div>
+      </div>
+      <div class="sex-top-actions">
+        <button id="sex-shade-btn" class="chip-btn">Sun Shade: OFF</button>
+        <button id="sex-warp-noon-btn" class="chip-btn hidden">Warp to 11:45</button>
+        <button id="sex-close-btn" class="btn-mini">EXIT [E]</button>
+      </div>
+    </div>
+
+    <div class="sex-viewport">
+      <svg id="sex-svg" viewBox="-160 -160 320 320" aria-label="Sextant Sight">
+        <defs><clipPath id="sex-lens-clip"><circle cx="0" cy="0" r="138"/></clipPath></defs>
+        <circle cx="0" cy="0" r="144" fill="none" stroke="rgba(244,213,141,0.55)" stroke-width="5"/>
+        <circle id="sex-lens-bg" cx="0" cy="0" r="138" fill="rgba(5,12,24,0.12)" stroke="rgba(244,213,141,0.85)" stroke-width="1.5"/>
+        <g clip-path="url(#sex-lens-clip)">
+          <g id="sex-horizon-g">
+            <rect x="-220" y="0" width="440" height="220" fill="rgba(10,36,64,0.22)"/>
+            <line x1="-220" y1="0" x2="220" y2="0" stroke="#7dd3fc" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <text x="-118" y="-6" fill="#7dd3fc" font-size="9" font-family="JetBrains Mono, monospace">HORIZON</text>
+          </g>
+          <line x1="0" y1="-138" x2="0" y2="138" stroke="rgba(244,213,141,0.35)" stroke-width="1"/>
+          <g id="sex-sun-disk">
+            <circle id="sex-sun-glare" cx="24" cy="0" r="26" fill="rgba(255,250,205,0.62)"/>
+            <circle id="sex-sun-core" cx="24" cy="0" r="11" fill="#ffffff" stroke="#f4d58d" stroke-width="1.4"/>
+            <line x1="4" y1="11" x2="44" y2="11" stroke="#f4d58d" stroke-width="1" stroke-dasharray="2 2"/>
+          </g>
+          <g id="sex-star-disk" class="hidden">
+            <circle cx="24" cy="0" r="12" fill="rgba(125,211,252,0.18)"/>
+            <path d="M24 -9 L26.2 -2.2 L33 0 L26.2 2.2 L24 9 L21.8 2.2 L15 0 L21.8 -2.2 Z" fill="#e0f2fe"/>
+            <text x="37" y="3" fill="#7dd3fc" font-size="8.5" font-family="JetBrains Mono, monospace">ACRUX</text>
+          </g>
+        </g>
+        <line x1="-18" y1="0" x2="18" y2="0" stroke="#f4d58d" stroke-width="1.2"/>
+        <circle cx="0" cy="0" r="3" fill="none" stroke="#f4d58d" stroke-width="1.2"/>
+      </svg>
+    </div>
+
+    <div class="sex-controls hud-panel">
+      <div class="sex-meter-col">
+        <div class="sex-row">
+          <span class="mono tiny muted">INDEX ANGLE (H₀)</span>
+          <span id="sex-angle-val" class="mono text-gold bold">45.0°</span>
+        </div>
+        <input id="sex-slider" type="range" min="15" max="85" step="0.1" value="45" class="brass-slider" />
+        <div class="sex-row small muted">
+          <span>Scroll / <kbd>W</kbd><kbd>S</kbd> to adjust arm</span>
+          <span id="sex-sun-dir" class="mono">BEARING: 000°</span>
+        </div>
+      </div>
+
+      <div class="sex-brace-col">
+        <div class="sex-row">
+          <span class="mono tiny muted">STANCE STEADINESS</span>
+          <span id="sex-sway-label" class="mono tiny text-sage">HOLD SPACE</span>
+        </div>
+        <div class="bar-track"><div id="sex-brace-bar" class="bar-fill-sage" style="width:100%"></div></div>
+        <div class="sex-btn-row">
+          <button id="sex-brace-btn" class="chip-btn">Brace [Space]</button>
+          <button id="sex-mark-btn" class="btn-primary small-btn">Mark Sight [Enter]</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="sex-result-card" class="hud-panel sex-result hidden">
+      <div class="sex-result-head">
+        <div>
+          <span id="sex-result-badge" class="mono tiny text-sage">NOON SIGHT CAPTURED</span>
+          <h3 id="sex-result-lat" class="sex-result-title">34.5° S · 170.0° E</h3>
+        </div>
+        <span id="sex-zenith-pill" class="badge-gold">ZENITH DIST: 28.8°</span>
+      </div>
+      <div class="diagram-box">
+        <svg id="earth-diagram-svg" viewBox="0 0 360 155" width="100%" height="145"></svg>
+        <div id="diagram-caption" class="diagram-caption"></div>
+      </div>
+      <div id="sex-formula" class="sex-formula mono"></div>
+      <p id="sex-quality-note" class="sex-quality"></p>
+      <div class="sex-result-actions">
+        <button id="sex-retake-btn" class="chip-btn">Retake</button>
+        <button id="sex-plot-manual-btn" class="btn-primary small-btn">Step Off with Dividers</button>
+        <button id="sex-plot-auto-btn" class="btn-sage small-btn hidden">Auto-Plot Fix</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHART TABLE MODAL -->
+  <div id="chart-modal" class="overlay-backdrop hidden">
+    <div class="hud-panel chart-shell">
+      <div class="chart-header">
+        <div>
+          <span id="chart-theater-tag" class="mono tiny text-gold">NAUTICAL CHART · SOUTH PACIFIC THEATER</span>
+          <h2 class="chart-title">Captain's Chart Table</h2>
+        </div>
+        <div class="chart-tools">
+          <button id="chart-soundings-btn" class="chip-btn on">Soundings &amp; Reefs: ON</button>
+          <button id="chart-overlay-btn" class="chip-btn">Winds &amp; Currents: OFF</button>
+          <button id="chart-center-btn" class="chip-btn">Center Ship</button>
+          <button id="chart-close-btn" class="btn-mini">CLOSE [Tab]</button>
+        </div>
+      </div>
+      <div id="chart-plot-banner" class="plot-banner hidden">
+        <span id="chart-plot-target">Drag the brass dividers from the Solar Latitude line to step off your Zenith Distance.</span>
+        <button id="chart-plot-cancel" class="btn-mini">Cancel</button>
+      </div>
+      <div class="chart-canvas-wrap"><canvas id="chart-canvas"></canvas></div>
+      <div id="chart-status-bar" class="chart-footer mono small">
+        <span>Gold lines = Celestial Fixes · Blue rays = Spyglass Bearings · Numbers = Fathom soundings</span>
+        <span id="chart-cursor-coords" class="text-gold">--</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- CAPTAIN'S LOG & FLEET MODAL -->
+  <div id="log-modal" class="overlay-backdrop hidden">
+    <div class="hud-panel log-shell">
+      <div class="chart-header">
+        <div>
+          <span class="mono tiny text-sage">ROYAL SOCIETY EXPEDITION · CAPTAIN'S LOGBOOK</span>
+          <h2 class="chart-title">Hydrographic Survey, Fleet &amp; Principles</h2>
+        </div>
+        <button id="log-close-btn" class="btn-mini">CLOSE [J]</button>
+      </div>
+      <div class="log-tabs">
+        <button id="log-tab-islands" class="chip-btn on">Charted Islands (1/6)</button>
+        <button id="log-tab-fleet" class="chip-btn">Fleet &amp; Vessels (1/3)</button>
+        <button id="log-tab-principles" class="chip-btn">Navigation Principles (1/9)</button>
+      </div>
+      <div id="log-body" class="log-body"></div>
+    </div>
+  </div>
+
+  <!-- MENU SHEET -->
+  <div id="menu-backdrop" class="hidden"></div>
+  <div id="menu-sheet" class="hud-panel hidden">
+    <div class="menu-head">
+      <div>
+        <div class="mono tiny text-gold">MERIDIAN · REAL THEATERS</div>
+        <div class="small muted">Almanac, Chronometer &amp; NASA Maps</div>
+      </div>
+      <button id="menu-close-btn" class="btn-mini">✕</button>
+    </div>
+    <div class="menu-section">Theater &amp; Almanac</div>
+    <button id="menu-theater-btn" class="menu-item"><span>Theater</span><span id="menu-theater-state" class="mono text-sky">South Pacific</span></button>
+    <button id="menu-season-btn" class="menu-item"><span>Advance Season (+30d)</span><span id="menu-season-state" class="mono text-gold">Oct 7 (5.7°S)</span></button>
+    <div class="menu-section">Vessel &amp; Instruments</div>
+    <button id="menu-fleet-btn" class="menu-item"><span>Active Vessel</span><span id="menu-vessel-state" class="mono text-sky">Survey Cutter</span></button>
+    <div class="menu-item static-item"><span>Timekeeper</span><span id="menu-chrono-state" class="mono text-gold">Sandglass (Drifts)</span></div>
+    <div class="menu-section">Audio</div>
+    <button id="menu-music-btn" class="menu-item"><span>Ambient Sea Score</span><span id="menu-music-state" class="mono text-sage">ON</span></button>
+    <button id="menu-sfx-btn" class="menu-item"><span>Ocean &amp; Instrument SFX</span><span id="menu-sfx-state" class="mono text-sage">ON</span></button>
+    <div class="menu-section">Automation Unlocks</div>
+    <div class="menu-item static-item"><span>Sextant Auto-Plot</span><span id="menu-autoplot-state" class="mono text-gold">0 / 2 plots</span></div>
+    <div class="menu-item static-item"><span>Auto-Survey Coast</span><span id="menu-autosurvey-state" class="mono text-gold">Chart 1 isle</span></div>
+    <div class="menu-item static-item"><span>Auto-Sound Reefs</span><span id="menu-autosound-state" class="mono text-gold">0 / 3 soundings</span></div>
+    <div class="menu-section">Assets &amp; Guide</div>
+    <button id="menu-glb-btn" class="menu-item"><span>Load Kenney Pirate Kit Folder</span><span id="menu-glb-count" class="mono text-sage">0 loaded</span></button>
+    <button id="menu-tut-btn" class="menu-item"><span>Replay First Voyage Guide</span><span class="mono muted">▸</span></button>
+    <button id="menu-touch-btn" class="menu-item"><span>Touch Controls</span><span id="menu-touch-state" class="mono muted">AUTO</span></button>
+    <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,2818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#07111e" />
+  <title>Meridian — Age of Sail Navigation</title>
+
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+:root {
+  --bg: #07111e;
+  --panel: rgba(10, 19, 32, 0.88);
+  --border: rgba(148, 163, 184, 0.24);
+  --gold: #f4d58d;
+  --sage: #7ec4a0;
+  --sky: #7dd3fc;
+  --coral: #d9826c;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --sa-t: env(safe-area-inset-top, 0px);
+  --sa-r: env(safe-area-inset-right, 0px);
+  --sa-b: env(safe-area-inset-bottom, 0px);
+  --sa-l: env(safe-area-inset-left, 0px);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  background: var(--bg); color: var(--text);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  user-select: none; -webkit-user-select: none; touch-action: none;
+}
+.hidden { display: none !important; }
+.mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.text-gold { color: var(--gold); }
+.text-sage { color: var(--sage); }
+.text-sky { color: var(--sky); }
+.text-coral { color: var(--coral); }
+.text-white { color: #fff; }
+.muted { color: var(--muted); }
+.bold { font-weight: 700; }
+.small { font-size: 12px; }
+.tiny { font-size: 10.5px; letter-spacing: 0.08em; }
+
+#canvas-container { position: fixed; inset: 0; z-index: 0; }
+canvas { display: block; width: 100%; height: 100%; }
+
+#whiteout-overlay {
+  position: fixed; inset: 0; z-index: 32; pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 48%, #ffffff 0%, #fffbeb 42%, rgba(254, 243, 199, 0.92) 100%);
+  transition: opacity 0.08s linear;
+}
+
+.hud-panel {
+  background: var(--panel);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+kbd {
+  display: inline-block; padding: 1px 6px; border-radius: 6px; margin: 0 2px;
+  background: #111c2d; border: 1px solid #334155; color: var(--gold);
+  font: 600 11px 'JetBrains Mono', monospace;
+}
+
+.overlay-backdrop {
+  position: fixed; inset: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(5, 11, 20, 0.78); backdrop-filter: blur(5px);
+}
+.start-card { max-width: 580px; width: 100%; border-radius: 24px; padding: 28px; }
+.start-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.badge-gold {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px;
+  font: 600 11px 'JetBrains Mono', monospace; color: var(--gold);
+  background: rgba(244, 213, 141, 0.14); border: 1px solid rgba(244, 213, 141, 0.35);
+}
+.dot-sage { width: 8px; height: 8px; border-radius: 50%; background: var(--sage); }
+.start-title { font-size: 36px; font-weight: 700; color: #fff; margin-top: 14px; letter-spacing: -0.02em; }
+.start-copy { margin-top: 10px; font-size: 15px; line-height: 1.6; color: #cbd5e1; }
+.start-hint { margin-top: 12px; font-size: 13px; color: var(--muted); }
+.save-note { margin-top: 10px; font-size: 13px; color: var(--sage); }
+.start-actions { margin-top: 22px; display: flex; gap: 10px; flex-wrap: wrap; }
+
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: none; }
+.btn-primary {
+  flex: 1; min-width: 160px; padding: 14px 22px; border-radius: 14px; font-weight: 700; font-size: 15px;
+  background: var(--gold); color: #07111e; transition: background 0.15s, transform 0.08s;
+}
+.btn-primary:hover { background: #f8e1aa; }
+.btn-primary:active { transform: scale(0.98); }
+.btn-secondary {
+  padding: 13px 16px; border-radius: 14px; font-weight: 600; font-size: 13px;
+  background: #111c2d; border: 1px solid #334155; color: #e2e8f0;
+}
+.btn-secondary:hover { border-color: var(--gold); color: #fff; }
+.btn-sage {
+  padding: 10px 18px; border-radius: 12px; font-weight: 700; font-size: 13px;
+  background: var(--sage); color: #07111e;
+}
+.small-btn { flex: 0 0 auto; min-width: 0; padding: 10px 16px; border-radius: 12px; font-size: 13px; }
+.btn-mini {
+  padding: 5px 10px; border-radius: 8px; font: 600 11px 'JetBrains Mono', monospace;
+  background: #111c2d; border: 1px solid #334155; color: #cbd5e1;
+}
+.btn-mini:hover { border-color: var(--gold); color: #fff; }
+.chip-btn {
+  min-height: 36px; padding: 0 13px; border-radius: 999px;
+  font: 600 12px 'Inter', sans-serif; color: var(--text);
+  background: rgba(15, 25, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.32);
+  transition: border-color 0.15s, background 0.15s;
+}
+.chip-btn:hover { border-color: var(--gold); }
+.chip-btn.on { background: var(--sage); color: #07111e; border-color: var(--sage); }
+.chip-btn.shade-on { background: rgba(185, 28, 28, 0.42); color: #fecaca; border-color: #ef4444; }
+
+#hud-root { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+#hud-root button { pointer-events: auto; }
+
+#ui-top-left {
+  position: fixed; top: calc(var(--sa-t) + 10px); left: calc(var(--sa-l) + 10px);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+}
+.status-bar { border-radius: 999px; padding: 4px 12px 4px 6px; display: flex; align-items: center; gap: 10px; }
+.pill-tag {
+  font: 600 10px 'JetBrains Mono', monospace; padding: 3px 9px; border-radius: 999px;
+  background: #111c2d; border: 1px solid #334155; color: var(--sage);
+}
+.wind-chip { display: flex; align-items: center; gap: 6px; }
+.wind-svg { width: 22px; height: 22px; transition: transform 0.12s linear; }
+.readouts-bar { border-radius: 14px; padding: 7px 12px; display: flex; gap: 14px; flex-wrap: wrap; }
+.ro { display: flex; flex-direction: column; min-width: 54px; }
+.ro-l { font: 600 9.5px 'JetBrains Mono', monospace; color: var(--muted); letter-spacing: 0.08em; }
+.ro-v { font: 700 14px 'JetBrains Mono', monospace; color: #f8fafc; }
+
+#mission-slot {
+  position: fixed; top: calc(var(--sa-t) + 10px); left: 50%; transform: translateX(-50%);
+  width: min(400px, calc(100vw - 620px)); min-width: 240px; pointer-events: none;
+}
+.tut-card { pointer-events: auto; border-radius: 16px; padding: 10px 14px; border-color: rgba(126, 196, 160, 0.5); }
+.tut-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tut-pips { display: flex; align-items: center; gap: 6px; }
+.tut-pip { width: 7px; height: 7px; border-radius: 50%; background: #1e293b; border: 1px solid #475569; }
+.tut-pip.now { background: var(--gold); border-color: var(--gold); }
+.tut-pip.done { background: var(--sage); border-color: var(--sage); }
+.tut-title { font-size: 14px; font-weight: 700; color: #fff; margin-top: 4px; }
+.tut-text { font-size: 12px; color: #cbd5e1; margin-top: 2px; line-height: 1.4; }
+
+#ui-top-right {
+  position: fixed; top: calc(var(--sa-t) + 10px); right: calc(var(--sa-r) + 10px);
+  display: flex; align-items: center; gap: 7px;
+}
+.ui-round-btn {
+  height: 42px; min-width: 42px; padding: 0 12px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--text);
+}
+.ui-round-btn:hover { border-color: var(--gold); }
+.ui-round-btn.accent-gold { border-color: rgba(244, 213, 141, 0.5); color: var(--gold); }
+.ui-round-btn.accent-sky { border-color: rgba(125, 211, 252, 0.5); color: var(--sky); }
+.ui-round-label { font: 600 12px 'JetBrains Mono', monospace; }
+.ico { width: 18px; height: 18px; }
+
+#msg-rail {
+  position: fixed; left: calc(var(--sa-l) + 12px); bottom: calc(var(--sa-b) + 12px);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 560px;
+}
+.toast {
+  border-radius: 999px; padding: 8px 14px; font: 500 12px 'JetBrains Mono', monospace;
+  border-color: rgba(244, 213, 141, 0.55); color: #fff;
+}
+.key-hints {
+  border-radius: 12px; padding: 6px 12px; display: flex; flex-wrap: wrap; gap: 6px 12px;
+  font: 500 11.5px 'JetBrains Mono', monospace; color: #cbd5e1;
+}
+
+#ui-actions {
+  position: fixed; right: calc(var(--sa-r) + 12px); bottom: calc(var(--sa-b) + 12px);
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+}
+.action-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.warp-strip { pointer-events: auto; border-radius: 999px; padding: 5px 8px 5px 12px; display: flex; align-items: center; gap: 5px; }
+.warp-btn {
+  padding: 5px 10px; border-radius: 999px; font: 600 11.5px 'JetBrains Mono', monospace;
+  color: #cbd5e1; background: #111c2d; border: 1px solid transparent;
+}
+.warp-btn.on { background: var(--gold); color: #07111e; }
+
+#joy-zone { position: fixed; z-index: 19; left: 0; bottom: 0; pointer-events: auto; width: min(44vw, 320px); height: min(50vh, 280px); }
+#joy-base {
+  position: absolute; width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%;
+  border: 2px solid rgba(148, 163, 184, 0.35); background: rgba(15, 25, 42, 0.35); opacity: 0.6;
+}
+#joy-zone.active #joy-base { opacity: 1; }
+#joy-knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(244, 213, 141, 0.8); }
+
+#spyglass-overlay {
+  position: fixed; inset: 0; z-index: 28;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+  padding: 14px; pointer-events: none;
+  background: radial-gradient(circle, transparent 36%, rgba(3, 8, 16, 0.92) 72%);
+}
+#spyglass-overlay button { pointer-events: auto; }
+.spy-topbar { width: min(680px, 100%); border-radius: 16px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.spy-reticle {
+  width: min(360px, 76vw, 54vh); height: min(360px, 76vw, 54vh);
+  border-radius: 50%; border: 3px solid rgba(244, 213, 141, 0.75);
+  box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.65);
+  position: relative; display: flex; align-items: center; justify-content: center;
+}
+.spy-cross-h { position: absolute; left: 12%; right: 12%; height: 1px; background: rgba(244, 213, 141, 0.45); }
+.spy-cross-v { position: absolute; top: 12%; bottom: 12%; width: 1px; background: rgba(244, 213, 141, 0.45); }
+.spy-bottom { border-radius: 999px; padding: 8px 18px; display: flex; gap: 16px; align-items: center; font: 600 12px 'JetBrains Mono', monospace; }
+
+#sextant-overlay {
+  position: fixed; inset: 0; z-index: 30;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+  padding: 14px; pointer-events: none;
+}
+#sextant-overlay button, #sextant-overlay input { pointer-events: auto; }
+.sex-topbar { width: min(740px, 100%); border-radius: 16px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; z-index: 33; }
+.sex-status { font-size: 13px; color: #e2e8f0; margin-top: 2px; }
+.sex-top-actions { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; }
+.sex-viewport { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; }
+#sex-svg { width: min(340px, 72vw, 46vh); height: auto; filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.55)); }
+.sex-controls { width: min(740px, 100%); border-radius: 18px; padding: 12px 16px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; pointer-events: auto; z-index: 33; }
+.sex-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sex-btn-row { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.brass-slider { width: 100%; margin: 8px 0; -webkit-appearance: none; appearance: none; height: 6px; border-radius: 999px; background: #1e293b; outline: none; }
+.brass-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--gold); border: 2px solid #07111e; cursor: pointer; }
+.bar-track { height: 7px; border-radius: 999px; background: #1e293b; overflow: hidden; margin-top: 6px; }
+.bar-fill-sage { height: 100%; background: var(--sage); transition: width 0.08s linear; }
+
+.sex-result {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(500px, calc(100vw - 24px)); max-height: 90vh; overflow-y: auto;
+  border-radius: 22px; padding: 20px;
+  border-color: rgba(126, 196, 160, 0.6); pointer-events: auto; z-index: 35;
+}
+.sex-result-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.sex-result-title { font-size: 28px; font-weight: 700; color: var(--gold); margin-top: 2px; }
+.diagram-box { margin-top: 10px; border-radius: 14px; background: #07101c; border: 1px solid #1e293b; padding: 8px; display: flex; flex-direction: column; align-items: center; }
+.diagram-caption { font-size: 11px; color: var(--muted); text-align: center; margin-top: 4px; line-height: 1.4; }
+.sex-formula { margin-top: 10px; padding: 10px 12px; border-radius: 12px; font-size: 12px; line-height: 1.6; background: #07101c; border: 1px solid #1e293b; color: #cbd5e1; white-space: pre-line; }
+.sex-quality { font-size: 12.5px; color: var(--sage); margin-top: 8px; }
+.sex-result-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+.chart-shell { width: min(1020px, 96vw); height: min(740px, 92vh); border-radius: 22px; display: flex; flex-direction: column; overflow: hidden; }
+.chart-header { padding: 12px 16px; border-bottom: 1px solid #1e293b; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.chart-title { font-size: 18px; font-weight: 700; color: #fff; }
+.chart-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.plot-banner { padding: 10px 16px; background: rgba(244, 213, 141, 0.16); border-bottom: 1px solid rgba(244, 213, 141, 0.45); color: var(--gold); font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.chart-canvas-wrap { flex: 1; position: relative; overflow: hidden; background: #d6c8aa; cursor: grab; }
+.chart-canvas-wrap.plotting { cursor: ns-resize; }
+.chart-canvas-wrap:active { cursor: grabbing; }
+.chart-footer { padding: 8px 16px; border-top: 1px solid #1e293b; display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--muted); }
+
+#menu-backdrop { position: fixed; inset: 0; z-index: 34; }
+#menu-sheet { position: fixed; z-index: 35; top: calc(var(--sa-t) + 60px); right: calc(var(--sa-r) + 10px); width: min(320px, calc(100vw - 20px)); border-radius: 18px; padding: 14px; }
+.menu-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid #1e293b; }
+.menu-section { font: 600 10.5px 'JetBrains Mono', monospace; color: #64748b; text-transform: uppercase; letter-spacing: 0.12em; margin: 12px 2px 6px; }
+.menu-item {
+  width: 100%; min-height: 40px; padding: 0 12px; margin-bottom: 6px; border-radius: 10px;
+  background: rgba(17, 28, 45, 0.9); border: 1px solid #26354d;
+  display: flex; justify-content: space-between; align-items: center; font-size: 13.5px;
+}
+.menu-item:hover:not(.static-item) { border-color: var(--gold); }
+.static-item { cursor: default; }
+
+body.touch-ui .only-desktop, body:not(.touch-ui) .only-touch { display: none !important; }
+body.touch-ui #key-hints { display: none !important; }
+@media (max-width: 920px) {
+  #mission-slot { left: 10px; transform: none; top: 116px; width: min(340px, calc(100vw - 20px)); }
+  .sex-controls { grid-template-columns: 1fr; }
+  .ui-round-label { display: none; }
+}
+</style>
+</head>
+<body>
+
+  <div id="canvas-container"></div>
+  <div id="whiteout-overlay"></div>
+  <input id="glb-folder-input" type="file" webkitdirectory multiple class="hidden" />
+
+  <!-- START OVERLAY -->
+  <div id="start-overlay" class="overlay-backdrop">
+    <div class="hud-panel start-card">
+      <div class="start-top">
+        <span class="badge-gold"><span class="dot-sage"></span>SOUTH PACIFIC · 1769</span>
+        <span id="asset-badge" class="mono muted small">Procedural Cutter (or load Kenney Kit)</span>
+      </div>
+      <h1 class="start-title">Meridian</h1>
+      <p class="start-copy">
+        Sail out from <strong class="text-white">Port Endeavour</strong> into uncharted southern waters.
+        Scan the horizon with your <strong class="text-sky">Spyglass</strong>, dip the noon sun with your
+        <strong class="text-gold">Brass Sextant</strong> (remember your Sun Shade!), step off the angle
+        on the chart with brass dividers, and discover the islands beyond the swell.
+      </p>
+      <p class="start-hint">
+        <span class="only-desktop"><kbd>W</kbd>/<kbd>S</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd> spyglass · <kbd>E</kbd> sextant · <kbd>Tab</kbd> chart · <kbd>,</kbd>/<kbd>.</kbd> warp</span>
+        <span class="only-touch">Left thumb steers, right buttons control sails, spyglass, sextant, and warp.</span>
+      </p>
+      <p id="start-save-note" class="hidden save-note"></p>
+      <div class="start-actions">
+        <button id="start-btn" class="btn-primary">Set Sail</button>
+        <button id="load-glb-btn" class="btn-secondary" title="Select your Kenney Pirate Kit folder">Load Kenney Folder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud-root" class="hidden">
+    <div id="ui-top-left">
+      <div class="hud-panel status-bar">
+        <span id="status-pill" class="pill-tag">UNDER SAIL</span>
+        <div class="wind-chip" title="Wind direction">
+          <svg id="wind-arrow" class="wind-svg" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" fill="none" stroke="rgba(148,163,184,0.35)" stroke-width="1.3"/>
+            <path d="M12 4 L16 16 L12 13.5 L8 16 Z" fill="#7dd3fc"/>
+          </svg>
+          <span id="wind-label" class="mono small">WIND NW 12 kt</span>
+        </div>
+      </div>
+
+      <div class="hud-panel readouts-bar">
+        <div class="ro"><span class="ro-l">SPEED</span><span id="ro-speed" class="ro-v">0.0 kt</span></div>
+        <div class="ro"><span class="ro-l">HDG</span><span id="ro-hdg" class="ro-v">000°</span></div>
+        <div class="ro"><span class="ro-l">SAILS</span><span id="ro-sail" class="ro-v text-gold">FURLED</span></div>
+        <div class="ro"><span class="ro-l">LOCAL SUN</span><span id="ro-clock" class="ro-v">11:42</span></div>
+        <div class="ro"><span class="ro-l">DISCOVERED</span><span id="ro-found" class="ro-v text-sage">1/4</span></div>
+      </div>
+    </div>
+
+    <div id="mission-slot">
+      <div id="tut-hud" class="hud-panel tut-card hidden">
+        <div class="tut-head">
+          <span id="tut-step" class="mono text-sage tiny">FIRST VOYAGE · 1/3</span>
+          <span class="tut-pips">
+            <span id="tut-pip-0" class="tut-pip"></span>
+            <span id="tut-pip-1" class="tut-pip"></span>
+            <span id="tut-pip-2" class="tut-pip"></span>
+            <button id="tut-skip-btn" class="btn-mini">SKIP</button>
+          </span>
+        </div>
+        <div id="tut-title" class="tut-title">Leave Port Endeavour</div>
+        <div id="tut-text" class="tut-text"></div>
+      </div>
+    </div>
+
+    <div id="ui-top-right">
+      <button id="spyglass-btn" class="hud-panel ui-round-btn accent-sky" title="Spyglass [Q]">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/>
+        </svg>
+        <span class="ui-round-label">Spyglass</span>
+      </button>
+      <button id="chart-btn" class="hud-panel ui-round-btn" title="Chart Table [Tab]">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z"/><path d="M9 4v14M15 6v14"/>
+        </svg>
+        <span class="ui-round-label">Chart</span>
+      </button>
+      <button id="sextant-btn" class="hud-panel ui-round-btn accent-gold" title="Raise Sextant [E]">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M5 19L19 5M12 5a12 12 0 0 1 7 14"/><circle cx="12" cy="12" r="2"/>
+        </svg>
+        <span class="ui-round-label">Sextant</span>
+      </button>
+      <button id="menu-btn" class="hud-panel ui-round-btn" title="Menu">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>
+        </svg>
+      </button>
+    </div>
+
+    <div id="msg-rail">
+      <div id="toast-box" class="hud-panel toast hidden"></div>
+      <div id="key-hints" class="hud-panel key-hints">
+        <span><kbd>W</kbd>/<kbd>S</kbd> Sails</span>
+        <span><kbd>A</kbd>/<kbd>D</kbd> Helm</span>
+        <span><kbd>Q</kbd> Spyglass</span>
+        <span><kbd>E</kbd> Sextant</span>
+        <span><kbd>Tab</kbd> Chart</span>
+        <span><kbd>,</kbd>/<kbd>.</kbd> Warp</span>
+      </div>
+    </div>
+
+    <div id="joy-zone" class="hidden">
+      <div id="joy-base"><div id="joy-knob"></div></div>
+    </div>
+
+    <div id="ui-actions">
+      <div class="action-row">
+        <button id="act-noon-btn" class="chip-btn hidden">Warp to Noon</button>
+        <button id="act-night-btn" class="chip-btn">Warp to Stars</button>
+        <button id="act-sail-down" class="chip-btn only-touch">Reef -</button>
+        <button id="act-sail-up" class="chip-btn only-touch">Sail +</button>
+      </div>
+      <div id="warp-strip" class="hud-panel warp-strip">
+        <span class="mono tiny muted">WARP</span>
+        <button class="warp-btn on" data-warp="1">1×</button>
+        <button class="warp-btn" data-warp="10">10×</button>
+        <button class="warp-btn" data-warp="60">60×</button>
+        <button class="warp-btn" data-warp="300">300×</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SPYGLASS OVERLAY -->
+  <div id="spyglass-overlay" class="hidden">
+    <div class="spy-topbar hud-panel">
+      <div>
+        <span class="mono tiny text-sky">BRASS SPYGLASS · LONG-RANGE LOOKOUT</span>
+        <div id="spy-target-status" class="small text-white">Sweep the horizon with mouse drag or A/D · Scroll to zoom</div>
+      </div>
+      <button id="spy-close-btn" class="btn-mini">STOW [Q]</button>
+    </div>
+    <div class="spy-reticle">
+      <div class="spy-cross-h"></div>
+      <div class="spy-cross-v"></div>
+    </div>
+    <div class="spy-bottom hud-panel">
+      <span id="spy-bearing" class="text-gold">BEARING: 045°</span>
+      <span class="muted">|</span>
+      <span id="spy-zoom" class="text-sky">MAG: 4.0×</span>
+    </div>
+  </div>
+
+  <!-- SEXTANT OVERLAY -->
+  <div id="sextant-overlay" class="hidden">
+    <div class="sex-topbar hud-panel">
+      <div>
+        <span id="sex-mode-tag" class="mono tiny text-gold">BRASS SEXTANT · NOON MERIDIAN SIGHT</span>
+        <div id="sex-noon-status" class="sex-status">Flip Sun Shade [F] before bringing the Sun down to the horizon!</div>
+      </div>
+      <div class="sex-top-actions">
+        <button id="sex-shade-btn" class="chip-btn">Sun Shade: OFF</button>
+        <button id="sex-warp-noon-btn" class="chip-btn hidden">Warp to 11:45</button>
+        <button id="sex-close-btn" class="btn-mini">EXIT [E]</button>
+      </div>
+    </div>
+
+    <div class="sex-viewport">
+      <svg id="sex-svg" viewBox="-160 -160 320 320" aria-label="Sextant Sight">
+        <defs><clipPath id="sex-lens-clip"><circle cx="0" cy="0" r="138"/></clipPath></defs>
+        <circle cx="0" cy="0" r="144" fill="none" stroke="rgba(244,213,141,0.55)" stroke-width="5"/>
+        <circle id="sex-lens-bg" cx="0" cy="0" r="138" fill="rgba(5,12,24,0.12)" stroke="rgba(244,213,141,0.85)" stroke-width="1.5"/>
+        <g clip-path="url(#sex-lens-clip)">
+          <g id="sex-horizon-g">
+            <rect x="-220" y="0" width="440" height="220" fill="rgba(10,36,64,0.22)"/>
+            <line x1="-220" y1="0" x2="220" y2="0" stroke="#7dd3fc" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <text x="-118" y="-6" fill="#7dd3fc" font-size="9" font-family="JetBrains Mono, monospace">HORIZON</text>
+          </g>
+          <line x1="0" y1="-138" x2="0" y2="138" stroke="rgba(244,213,141,0.35)" stroke-width="1"/>
+          <g id="sex-sun-disk">
+            <circle id="sex-sun-glare" cx="24" cy="0" r="26" fill="rgba(255,250,205,0.62)"/>
+            <circle id="sex-sun-core" cx="24" cy="0" r="11" fill="#ffffff" stroke="#f4d58d" stroke-width="1.4"/>
+            <line x1="4" y1="11" x2="44" y2="11" stroke="#f4d58d" stroke-width="1" stroke-dasharray="2 2"/>
+          </g>
+          <g id="sex-star-disk" class="hidden">
+            <circle cx="24" cy="0" r="12" fill="rgba(125,211,252,0.18)"/>
+            <path d="M24 -9 L26.2 -2.2 L33 0 L26.2 2.2 L24 9 L21.8 2.2 L15 0 L21.8 -2.2 Z" fill="#e0f2fe"/>
+            <text x="37" y="3" fill="#7dd3fc" font-size="8.5" font-family="JetBrains Mono, monospace">ACRUX</text>
+          </g>
+        </g>
+        <line x1="-18" y1="0" x2="18" y2="0" stroke="#f4d58d" stroke-width="1.2"/>
+        <circle cx="0" cy="0" r="3" fill="none" stroke="#f4d58d" stroke-width="1.2"/>
+      </svg>
+    </div>
+
+    <div class="sex-controls hud-panel">
+      <div class="sex-meter-col">
+        <div class="sex-row">
+          <span class="mono tiny muted">INDEX ANGLE (H₀)</span>
+          <span id="sex-angle-val" class="mono text-gold bold">45.0°</span>
+        </div>
+        <input id="sex-slider" type="range" min="15" max="85" step="0.1" value="45" class="brass-slider" />
+        <div class="sex-row small muted">
+          <span>Scroll / <kbd>W</kbd><kbd>S</kbd> to adjust arm</span>
+          <span id="sex-sun-dir" class="mono">BEARING: 000°</span>
+        </div>
+      </div>
+
+      <div class="sex-brace-col">
+        <div class="sex-row">
+          <span class="mono tiny muted">STANCE STEADINESS</span>
+          <span id="sex-sway-label" class="mono tiny text-sage">HOLD SPACE</span>
+        </div>
+        <div class="bar-track"><div id="sex-brace-bar" class="bar-fill-sage" style="width:100%"></div></div>
+        <div class="sex-btn-row">
+          <button id="sex-brace-btn" class="chip-btn">Brace [Space]</button>
+          <button id="sex-mark-btn" class="btn-primary small-btn">Mark Sight [Enter]</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="sex-result-card" class="hud-panel sex-result hidden">
+      <div class="sex-result-head">
+        <div>
+          <span id="sex-result-badge" class="mono tiny text-sage">NOON SIGHT CAPTURED</span>
+          <h3 id="sex-result-lat" class="sex-result-title">34.5° S</h3>
+        </div>
+        <span id="sex-zenith-pill" class="badge-gold">ZENITH DIST: 34.5°</span>
+      </div>
+      <div class="diagram-box">
+        <svg id="earth-diagram-svg" viewBox="0 0 360 155" width="100%" height="145"></svg>
+        <div id="diagram-caption" class="diagram-caption"></div>
+      </div>
+      <div id="sex-formula" class="sex-formula mono"></div>
+      <p id="sex-quality-note" class="sex-quality"></p>
+      <div class="sex-result-actions">
+        <button id="sex-retake-btn" class="chip-btn">Retake</button>
+        <button id="sex-plot-manual-btn" class="btn-primary small-btn">Step Off with Dividers</button>
+        <button id="sex-plot-auto-btn" class="btn-sage small-btn hidden">Auto-Plot Line</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHART TABLE MODAL -->
+  <div id="chart-modal" class="overlay-backdrop hidden">
+    <div class="hud-panel chart-shell">
+      <div class="chart-header">
+        <div>
+          <span class="mono tiny text-gold">NAUTICAL CHART · SOUTH PACIFIC THEATER</span>
+          <h2 class="chart-title">Captain's Chart Table</h2>
+        </div>
+        <div class="chart-tools">
+          <button id="chart-overlay-btn" class="chip-btn">Winds &amp; Currents: OFF</button>
+          <button id="chart-center-btn" class="chip-btn">Center Ship</button>
+          <button id="chart-close-btn" class="btn-mini">CLOSE [Tab]</button>
+        </div>
+      </div>
+      <div id="chart-plot-banner" class="plot-banner hidden">
+        <span id="chart-plot-target">Drag the brass dividers south from the Equator (0°) to step off your Zenith Distance.</span>
+        <button id="chart-plot-cancel" class="btn-mini">Cancel</button>
+      </div>
+      <div class="chart-canvas-wrap"><canvas id="chart-canvas"></canvas></div>
+      <div id="chart-status-bar" class="chart-footer mono small">
+        <span>Drag to pan · Scroll to zoom · Dashed line = Dead Reckoning (drifts with currents)</span>
+        <span id="chart-cursor-coords" class="text-gold">--</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MENU SHEET -->
+  <div id="menu-backdrop" class="hidden"></div>
+  <div id="menu-sheet" class="hud-panel hidden">
+    <div class="menu-head">
+      <div>
+        <div class="mono tiny text-gold">MERIDIAN · PROTOTYPE</div>
+        <div class="small muted">Celestial Latitude &amp; Charting</div>
+      </div>
+      <button id="menu-close-btn" class="btn-mini">✕</button>
+    </div>
+    <div class="menu-section">Audio</div>
+    <button id="menu-music-btn" class="menu-item"><span>Ambient Sea Score</span><span id="menu-music-state" class="mono text-sage">ON</span></button>
+    <button id="menu-sfx-btn" class="menu-item"><span>Ocean &amp; Instrument SFX</span><span id="menu-sfx-state" class="mono text-sage">ON</span></button>
+    <div class="menu-section">3D Models &amp; Guide</div>
+    <button id="menu-glb-btn" class="menu-item"><span>Load Kenney Pirate Kit Folder</span><span id="menu-glb-count" class="mono text-sage">0 loaded</span></button>
+    <button id="menu-tut-btn" class="menu-item"><span>Replay First Voyage Guide</span><span class="mono muted">▸</span></button>
+    <div class="menu-item static-item"><span>Auto-Plot Unlock</span><span id="menu-autoplot-state" class="mono text-gold">0 / 2 divider plots</span></div>
+    <div class="menu-section">Controls &amp; Save</div>
+    <button id="menu-touch-btn" class="menu-item"><span>Touch Controls</span><span id="menu-touch-state" class="mono muted">AUTO</span></button>
+    <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
+  </div>
+
+  <script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// --- audio.js ---
+function createSoundEngine() {
+  let ctx = null;
+  let masterGain = null;
+  let sfxGain = null;
+  let musicGain = null;
+  let seaFilter = null;
+  let seaGain = null;
+  let windFilter = null;
+  let windGain = null;
+  let musicTimer = null;
+  let noteStep = 0;
+
+  let sfxOn = true;
+  let musicOn = true;
+
+  const SCALE = [146.83, 164.81, 185.00, 220.00, 246.94, 293.66, 329.63, 369.99, 440.00, 493.88, 587.33];
+  const MOTIF = [0, 3, 5, 7, 6, 3, 4, 1, 0, 5, 8, 7, 5, 3, 2, 0];
+
+  function init() {
+    if (ctx) {
+      if (ctx.state === 'suspended') ctx.resume();
+      return;
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    ctx = new AudioCtx();
+
+    masterGain = ctx.createGain();
+    masterGain.gain.value = 0.85;
+    masterGain.connect(ctx.destination);
+
+    sfxGain = ctx.createGain();
+    sfxGain.gain.value = sfxOn ? 1.0 : 0.0;
+    sfxGain.connect(masterGain);
+
+    musicGain = ctx.createGain();
+    musicGain.gain.value = musicOn ? 0.42 : 0.0;
+    musicGain.connect(masterGain);
+
+    const bufLen = ctx.sampleRate * 4;
+    const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < bufLen; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      data[i] = (b0 + b1 + b2 + white * 0.04) * 1.4;
+    }
+
+    const seaSrc = ctx.createBufferSource();
+    seaSrc.buffer = noiseBuf;
+    seaSrc.loop = true;
+    seaFilter = ctx.createBiquadFilter();
+    seaFilter.type = 'lowpass';
+    seaFilter.frequency.value = 240;
+    seaGain = ctx.createGain();
+    seaGain.gain.value = 0.09;
+    seaSrc.connect(seaFilter);
+    seaFilter.connect(seaGain);
+    seaGain.connect(sfxGain);
+    seaSrc.start();
+
+    const windSrc = ctx.createBufferSource();
+    windSrc.buffer = noiseBuf;
+    windSrc.loop = true;
+    windFilter = ctx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.value = 520;
+    windFilter.Q.value = 1.4;
+    windGain = ctx.createGain();
+    windGain.gain.value = 0.03;
+    windSrc.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(sfxGain);
+    windSrc.start();
+
+    startMusicLoop();
+  }
+
+  function startMusicLoop() {
+    if (musicTimer) clearInterval(musicTimer);
+    musicTimer = setInterval(() => {
+      if (!ctx || !musicOn || ctx.state !== 'running') return;
+      if (noteStep % 8 === 7 && Math.random() < 0.45) {
+        noteStep++;
+        return;
+      }
+      const idx = MOTIF[noteStep % MOTIF.length];
+      playMusicVoice(SCALE[idx], 3.6, 0.085);
+      if (noteStep % 4 === 0) playMusicVoice(SCALE[0] * 0.5, 5.2, 0.07);
+      noteStep++;
+    }, 1650);
+  }
+
+  function playMusicVoice(freq, dur, peak) {
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+
+    osc1.type = 'triangle';
+    osc2.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, now);
+    osc2.frequency.setValueAtTime(freq * 1.002, now);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(950, now);
+    filter.frequency.exponentialRampToValueAtTime(340, now + dur);
+
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(peak, now + 0.35);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(env);
+    env.connect(musicGain);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + dur + 0.05);
+    osc2.stop(now + dur + 0.05);
+  }
+
+  function playNoiseBurst(freqStart, freqEnd, dur, gainPeak, q = 1.2) {
+    if (!ctx || !sfxOn) return;
+    const now = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.Q.value = q;
+    filt.frequency.setValueAtTime(freqStart, now);
+    filt.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + dur);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.001, now);
+    env.gain.linearRampToValueAtTime(gainPeak, now + dur * 0.18);
+    env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    src.connect(filt);
+    filt.connect(env);
+    env.connect(sfxGain);
+    src.start(now);
+  }
+
+  return {
+    init,
+    isSfxOn: () => sfxOn,
+    isMusicOn: () => musicOn,
+    setSfxOn(v) {
+      sfxOn = v;
+      if (sfxGain && ctx) sfxGain.gain.setTargetAtTime(v ? 1.0 : 0.0, ctx.currentTime, 0.05);
+    },
+    setMusicOn(v) {
+      musicOn = v;
+      if (musicGain && ctx) musicGain.gain.setTargetAtTime(v ? 0.42 : 0.0, ctx.currentTime, 0.12);
+    },
+    updateEnvironment(speedKnots, windKnots, isFocusedOptic, isChartOpen) {
+      if (!ctx || ctx.state !== 'running') return;
+      const now = ctx.currentTime;
+      const speedNorm = Math.min(1, speedKnots / 11);
+      const windNorm = Math.min(1, windKnots / 18);
+      const indoorDamp = isChartOpen ? 0.45 : 1.0;
+
+      seaFilter.frequency.setTargetAtTime(160 + speedNorm * 420, now, 0.15);
+      seaGain.gain.setTargetAtTime((0.06 + speedNorm * 0.16) * indoorDamp, now, 0.15);
+
+      windFilter.frequency.setTargetAtTime(380 + windNorm * 360, now, 0.2);
+      windGain.gain.setTargetAtTime((0.015 + windNorm * 0.05) * indoorDamp, now, 0.2);
+
+      if (musicGain && musicOn) {
+        musicGain.gain.setTargetAtTime(isFocusedOptic ? 0.22 : 0.42, now, 0.25);
+      }
+    },
+    playSailTrim(raising) { playNoiseBurst(raising ? 240 : 520, raising ? 620 : 210, 0.42, 0.18, 1.5); },
+    playSextantTick() {
+      if (!ctx || !sfxOn) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1850, now);
+      osc.frequency.exponentialRampToValueAtTime(920, now + 0.022);
+      env.gain.setValueAtTime(0.06, now);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+      osc.connect(env); env.connect(sfxGain);
+      osc.start(now); osc.stop(now + 0.03);
+    },
+    playShadeFlip() { playNoiseBurst(1200, 700, 0.09, 0.12, 3.0); },
+    playSpyglassSlide(opening) { playNoiseBurst(opening ? 320 : 680, opening ? 760 : 280, 0.24, 0.14, 2.4); },
+    playChartInk() { playNoiseBurst(1400, 2200, 0.18, 0.14, 2.2); },
+    playShoalBump() {
+      if (!ctx || !sfxOn) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(115, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.28);
+      env.gain.setValueAtTime(0.24, now);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.30);
+      osc.connect(env); env.connect(sfxGain);
+      osc.start(now); osc.stop(now + 0.32);
+    },
+    playShipBell(doubleStrike = false) {
+      if (!ctx || !sfxOn) return;
+      const strike = (offset) => {
+        const now = ctx.currentTime + offset;
+        [587.33, 1174.66, 1730.0, 2480.0].forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const env = ctx.createGain();
+          osc.type = idx === 0 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(f, now);
+          const amp = 0.16 / (idx + 1);
+          const decay = 1.9 / (1 + idx * 0.6);
+          env.gain.setValueAtTime(0.0001, now);
+          env.gain.linearRampToValueAtTime(amp, now + 0.012);
+          env.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+          osc.connect(env); env.connect(sfxGain);
+          osc.start(now); osc.stop(now + decay + 0.05);
+        });
+      };
+      strike(0);
+      if (doubleStrike) strike(0.32);
+    },
+  };
+}
+
+// --- world.js ---
+const METERS_PER_DEG = 3180;
+const DEG2RAD = Math.PI / 180;
+const RAD2DEG = 180 / Math.PI;
+
+const THEATER = {
+  minLat: -40.0, maxLat: 3.0,
+  minLon: 166.0, maxLon: 181.0,
+  fogCols: 90,   fogRows: 180,
+};
+
+const ISLANDS = [
+  { id: 'port-endeavour', name: 'Port Endeavour', lat: -34.5, lon: 170.0, radius: 310, height: 62, color: 0x4b7447, sand: 0xd9c28f, type: 'harbor', discovered: true, rumor: 'Home harbor & Royal Society anchorage.' },
+  { id: 'mt-solitude', name: 'Mount Solitude', lat: -32.2, lon: 172.3, radius: 420, height: 220, color: 0x3b6344, sand: 0xd4be8b, type: 'volcano', discovered: false, rumor: 'Tall volcanic cone reported near 32.2° S, northeast of port.' },
+  { id: 'twin-peaks', name: 'Twin Peaks Isle', lat: -36.0, lon: 173.8, radius: 390, height: 155, color: 0x486e46, sand: 0xd8c392, type: 'twin', discovered: false, rumor: 'Twin-peaked isle & reef wreck sighted near 36.0° S.' },
+  { id: 'emerald-atoll', name: 'Emerald Atoll', lat: -29.8, lon: 175.6, radius: 350, height: 48, color: 0x5c8a52, sand: 0xe6d6ab, type: 'atoll', discovered: false, rumor: 'Coral atoll with watchtower rumored near 29.8° S.' },
+];
+
+function latLonDeltaToMeters(lat, lon, refLat, refLon) {
+  const cosLat = Math.cos(refLat * DEG2RAD);
+  const dx = (lon - refLon) * METERS_PER_DEG * cosLat;
+  const dz = -(lat - refLat) * METERS_PER_DEG;
+  return { dx, dz };
+}
+
+function getWindAt(lat, lon, gmtHours) {
+  const shift = Math.sin(gmtHours * 0.18) * 0.25;
+  const dirTo = (130 * DEG2RAD) + shift + (lat + 34) * 0.03;
+  const knots = 12.0 + Math.sin(gmtHours * 0.25 + lon * 0.3) * 2.5;
+  return { dirTo, knots };
+}
+
+function getCurrentAt(lat, lon) {
+  const uEast = (0.65 + 0.55 * Math.sin((lat + 35) * 0.45)) * 1.3;
+  const vNorth = (0.75 * Math.cos((lon - 170) * 0.35) - 0.15) * 1.3;
+  return { uEast, vNorth };
+}
+
+function createFogGrid() {
+  const grid = new Uint8Array(THEATER.fogCols * THEATER.fogRows);
+  revealFog(grid, ISLANDS[0].lat, ISLANDS[0].lon, 0.85);
+  return grid;
+}
+
+function revealFog(grid, lat, lon, radiusDeg = 0.65) {
+  const { minLat, maxLat, minLon, maxLon, fogCols, fogRows } = THEATER;
+  const r2 = radiusDeg * radiusDeg;
+  const c0 = Math.max(0, Math.floor(((lon - radiusDeg - minLon) / (maxLon - minLon)) * fogCols));
+  const c1 = Math.min(fogCols - 1, Math.ceil(((lon + radiusDeg - minLon) / (maxLon - minLon)) * fogCols));
+  const r0 = Math.max(0, Math.floor(((maxLat - (lat + radiusDeg)) / (maxLat - minLat)) * fogRows));
+  const r1 = Math.min(fogRows - 1, Math.ceil(((maxLat - (lat - radiusDeg)) / (maxLat - minLat)) * fogRows));
+
+  for (let r = r0; r <= r1; r++) {
+    const cellLat = maxLat - ((r + 0.5) / fogRows) * (maxLat - minLat);
+    const dLat = cellLat - lat;
+    for (let c = c0; c <= c1; c++) {
+      const cellLon = minLon + ((c + 0.5) / fogCols) * (maxLon - minLon);
+      const dLon = (cellLon - lon) * Math.cos(lat * DEG2RAD);
+      if (dLat * dLat + dLon * dLon <= r2) grid[r * fogCols + c] = 1;
+    }
+  }
+}
+
+const uploadedBlobUrls = new Map();
+let sharedColormapTex = null;
+
+const loadingManager = new THREE.LoadingManager();
+loadingManager.setURLModifier((url) => {
+  const cleanName = url.split('/').pop().split('?')[0].toLowerCase();
+  return uploadedBlobUrls.has(cleanName) ? uploadedBlobUrls.get(cleanName) : url;
+});
+
+const gltfLoader = new GLTFLoader(loadingManager);
+const texLoader = new THREE.TextureLoader();
+const modelCache = new Map();
+const onModelsUpdatedListeners = [];
+
+function hasSharedColormap() {
+  return !!sharedColormapTex;
+}
+
+function registerUploadedGlbFiles(fileList) {
+  let glbCount = 0;
+  for (const file of fileList) {
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.glb') && !lower.endsWith('.png') && !lower.endsWith('.jpg')) continue;
+    if (uploadedBlobUrls.has(lower)) URL.revokeObjectURL(uploadedBlobUrls.get(lower));
+    const blobUrl = URL.createObjectURL(file);
+    uploadedBlobUrls.set(lower, blobUrl);
+
+    if (lower === 'colormap.png') {
+      sharedColormapTex = texLoader.load(blobUrl);
+      sharedColormapTex.colorSpace = THREE.SRGBColorSpace;
+      sharedColormapTex.flipY = false;
+    }
+    if (lower.endsWith('.glb')) glbCount++;
+  }
+  if (glbCount > 0 || uploadedBlobUrls.has('colormap.png')) {
+    modelCache.clear();
+    const totalGlbs = [...uploadedBlobUrls.keys()].filter((k) => k.endsWith('.glb')).length;
+    const countEl = document.getElementById('menu-glb-count');
+    if (countEl) countEl.textContent = `${totalGlbs} loaded`;
+    onModelsUpdatedListeners.forEach((fn) => fn());
+  }
+  return glbCount;
+}
+
+function fixKenneyMaterials(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.receiveShadow = true;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m) continue;
+      m.metalness = 0.05;
+      m.roughness = 0.82;
+      if (!m.map && sharedColormapTex) m.map = sharedColormapTex;
+      if (m.map) {
+        m.map.colorSpace = THREE.SRGBColorSpace;
+        m.map.flipY = false;
+        m.map.needsUpdate = true;
+      }
+      m.needsUpdate = true;
+    }
+  });
+}
+
+export async function loadKenneyModel(name, targetHeight = null) {
+  const lowerKey = `${name.toLowerCase()}.glb`;
+  const customUrl = uploadedBlobUrls.get(lowerKey);
+  if (!customUrl && location.protocol === 'file:') return null;
+  const url = customUrl || `./assets/models/${name}.glb`;
+
+  if (!modelCache.has(name)) {
+    const promise = new Promise((resolve) => {
+      gltfLoader.load(
+        url,
+        (gltf) => {
+          const root = gltf.scene;
+          fixKenneyMaterials(root);
+          resolve(root);
+        },
+        undefined,
+        () => resolve(null)
+      );
+    });
+    modelCache.set(name, promise);
+  }
+  const base = await modelCache.get(name);
+  if (!base) return null;
+  const clone = base.clone(true);
+  fixKenneyMaterials(clone);
+  if (targetHeight) {
+    const box = new THREE.Box3().setFromObject(clone);
+    const h = Math.max(0.01, box.max.y - box.min.y);
+    clone.scale.setScalar(targetHeight / h);
+  }
+  return clone;
+}
+
+function buildIslandMesh(island) {
+  const group = new THREE.Group();
+  const geo = new THREE.CylinderGeometry(island.radius * 0.22, island.radius, island.height, 28, 6);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ang = Math.atan2(z, x);
+    const r = Math.hypot(x, z);
+    const ridge = Math.sin(ang * 3 + island.lon) * 0.16 + Math.cos(ang * 5 - island.lat) * 0.08;
+    const scale = 1 + ridge * (r / island.radius);
+    let ny = y;
+    if (island.type === 'twin' && y > 0) ny += Math.cos(ang * 2) * island.height * 0.32;
+    else if (island.type === 'atoll' && r < island.radius * 0.45 && y > 0) ny -= island.height * 0.65;
+    pos.setXYZ(i, x * scale, ny, z * scale);
+  }
+  geo.computeVertexNormals();
+
+  const terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: island.color, roughness: 0.92, flatShading: true }));
+  terrain.position.y = island.height * 0.38 - 4;
+  terrain.receiveShadow = true;
+  group.add(terrain);
+
+  const beach = new THREE.Mesh(
+    new THREE.CylinderGeometry(island.radius * 0.96, island.radius * 1.14, 7, 28),
+    new THREE.MeshStandardMaterial({ color: island.sand, roughness: 0.95, flatShading: true })
+  );
+  beach.position.y = -1.0;
+  group.add(beach);
+
+  const propsGroup = new THREE.Group();
+  group.add(propsGroup);
+  decorateIsland(propsGroup, island);
+  onModelsUpdatedListeners.push(() => {
+    propsGroup.clear();
+    decorateIsland(propsGroup, island);
+  });
+
+  return group;
+}
+
+async function decorateIsland(group, island) {
+  const placeProp = async (modelName, height, x, y, z, rotY = 0, fallbackFn = null) => {
+    const m = await loadKenneyModel(modelName, height);
+    const obj = m || (fallbackFn ? fallbackFn() : null);
+    if (!obj) return;
+    obj.position.set(x, y, z);
+    obj.rotation.y = rotY;
+    group.add(obj);
+  };
+
+  const palmFallback = () => {
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.2, 16, 6), new THREE.MeshStandardMaterial({ color: 0x7c5333 }));
+    trunk.position.y = 8;
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(6.5, 5, 7), new THREE.MeshStandardMaterial({ color: 0x3f7a44, flatShading: true }));
+    crown.position.y = 16;
+    g.add(trunk, crown);
+    return g;
+  };
+
+  if (island.type === 'harbor') {
+    await placeProp('structure-platform-dock', 12, 0, 1.5, -island.radius * 1.08, 0, () => {
+      const d = new THREE.Mesh(new THREE.BoxGeometry(16, 2, 38), new THREE.MeshStandardMaterial({ color: 0x7c5333 }));
+      d.position.y = 1;
+      return d;
+    });
+    await placeProp('tower-complete-large', 42, 54, 10, -island.radius * 0.65, 0.4, () => {
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(6, 8, 42, 8), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+      t.position.y = 21;
+      return t;
+    });
+    await placeProp('structure', 16, -45, 5, -island.radius * 0.72, 0.2);
+    await placeProp('flag-high-pennant', 28, 58, 42, -island.radius * 0.65, 0);
+  } else if (island.type === 'twin') {
+    await placeProp('ship-wreck', 18, -island.radius * 1.15, 0, 45, 1.1);
+  } else if (island.type === 'atoll') {
+    await placeProp('tower-watch', 32, island.radius * 0.6, 5, 0, 0.8);
+  }
+
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + island.lon;
+    const r = island.radius * (0.68 + (i % 3) * 0.1);
+    const palmModel = i % 2 === 0 ? 'palm-bend' : 'palm-straight';
+    await placeProp(palmModel, 22, Math.cos(a) * r, 4, Math.sin(a) * r, a, palmFallback);
+    if (i % 2 === 0) {
+      const rockModel = i % 4 === 0 ? 'rocks-a' : 'rocks-sand-a';
+      await placeProp(rockModel, 13, Math.cos(a + 0.3) * (island.radius * 1.08), -0.5, Math.sin(a + 0.3) * (island.radius * 1.08), a);
+    }
+  }
+}
+
+// --- ocean.js ---
+const WAVES = [
+  { dx: 0.82, dz: 0.57, amp: 0.65, freq: 0.045, speed: 1.15 },
+  { dx: -0.45, dz: 0.89, amp: 0.38, freq: 0.082, speed: 1.55 },
+  { dx: 0.25, dz: -0.97, amp: 0.22, freq: 0.140, speed: 2.05 },
+];
+
+function sampleWaveHeight(wx, wz, time) {
+  let y = 0;
+  for (const w of WAVES) y += Math.sin((wx * w.dx + wz * w.dz) * w.freq + time * w.speed) * w.amp;
+  return y;
+}
+
+function sampleWaveSlope(wx, wz, time) {
+  let dydx = 0, dydz = 0;
+  for (const w of WAVES) {
+    const c = Math.cos((wx * w.dx + wz * w.dz) * w.freq + time * w.speed) * w.amp * w.freq;
+    dydx += c * w.dx;
+    dydz += c * w.dz;
+  }
+  return { dydx, dydz };
+}
+
+function createOcean() {
+  const geo = new THREE.PlaneGeometry(14000, 14000, 140, 140);
+  geo.rotateX(-Math.PI / 2);
+
+  const uniforms = {
+    uTime: { value: 0 },
+    uOffset: { value: new THREE.Vector2(0, 0) },
+    uSunDir: { value: new THREE.Vector3(0, 0.7, -0.7) },
+    uSunColor: { value: new THREE.Color(0xfff1d0) },
+    uDeepColor: { value: new THREE.Color(0x07243d) },
+    uShallowColor: { value: new THREE.Color(0x13547a) },
+    uFogColor: { value: new THREE.Color(0x88aec9) },
+  };
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: `
+      uniform float uTime; uniform vec2 uOffset;
+      varying vec3 vWorldPos; varying vec3 vNormal; varying float vCrest;
+      void main() {
+        vec3 p = position;
+        float wx = p.x + uOffset.x; float wz = p.z + uOffset.y;
+        float ph1 = (wx * 0.82 + wz * 0.57) * 0.045 + uTime * 1.15;
+        float ph2 = (wx * -0.45 + wz * 0.89) * 0.082 + uTime * 1.55;
+        float ph3 = (wx * 0.25 + wz * -0.97) * 0.140 + uTime * 2.05;
+        float distFade = smoothstep(4500.0, 400.0, length(p.xz));
+        float h = (sin(ph1) * 0.65 + sin(ph2) * 0.38 + sin(ph3) * 0.22) * distFade;
+        p.y += h;
+        float dydx = (cos(ph1) * 0.65 * 0.045 * 0.82 + cos(ph2) * 0.38 * 0.082 * -0.45 + cos(ph3) * 0.22 * 0.14 * 0.25) * distFade;
+        float dydz = (cos(ph1) * 0.65 * 0.045 * 0.57 + cos(ph2) * 0.38 * 0.082 * 0.89 + cos(ph3) * 0.22 * 0.14 * -0.97) * distFade;
+        vNormal = normalize(vec3(-dydx, 1.0, -dydz));
+        vCrest = smoothstep(0.65, 1.25, h);
+        vec4 wp = modelMatrix * vec4(p, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uDeepColor; uniform vec3 uShallowColor; uniform vec3 uFogColor;
+      varying vec3 vWorldPos; varying vec3 vNormal; varying float vCrest;
+      void main() {
+        vec3 N = normalize(vNormal);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uSunDir);
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.5);
+        float diffuse = max(dot(N, L), 0.0);
+        vec3 H = normalize(L + V);
+        float spec = pow(max(dot(N, H), 0.0), 96.0) * smoothstep(-0.05, 0.15, L.y);
+        vec3 base = mix(uDeepColor, uShallowColor, 0.35 + diffuse * 0.55);
+        vec3 col = mix(base, uFogColor * 1.15, fresnel * 0.55);
+        col += uSunColor * spec * 1.15;
+        col = mix(col, vec3(0.88, 0.94, 0.98), vCrest * 0.25);
+        float fog = smoothstep(3200.0, 6800.0, length(vWorldPos.xz));
+        gl_FragColor = vec4(mix(col, uFogColor, fog), 1.0);
+      }
+    `,
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+
+  return {
+    mesh,
+    uniforms,
+    update(time, worldOffsetX, worldOffsetZ, sunVec, skyColors) {
+      uniforms.uTime.value = time;
+      uniforms.uOffset.value.set(worldOffsetX, worldOffsetZ);
+      uniforms.uSunDir.value.copy(sunVec);
+      uniforms.uSunColor.value.copy(skyColors.sun);
+      uniforms.uFogColor.value.copy(skyColors.horizon);
+      uniforms.uDeepColor.value.copy(skyColors.waterDeep);
+      uniforms.uShallowColor.value.copy(skyColors.waterShallow);
+    },
+  };
+}
+
+// --- sky.js ---
+function celestialDir(latDeg, decDeg, hourAngleDeg) {
+  const phi = latDeg * DEG2RAD;
+  const dec = decDeg * DEG2RAD;
+  const H = hourAngleDeg * DEG2RAD;
+  const east = -Math.cos(dec) * Math.sin(H);
+  const north = Math.sin(dec) * Math.cos(phi) - Math.cos(dec) * Math.sin(phi) * Math.cos(H);
+  const up = Math.sin(dec) * Math.sin(phi) + Math.cos(dec) * Math.cos(phi) * Math.cos(H);
+  return new THREE.Vector3(east, up, -north).normalize();
+}
+
+function getLocalSolarHours(gmtHours, lonDeg) {
+  return ((gmtHours + lonDeg / 15) % 24 + 24) % 24;
+}
+
+function getPoleStarState(latDeg) {
+  const useSouth = latDeg < 0;
+  const name = useSouth ? 'Acrux (Southern Cross)' : 'Polaris (North Star)';
+  const dir = celestialDir(latDeg, useSouth ? -90 : 90, 0);
+  const altDeg = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) * RAD2DEG;
+  const azDeg = (Math.atan2(dir.x, -dir.z) * RAD2DEG + 360) % 360;
+  return { name, dir, altDeg, azDeg, isSouth: useSouth };
+}
+
+function getSunState(latDeg, lonDeg, gmtHours) {
+  const localHours = getLocalSolarHours(gmtHours, lonDeg);
+  const hourAngleDeg = (localHours - 12) * 15;
+  const dir = celestialDir(latDeg, 0, hourAngleDeg);
+  const altDeg = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) * RAD2DEG;
+  const azDeg = (Math.atan2(dir.x, -dir.z) * RAD2DEG + 360) % 360;
+  const poleStar = getPoleStarState(latDeg);
+  return { dir, altDeg, azDeg, localHours, poleStar };
+}
+
+const NAMED_STARS = [
+  { name: 'Acrux', ra: 12.44, dec: -63.1 },
+  { name: 'Mimosa', ra: 12.79, dec: -59.7 },
+  { name: 'Gacrux', ra: 12.52, dec: -57.1 },
+  { name: 'Imai', ra: 12.25, dec: -58.7 },
+  { name: 'Alpha Cen', ra: 14.66, dec: -60.8 },
+  { name: 'Hadar', ra: 14.06, dec: -60.4 },
+  { name: 'Canopus', ra: 6.40, dec: -52.7 },
+  { name: 'Sirius', ra: 6.75, dec: -16.7 },
+  { name: 'Polaris', ra: 2.53, dec: 89.26 },
+];
+
+function createSky(scene) {
+  const group = new THREE.Group();
+  const domeUniforms = {
+    uZenith: { value: new THREE.Color(0x1b4c82) },
+    uHorizon: { value: new THREE.Color(0x9bc4dd) },
+  };
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(11000, 32, 20),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: domeUniforms,
+      vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform vec3 uZenith; uniform vec3 uHorizon; varying vec3 vDir; void main(){ float t = pow(max(vDir.y, 0.0), 0.55); gl_FragColor = vec4(mix(uHorizon, uZenith, t), 1.0); }`,
+    })
+  );
+  group.add(dome);
+
+  const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(260, 20, 16), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+  group.add(sunMesh);
+
+  const starsData = [...NAMED_STARS];
+  let seed = 1769;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let i = 0; i < 650; i++) {
+    const u = rand() * 2 - 1;
+    starsData.push({ ra: rand() * 24, dec: Math.asin(u) * RAD2DEG });
+  }
+  const starPos = new Float32Array(starsData.length * 3);
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  const starMat = new THREE.PointsMaterial({ color: 0xeaf4ff, size: 44, sizeAttenuation: true, transparent: true, opacity: 0 });
+  const stars = new THREE.Points(starGeo, starMat);
+  group.add(stars);
+
+  const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.2);
+  const hemiLight = new THREE.HemisphereLight(0x9bc4dd, 0x102840, 0.95);
+  scene.add(group, sunLight, hemiLight);
+
+  const colors = {
+    zenith: new THREE.Color(),
+    horizon: new THREE.Color(),
+    sun: new THREE.Color(),
+    waterDeep: new THREE.Color(),
+    waterShallow: new THREE.Color(),
+  };
+
+  return {
+    update(latDeg, lonDeg, gmtHours) {
+      const sun = getSunState(latDeg, lonDeg, gmtHours);
+      sunMesh.position.copy(sun.dir).multiplyScalar(9800);
+      sunLight.position.copy(sun.dir).multiplyScalar(500);
+
+      const day = THREE.MathUtils.smoothstep(sun.dir.y, -0.08, 0.25);
+      const dusk = Math.exp(-Math.pow((sun.dir.y - 0.04) * 7.5, 2));
+
+      colors.zenith.setHex(0x050b18).lerp(new THREE.Color(0x1f5690), day);
+      colors.horizon.setHex(0x0b1628).lerp(new THREE.Color(0x9bc4dd), day).lerp(new THREE.Color(0xd98b5f), dusk * 0.65);
+      colors.sun.setHex(0xffb470).lerp(new THREE.Color(0xfff5db), THREE.MathUtils.smoothstep(sun.dir.y, 0.05, 0.35));
+      colors.waterDeep.setHex(0x030c18).lerp(new THREE.Color(0x072844), day);
+      colors.waterShallow.setHex(0x071a2d).lerp(new THREE.Color(0x155b82), day);
+
+      domeUniforms.uZenith.value.copy(colors.zenith);
+      domeUniforms.uHorizon.value.copy(colors.horizon);
+      sunLight.color.copy(colors.sun);
+      sunLight.intensity = 0.25 + day * 2.2;
+      hemiLight.intensity = 0.4 + day * 0.7;
+
+      starMat.opacity = THREE.MathUtils.clamp(1.0 - day * 1.4, 0, 0.95);
+      if (starMat.opacity > 0.02) {
+        const arr = starGeo.attributes.position.array;
+        for (let i = 0; i < starsData.length; i++) {
+          const s = starsData[i];
+          const H = (sun.localHours - s.ra) * 15;
+          const v = celestialDir(latDeg, s.dec, H);
+          arr[i * 3] = v.x * 10200;
+          arr[i * 3 + 1] = v.y * 10200;
+          arr[i * 3 + 2] = v.z * 10200;
+        }
+        starGeo.attributes.position.needsUpdate = true;
+      }
+      return { sun, colors };
+    },
+  };
+}
+
+// --- ship.js ---
+const SAIL_STATES = [
+  { name: 'FURLED', mult: 0.0 },
+  { name: 'REEFED', mult: 0.55 },
+  { name: 'FULL',   mult: 1.0 },
+];
+const MODEL_YAW_OFFSET = Math.PI;
+
+function buildProceduralShip() {
+  const g = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.2, 11), new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.85 }));
+  hull.position.y = 0.6;
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(2.6, 4.2, 4), new THREE.MeshStandardMaterial({ color: 0x5c3720, roughness: 0.85 }));
+  bow.rotation.set(-Math.PI / 2, Math.PI / 4, 0);
+  bow.position.set(0, 0.7, -7.2);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 13, 8), new THREE.MeshStandardMaterial({ color: 0x8b6240 }));
+  mast.position.y = 7.2;
+  const sail = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 7.2), new THREE.MeshStandardMaterial({ color: 0xf1e8d2, side: THREE.DoubleSide, roughness: 0.9 }));
+  sail.position.set(0, 8.2, -0.5);
+  g.add(hull, bow, mast, sail);
+  return g;
+}
+
+function createShip(scene, { sfx, onShoalContact }) {
+  const root = new THREE.Group();
+  const hullGroup = new THREE.Group();
+  root.add(hullGroup);
+  scene.add(root);
+
+  let currentHullMesh = buildProceduralShip();
+  hullGroup.add(currentHullMesh);
+  let loadedAssetName = 'Procedural Cutter';
+  let shoalCooldown = 0;
+
+  function tryLoadShipGlb() {
+    loadKenneyModel('ship-small', 15).then((model) => {
+      const badge = document.getElementById('asset-badge');
+      if (!model) return;
+      hullGroup.remove(currentHullMesh);
+      model.rotation.y = MODEL_YAW_OFFSET;
+      model.position.y = -0.6;
+      hullGroup.add(model);
+      currentHullMesh = model;
+      loadedAssetName = 'Kenney ship-small.glb';
+      if (badge) badge.textContent = loadedAssetName;
+    });
+  }
+  tryLoadShipGlb();
+  onModelsUpdatedListeners.push(tryLoadShipGlb);
+
+  const state = {
+    lat: -34.28, lon: 170.05, heading: 0.65,
+    sailIdx: 0, speedKnots: 0,
+    worldOffsetX: 0, worldOffsetZ: 0,
+    pitch: 0, roll: 0,
+    drLat: -34.28, drLon: 170.05,
+    drTrack: [{ lat: -34.28, lon: 170.05 }],
+    drUncertaintyDeg: 0.04, drSampleAccum: 0,
+  };
+
+  return {
+    root,
+    state,
+    getAssetName: () => loadedAssetName,
+
+    stepSail(delta) {
+      const prev = state.sailIdx;
+      state.sailIdx = THREE.MathUtils.clamp(state.sailIdx + delta, 0, SAIL_STATES.length - 1);
+      if (state.sailIdx !== prev) sfx.playSailTrim(state.sailIdx > prev);
+    },
+
+    applyLatitudeFix(measuredLat) {
+      state.drLat = measuredLat;
+      state.drUncertaintyDeg = Math.max(0.06, state.drUncertaintyDeg * 0.45);
+      state.drTrack.push({ lat: state.drLat, lon: state.drLon, fix: true });
+    },
+
+    update(dtReal, dtSim, waveTime, gmtHours, steerInput) {
+      shoalCooldown = Math.max(0, shoalCooldown - dtReal);
+
+      const turnRate = 0.92 * (0.62 + 0.38 * Math.min(1, state.speedKnots / 8));
+      state.heading = (state.heading + steerInput * turnRate * dtReal + Math.PI * 2) % (Math.PI * 2);
+
+      const wind = getWindAt(state.lat, state.lon, gmtHours);
+      const windFrom = (wind.dirTo + Math.PI) % (Math.PI * 2);
+      const relAngle = Math.abs(Math.atan2(Math.sin(state.heading - windFrom), Math.cos(state.heading - windFrom)));
+
+      let sailEff = 1.0;
+      if (relAngle < 0.56) sailEff = 0.28;
+      else if (relAngle < 1.1) sailEff = 0.82;
+      else if (relAngle < 2.4) sailEff = 1.15;
+      else sailEff = 0.90;
+
+      const targetKnots = wind.knots * 0.78 * SAIL_STATES[state.sailIdx].mult * sailEff;
+      state.speedKnots += (targetKnots - state.speedKnots) * Math.min(1, dtReal * 2.5);
+
+      const KNOT_TO_MPS = 1.85;
+      const subSteps = dtSim > 0 ? Math.min(12, Math.max(1, Math.ceil(dtSim / 0.4))) : 0;
+      const stepDt = subSteps > 0 ? dtSim / subSteps : 0;
+
+      let scrapedShoal = false;
+      for (let s = 0; s < subSteps; s++) {
+        const boatMps = state.speedKnots * KNOT_TO_MPS;
+        const fwdEast = Math.sin(state.heading) * boatMps;
+        const fwdNorth = Math.cos(state.heading) * boatMps;
+
+        const curr = getCurrentAt(state.lat, state.lon);
+        const trueEast = fwdEast + curr.uEast * KNOT_TO_MPS;
+        const trueNorth = fwdNorth + curr.vNorth * KNOT_TO_MPS;
+
+        const cosLat = Math.cos(state.lat * DEG2RAD);
+        let nextLat = state.lat + (trueNorth * stepDt) / METERS_PER_DEG;
+        let nextLon = state.lon + (trueEast * stepDt) / (METERS_PER_DEG * cosLat);
+
+        for (const isl of ISLANDS) {
+          const minR = isl.radius * 1.24;
+          const { dx, dz } = latLonDeltaToMeters(nextLat, nextLon, isl.lat, isl.lon);
+          const dist = Math.hypot(dx, dz);
+          if (dist < minR) {
+            const nx = dist > 0.01 ? dx / dist : 0;
+            const nz = dist > 0.01 ? dz / dist : -1;
+            nextLat = isl.lat + (-nz * minR) / METERS_PER_DEG;
+            nextLon = isl.lon + (nx * minR) / (METERS_PER_DEG * Math.cos(isl.lat * DEG2RAD));
+            scrapedShoal = true;
+          }
+        }
+
+        const actualEast = (nextLon - state.lon) * METERS_PER_DEG * cosLat;
+        const actualNorth = (nextLat - state.lat) * METERS_PER_DEG;
+        state.lat = nextLat;
+        state.lon = nextLon;
+        state.worldOffsetX += actualEast;
+        state.worldOffsetZ -= actualNorth;
+
+        const drCos = Math.cos(state.drLat * DEG2RAD);
+        state.drLat += (fwdNorth * stepDt) / METERS_PER_DEG;
+        state.drLon += (fwdEast * stepDt) / (METERS_PER_DEG * drCos);
+      }
+
+      if (scrapedShoal) {
+        state.speedKnots = Math.max(2.5, state.speedKnots * 0.88);
+        if (shoalCooldown <= 0) {
+          shoalCooldown = 3.0;
+          sfx.playShoalBump();
+          onShoalContact?.();
+        }
+      }
+
+      if (dtSim > 0) {
+        state.drUncertaintyDeg = Math.min(1.5, state.drUncertaintyDeg + (dtSim * 0.00018));
+        state.drSampleAccum += dtSim;
+        if (state.drSampleAccum > 40 && state.speedKnots > 0.3) {
+          state.drSampleAccum = 0;
+          state.drTrack.push({ lat: state.drLat, lon: state.drLon });
+          if (state.drTrack.length > 260) state.drTrack.shift();
+        }
+      }
+
+      const h = sampleWaveHeight(state.worldOffsetX, state.worldOffsetZ, waveTime);
+      const slope = sampleWaveSlope(state.worldOffsetX, state.worldOffsetZ, waveTime);
+      const cosH = Math.cos(state.heading), sinH = Math.sin(state.heading);
+      const targetPitch = (slope.dydx * sinH - slope.dydz * cosH) * 2.4;
+      const targetRoll = (slope.dydx * cosH + slope.dydz * sinH) * 3.1 + steerInput * -0.06;
+
+      state.pitch += (targetPitch - state.pitch) * Math.min(1, dtReal * 5);
+      state.roll += (targetRoll - state.roll) * Math.min(1, dtReal * 5);
+
+      root.position.set(0, h, 0);
+      root.rotation.set(0, -state.heading, 0);
+      hullGroup.rotation.set(state.pitch, 0, state.roll);
+
+      return { wind, curr: getCurrentAt(state.lat, state.lon) };
+    },
+  };
+}
+
+// --- sextant.js ---
+function formatClock(hours) {
+  const h = Math.floor(hours) % 24;
+  const m = Math.floor((hours - Math.floor(hours)) * 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function renderCurvedEarthDiagram(svgEl, captionEl, sight) {
+  const cx = 110, cy = 142, R = 95;
+  const latAbs = Math.min(65, Math.max(5, Math.abs(sight.measuredLat)));
+  const isSouth = sight.measuredLat < 0;
+  const theta = latAbs * DEG2RAD;
+
+  const eqX = cx + R, eqY = cy;
+  const shipX = cx + R * Math.cos(theta);
+  const shipY = cy - R * Math.sin(theta);
+
+  const zx = Math.cos(theta), zy = -Math.sin(theta);
+  const hx = Math.sin(theta), hy = Math.cos(theta);
+
+  const h1X = shipX - hx * 46, h1Y = shipY - hy * 46;
+  const h2X = shipX + hx * 56, h2Y = shipY + hy * 56;
+  const zEndX = shipX + zx * 66, zEndY = shipY + zy * 66;
+  const sunRayStartX = shipX + 95, sunRayStartY = shipY;
+  const aR = 30;
+  const azX = shipX + zx * aR, azY = shipY + zy * aR;
+  const asX = shipX + aR, asY = shipY;
+  const ahX = shipX + hx * aR, ahY = shipY + hy * aR;
+
+  const cR = 34;
+  const cEqX = cx + cR, cEqY = cy;
+  const cShX = cx + cR * Math.cos(theta), cShY = cy - cR * Math.sin(theta);
+
+  const H0 = sight.measuredAlt.toFixed(1);
+  const Z = latAbs.toFixed(1);
+
+  if (sight.isStarSight) {
+    svgEl.innerHTML = `
+      <defs><clipPath id="globe-clip"><rect x="0" y="0" width="360" height="150"/></clipPath></defs>
+      <g clip-path="url(#globe-clip)">
+        <circle cx="${cx}" cy="${cy}" r="${R}" fill="#0f2942" stroke="#475569" stroke-width="1.5"/>
+        <line x1="${cx}" y1="${cy - R - 28}" x2="${cx}" y2="${cy}" stroke="#7dd3fc" stroke-width="1.4" stroke-dasharray="4 3"/>
+        <text x="${cx - 48}" y="${cy - R - 14}" fill="#7dd3fc" font-size="9.5" font-family="JetBrains Mono, monospace">CELESTIAL POLE</text>
+        <line x1="${cx}" y1="${cy}" x2="${eqX + 36}" y2="${eqY}" stroke="#64748b" stroke-width="1.2"/>
+        <text x="${eqX + 8}" y="${eqY - 4}" fill="#94a3b8" font-size="9" font-family="JetBrains Mono, monospace">EQUATOR 0°</text>
+        <line x1="${cx}" y1="${cy}" x2="${shipX}" y2="${shipY}" stroke="#f4d58d" stroke-width="1.4"/>
+        <path d="M ${cEqX} ${cEqY} A ${cR} ${cR} 0 0 0 ${cShX} ${cShY}" fill="none" stroke="#f4d58d" stroke-width="2"/>
+        <text x="${cx + 39}" y="${cy - 8}" fill="#f4d58d" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">${Z}°</text>
+        <line x1="${h1X}" y1="${h1Y}" x2="${h2X}" y2="${h2Y}" stroke="#7dd3fc" stroke-width="1.6"/>
+        <line x1="${shipX}" y1="${shipY}" x2="${shipX}" y2="${shipY - 75}" stroke="#e0f2fe" stroke-width="2"/>
+        <text x="${shipX + 6}" y="${shipY - 62}" fill="#e0f2fe" font-size="9" font-family="JetBrains Mono, monospace">POLE STAR</text>
+        <circle cx="${shipX}" cy="${shipY}" r="4.5" fill="#7ec4a0"/>
+      </g>`;
+    captionEl.textContent = `Because the Celestial Pole sits straight above Earth's pole, its angle above your horizon (${H0}°) equals your Latitude (${Z}° ${isSouth ? 'S' : 'N'}) directly!`;
+  } else {
+    svgEl.innerHTML = `
+      <defs><clipPath id="globe-clip"><rect x="0" y="0" width="360" height="150"/></clipPath></defs>
+      <g clip-path="url(#globe-clip)">
+        <circle cx="${cx}" cy="${cy}" r="${R}" fill="#0f2942" stroke="#475569" stroke-width="1.5"/>
+        <line x1="${cx}" y1="${cy}" x2="${eqX + 85}" y2="${eqY}" stroke="#f4d58d" stroke-width="1.3" stroke-dasharray="4 3"/>
+        <text x="${eqX + 12}" y="${eqY - 5}" fill="#f4d58d" font-size="9" font-family="JetBrains Mono, monospace">EQUATOR (SUN 90°)</text>
+        <line x1="${cx}" y1="${cy}" x2="${shipX}" y2="${shipY}" stroke="#7ec4a0" stroke-width="1.4"/>
+        <path d="M ${cEqX} ${cEqY} A ${cR} ${cR} 0 0 0 ${cShX} ${cShY}" fill="none" stroke="#f4d58d" stroke-width="2.2"/>
+        <text x="${cx + 39}" y="${cy - 8}" fill="#f4d58d" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">Lat ${Z}°</text>
+        <line x1="${h1X}" y1="${h1Y}" x2="${h2X}" y2="${h2Y}" stroke="#7dd3fc" stroke-width="1.6"/>
+        <text x="${h2X - 24}" y="${h2Y + 11}" fill="#7dd3fc" font-size="8.5" font-family="JetBrains Mono, monospace">HORIZON</text>
+        <line x1="${shipX}" y1="${shipY}" x2="${zEndX}" y2="${zEndY}" stroke="#7ec4a0" stroke-width="1.4" stroke-dasharray="3 3"/>
+        <text x="${zEndX - 16}" y="${zEndY - 5}" fill="#7ec4a0" font-size="8.5" font-family="JetBrains Mono, monospace">ZENITH</text>
+        <line x1="${shipX}" y1="${shipY}" x2="${sunRayStartX}" y2="${sunRayStartY}" stroke="#fde047" stroke-width="2"/>
+        <text x="${sunRayStartX - 54}" y="${sunRayStartY - 6}" fill="#fde047" font-size="9" font-family="JetBrains Mono, monospace">NOON SUN</text>
+        <path d="M ${azX} ${azY} A ${aR} ${aR} 0 0 1 ${asX} ${asY}" fill="none" stroke="#f4d58d" stroke-width="2.4"/>
+        <text x="${shipX + 24}" y="${shipY - 19}" fill="#f4d58d" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace">z=${Z}°</text>
+        <path d="M ${asX} ${asY} A ${aR} ${aR} 0 0 1 ${ahX} ${ahY}" fill="none" stroke="#7dd3fc" stroke-width="2"/>
+        <text x="${shipX + 33}" y="${shipY + 14}" fill="#7dd3fc" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace">H₀=${H0}°</text>
+        <circle cx="${shipX}" cy="${shipY}" r="4.5" fill="#7ec4a0"/>
+      </g>`;
+    captionEl.textContent = `Horizon to Zenith is 90°. Subtracting your sextant angle (H₀ = ${H0}°) leaves the yellow wedge (z = ${Z}°), which matches Earth's curve from the Equator!`;
+  }
+}
+
+function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpToNoon, onClose }) {
+  const overlay = document.getElementById('sextant-overlay');
+  const whiteoutEl = document.getElementById('whiteout-overlay');
+  const modeTag = document.getElementById('sex-mode-tag');
+  const lensBg = document.getElementById('sex-lens-bg');
+  const horizonG = document.getElementById('sex-horizon-g');
+  const sunDisk = document.getElementById('sex-sun-disk');
+  const sunGlare = document.getElementById('sex-sun-glare');
+  const sunCore = document.getElementById('sex-sun-core');
+  const starDisk = document.getElementById('sex-star-disk');
+  const angleVal = document.getElementById('sex-angle-val');
+  const noonStatus = document.getElementById('sex-noon-status');
+  const sunDirEl = document.getElementById('sex-sun-dir');
+  const braceBar = document.getElementById('sex-brace-bar');
+  const swayLabel = document.getElementById('sex-sway-label');
+  const slider = document.getElementById('sex-slider');
+  const shadeBtn = document.getElementById('sex-shade-btn');
+  const warpNoonBtn = document.getElementById('sex-warp-noon-btn');
+  const braceBtn = document.getElementById('sex-brace-btn');
+  const markBtn = document.getElementById('sex-mark-btn');
+  const closeBtn = document.getElementById('sex-close-btn');
+
+  const resultCard = document.getElementById('sex-result-card');
+  const resultBadge = document.getElementById('sex-result-badge');
+  const resultLat = document.getElementById('sex-result-lat');
+  const zenithPill = document.getElementById('sex-zenith-pill');
+  const diagramSvg = document.getElementById('earth-diagram-svg');
+  const diagramCaption = document.getElementById('diagram-caption');
+  const formulaEl = document.getElementById('sex-formula');
+  const qualityEl = document.getElementById('sex-quality-note');
+  const manualBtn = document.getElementById('sex-plot-manual-btn');
+  const autoBtn = document.getElementById('sex-plot-auto-btn');
+  const retakeBtn = document.getElementById('sex-retake-btn');
+
+  let active = false;
+  let indexAngle = 48.0;
+  let lastTickAngle = 48.0;
+  let bracing = false;
+  let shadeOn = false;
+  let stamina = 1.0;
+  let currentSwayDeg = 0;
+  let currentRollDeg = 0;
+  let lastSun = null;
+  let lastSight = null;
+  let manualPlotsDone = 0;
+  let peakSunAltSeen = -99;
+
+  function applyShadeVisuals(isNight) {
+    if (isNight) {
+      shadeBtn.classList.add('hidden');
+      lensBg.setAttribute('fill', 'rgba(4, 10, 22, 0.45)');
+      whiteoutEl.style.opacity = '0';
+      return;
+    }
+    shadeBtn.classList.remove('hidden');
+    shadeBtn.textContent = `Sun Shade: ${shadeOn ? 'ON' : 'OFF'}`;
+    shadeBtn.classList.toggle('shade-on', shadeOn);
+    if (shadeOn) {
+      lensBg.setAttribute('fill', 'rgba(95, 16, 16, 0.36)');
+      sunGlare.setAttribute('fill', 'rgba(239, 68, 68, 0.14)');
+      sunCore.setAttribute('fill', '#fca5a5');
+      whiteoutEl.style.opacity = '0';
+    } else {
+      lensBg.setAttribute('fill', 'rgba(255, 248, 220, 0.10)');
+      sunGlare.setAttribute('fill', 'rgba(255, 250, 205, 0.75)');
+      sunCore.setAttribute('fill', '#ffffff');
+    }
+  }
+
+  function toggleShade() {
+    shadeOn = !shadeOn;
+    sfx.playShadeFlip();
+    applyShadeVisuals(lastSun && lastSun.altDeg < -2);
+  }
+
+  function open(sun, manualPlots) {
+    active = true;
+    manualPlotsDone = manualPlots;
+    lastSun = sun;
+    lastSight = null;
+    stamina = 1.0;
+    peakSunAltSeen = sun.altDeg;
+
+    const isNight = sun.altDeg < -2;
+    const targetAlt = isNight ? sun.poleStar.altDeg : (sun.altDeg > 10 ? sun.altDeg : 55);
+    indexAngle = THREE.MathUtils.clamp(targetAlt - 14, 15, 85);
+    lastTickAngle = indexAngle;
+    slider.value = indexAngle.toFixed(1);
+
+    sunDisk.classList.toggle('hidden', isNight);
+    starDisk.classList.toggle('hidden', !isNight);
+    modeTag.textContent = isNight
+      ? `BRASS SEXTANT · NIGHT STAR SIGHT (${sun.poleStar.name.toUpperCase()})`
+      : 'BRASS SEXTANT · NOON MERIDIAN SIGHT';
+
+    applyShadeVisuals(isNight);
+    resultCard.classList.add('hidden');
+    overlay.classList.remove('hidden');
+  }
+
+  function close() {
+    active = false;
+    bracing = false;
+    whiteoutEl.style.opacity = '0';
+    overlay.classList.add('hidden');
+    resultCard.classList.add('hidden');
+    onClose?.();
+  }
+
+  function adjustAngle(delta) {
+    if (!active || !resultCard.classList.contains('hidden')) return;
+    indexAngle = THREE.MathUtils.clamp(indexAngle + delta, 15, 85);
+    slider.value = indexAngle.toFixed(1);
+    if (Math.abs(indexAngle - lastTickAngle) >= 0.45) {
+      lastTickAngle = indexAngle;
+      sfx.playSextantTick();
+    }
+  }
+
+  function markSight() {
+    if (!active || !lastSun) return;
+    const isNight = lastSun.altDeg < -2;
+
+    if (!isNight) {
+      if (!shadeOn) {
+        noonStatus.textContent = 'BLINDED BY SOLAR GLARE! Flip Sun Shade [F] first so you can safely align the Sun!';
+        return;
+      }
+      const noonDeltaMin = Math.abs(lastSun.localHours - 12) * 60;
+      if (lastSun.altDeg < 5) {
+        noonStatus.textContent = 'The Sun is too low! Click "Warp to 11:45" for a noon sight.';
+        return;
+      }
+      if (noonDeltaMin > 45) {
+        noonStatus.textContent = `Local Sun Time is ${formatClock(lastSun.localHours)}. Click "Warp to 11:45" to track the noon peak.`;
+        return;
+      }
+
+      const apparentSunAlt = lastSun.altDeg + currentSwayDeg;
+      const alignError = apparentSunAlt - indexAngle;
+      const measuredAlt = THREE.MathUtils.clamp(lastSun.altDeg - alignError, 5, 89.5);
+      const northSun = lastSun.azDeg < 90 || lastSun.azDeg > 270;
+      const latMag = 90 - measuredAlt;
+      const measuredLat = northSun ? -latMag : latMag;
+      const absErr = Math.abs(alignError);
+
+      lastSight = { measuredAlt, measuredLat, zenithDist: latMag, absErr, isStarSight: false };
+      resultBadge.textContent = 'SOLAR MERIDIAN SIGHT';
+      resultLat.textContent = `${latMag.toFixed(1)}° ${northSun ? 'S' : 'N'}`;
+      zenithPill.textContent = `ZENITH DIST (z): ${latMag.toFixed(1)}°`;
+      formulaEl.textContent =
+        `Sun Noon Altitude (H₀) = ${measuredAlt.toFixed(1)}° (bearing ${northSun ? 'North' : 'South'})\n` +
+        `Zenith Distance (z) = 90° − ${measuredAlt.toFixed(1)}° = ${latMag.toFixed(1)}°\n` +
+        `Latitude = ${latMag.toFixed(1)}° ${northSun ? 'South' : 'North'} of the Equator`;
+
+      if (absErr < 0.35) qualityEl.textContent = 'Crisp shaded horizon kiss! Accurate within ±0.3°.';
+      else if (absErr < 1.1) qualityEl.textContent = 'Fair sight — slight swell drift. Hold Space to steady the deck.';
+      else qualityEl.textContent = 'Rough sight — Sun limb was off the horizon line. You can plot or retake.';
+    } else {
+      const pole = lastSun.poleStar;
+      const apparentStarAlt = pole.altDeg + currentSwayDeg;
+      const alignError = apparentStarAlt - indexAngle;
+      const measuredAlt = THREE.MathUtils.clamp(pole.altDeg - alignError, 5, 89.5);
+      const latMag = measuredAlt;
+      const measuredLat = pole.isSouth ? -latMag : latMag;
+      const absErr = Math.abs(alignError);
+
+      lastSight = { measuredAlt, measuredLat, zenithDist: latMag, absErr, isStarSight: true };
+      resultBadge.textContent = 'NIGHT POLE STAR SIGHT';
+      resultLat.textContent = `${latMag.toFixed(1)}° ${pole.isSouth ? 'S' : 'N'}`;
+      zenithPill.textContent = `POLE ALT: ${measuredAlt.toFixed(1)}°`;
+      formulaEl.textContent =
+        `Target: ${pole.name} (South Celestial Pole)\n` +
+        `Measured Star Altitude (H₀) = ${measuredAlt.toFixed(1)}°\n` +
+        `Pole Altitude = Latitude → ${latMag.toFixed(1)}° ${pole.isSouth ? 'South' : 'North'}`;
+
+      qualityEl.textContent = absErr < 0.45
+        ? 'Clean star sight! Night fixes work any hour the sky is clear.'
+        : 'Slight swell wobble on the star — hold Space to steady your stance.';
+    }
+
+    sfx.playShipBell(false);
+    renderCurvedEarthDiagram(diagramSvg, diagramCaption, lastSight);
+
+    autoBtn.classList.toggle('hidden', manualPlotsDone < 2);
+    manualBtn.textContent = manualPlotsDone < 2
+      ? `Step Off with Dividers (${manualPlotsDone}/2 to unlock Auto)`
+      : 'Plot with Dividers';
+    resultCard.classList.remove('hidden');
+  }
+
+  slider.addEventListener('input', () => {
+    indexAngle = parseFloat(slider.value);
+    if (Math.abs(indexAngle - lastTickAngle) >= 0.45) {
+      lastTickAngle = indexAngle;
+      sfx.playSextantTick();
+    }
+  });
+  window.addEventListener('wheel', (e) => {
+    if (!active) return;
+    e.preventDefault();
+    adjustAngle(e.deltaY > 0 ? -0.45 : 0.45);
+  }, { passive: false });
+
+  const setBrace = (v) => { bracing = v; braceBtn.classList.toggle('on', v); };
+  braceBtn.addEventListener('pointerdown', () => setBrace(true));
+  braceBtn.addEventListener('pointerup', () => setBrace(false));
+  braceBtn.addEventListener('pointerleave', () => setBrace(false));
+
+  shadeBtn.addEventListener('click', toggleShade);
+  markBtn.addEventListener('click', markSight);
+  closeBtn.addEventListener('click', close);
+  warpNoonBtn.addEventListener('click', () => onWarpToNoon?.());
+  retakeBtn.addEventListener('click', () => resultCard.classList.add('hidden'));
+  manualBtn.addEventListener('click', () => {
+    if (!lastSight) return;
+    const s = lastSight;
+    close();
+    onSightPlotManual?.(s);
+  });
+  autoBtn.addEventListener('click', () => {
+    if (!lastSight) return;
+    const s = lastSight;
+    close();
+    onSightPlotAuto?.(s);
+  });
+
+  return {
+    isActive: () => active,
+    open, close, adjustAngle, markSight, setBracing: setBrace, toggleShade,
+
+    getNoonTrackMultiplier(sun) {
+      if (!active || !resultCard.classList.contains('hidden')) return 1;
+      const isNight = sun.altDeg < -2;
+      if (!isNight && Math.abs(sun.localHours - 12) <= 0.65) return 14;
+      return 1;
+    },
+
+    update(dt, waveTime, shipState, sun) {
+      if (!active) return;
+      lastSun = sun;
+
+      const effectiveBrace = bracing && stamina > 0.04;
+      stamina = THREE.MathUtils.clamp(stamina + (effectiveBrace ? -dt * 0.22 : dt * 0.30), 0, 1);
+      braceBar.style.width = `${Math.round(stamina * 100)}%`;
+      swayLabel.textContent = effectiveBrace ? 'STEADYING…' : 'HOLD SPACE';
+
+      const swayMult = effectiveBrace ? 0.14 : 1.0;
+      const organicPitch = Math.sin(waveTime * 1.9) * 1.35 + Math.cos(waveTime * 3.1) * 0.5;
+      currentSwayDeg = (shipState.pitch * 18 + organicPitch) * swayMult;
+      currentRollDeg = (shipState.roll * 26 + Math.sin(waveTime * 1.4) * 3.0) * swayMult;
+
+      const pxPerDeg = 11;
+      const horizonY = currentSwayDeg * pxPerDeg;
+      horizonG.setAttribute('transform', `translate(0, ${horizonY.toFixed(1)}) rotate(${currentRollDeg.toFixed(1)})`);
+
+      const isNight = sun.altDeg < -2;
+      sunDisk.classList.toggle('hidden', isNight);
+      starDisk.classList.toggle('hidden', !isNight);
+      applyShadeVisuals(isNight);
+
+      if (!isNight) {
+        const sunOffsetY = horizonY - (sun.altDeg - indexAngle) * pxPerDeg - 11;
+        sunDisk.setAttribute('transform', `translate(0, ${THREE.MathUtils.clamp(sunOffsetY, -180, 180).toFixed(1)})`);
+        sunDirEl.textContent = `SUN BEARING: ${Math.round(sun.azDeg)}°`;
+
+        const angularDistToCenter = Math.abs((sun.altDeg + currentSwayDeg) - indexAngle);
+        if (!shadeOn && sun.altDeg > 2 && angularDistToCenter < 12) {
+          const glareIntensity = THREE.MathUtils.clamp(1.0 - (angularDistToCenter / 12), 0, 1);
+          whiteoutEl.style.opacity = (Math.pow(glareIntensity, 1.3) * 0.96).toFixed(2);
+          if (resultCard.classList.contains('hidden')) {
+            noonStatus.textContent = '☀ BLINDING SOLAR GLARE! Press [F] or click "Sun Shade: OFF" to flip down the dark glass!';
+          }
+        } else {
+          whiteoutEl.style.opacity = '0';
+          const noonDeltaMin = Math.abs(sun.localHours - 12) * 60;
+          const inWindow = noonDeltaMin <= 45 && sun.altDeg >= 5;
+          warpNoonBtn.classList.toggle('hidden', inWindow);
+
+          if (sun.altDeg > peakSunAltSeen) peakSunAltSeen = sun.altDeg;
+          const isDipping = sun.localHours > 12.01 && (peakSunAltSeen - sun.altDeg) > 0.03;
+
+          if (resultCard.classList.contains('hidden')) {
+            if (!inWindow) noonStatus.textContent = `Local Sun Time is ${formatClock(sun.localHours)}. Click "Warp to 11:45" to watch the Sun peak at noon.`;
+            else if (isDipping) noonStatus.textContent = `THE SUN IS DIPPING (${formatClock(sun.localHours)})! It passed its noon peak — press Mark Sight [Enter]!`;
+            else noonStatus.textContent = `TRACKING NOON ARC (${formatClock(sun.localHours)}) — Keep lower limb on horizon as it climbs; mark when it peaks!`;
+          }
+        }
+      } else {
+        whiteoutEl.style.opacity = '0';
+        const starOffsetY = horizonY - (sun.poleStar.altDeg - indexAngle) * pxPerDeg;
+        starDisk.setAttribute('transform', `translate(0, ${THREE.MathUtils.clamp(starOffsetY, -180, 180).toFixed(1)})`);
+        sunDirEl.textContent = `STAR BEARING: ${Math.round(sun.poleStar.azDeg)}°`;
+        warpNoonBtn.classList.remove('hidden');
+        if (resultCard.classList.contains('hidden')) {
+          noonStatus.textContent = `NIGHT SIGHT (${formatClock(sun.localHours)}) — Align ${sun.poleStar.name} to the horizon & press Mark Sight [Enter].`;
+        }
+      }
+
+      angleVal.textContent = `${indexAngle.toFixed(1)}°`;
+    },
+  };
+}
+
+// --- spyglass.js ---
+function createSpyglass({ sfx }) {
+  const overlay = document.getElementById('spyglass-overlay');
+  const whiteoutEl = document.getElementById('whiteout-overlay');
+  const statusEl = document.getElementById('spy-target-status');
+  const bearingEl = document.getElementById('spy-bearing');
+  const zoomEl = document.getElementById('spy-zoom');
+  const closeBtn = document.getElementById('spy-close-btn');
+
+  let active = false;
+  let lookYaw = 0;
+  let lookPitch = 0.02;
+  let fov = 14;
+
+  function open(shipHeading) {
+    active = true;
+    lookYaw = shipHeading;
+    lookPitch = 0.02;
+    fov = 14;
+    sfx.playSpyglassSlide(true);
+    overlay.classList.remove('hidden');
+  }
+
+  function close() {
+    if (active) sfx.playSpyglassSlide(false);
+    active = false;
+    whiteoutEl.style.opacity = '0';
+    overlay.classList.add('hidden');
+  }
+
+  closeBtn.addEventListener('click', close);
+  window.addEventListener('wheel', (e) => {
+    if (!active) return;
+    e.preventDefault();
+    fov = THREE.MathUtils.clamp(fov + (e.deltaY > 0 ? 1.5 : -1.5), 7, 26);
+  }, { passive: false });
+
+  return {
+    isActive: () => active,
+    open,
+    close,
+    getFov: () => fov,
+    pan(dYaw, dPitch) {
+      lookYaw = (lookYaw + dYaw + Math.PI * 2) % (Math.PI * 2);
+      lookPitch = THREE.MathUtils.clamp(lookPitch + dPitch, -0.18, 0.35);
+    },
+    update(camera, shipState, sun) {
+      if (!active) return;
+      const lookDir = new THREE.Vector3(
+        Math.sin(lookYaw) * Math.cos(lookPitch),
+        Math.sin(lookPitch),
+        -Math.cos(lookYaw) * Math.cos(lookPitch)
+      ).normalize();
+
+      camera.position.set(0, 7.5, 0);
+      camera.lookAt(lookDir.clone().multiplyScalar(1000));
+
+      const brgDeg = Math.round(((lookYaw * RAD2DEG) % 360 + 360) % 360);
+      bearingEl.textContent = `BEARING: ${String(brgDeg).padStart(3, '0')}°`;
+      zoomEl.textContent = `MAG: ${(56 / fov).toFixed(1)}×`;
+
+      const sunAngleDeg = Math.acos(THREE.MathUtils.clamp(lookDir.dot(sun.dir), -1, 1)) * RAD2DEG;
+      if (sun.altDeg > 1 && sunAngleDeg < 14) {
+        const glare = Math.pow(1.0 - sunAngleDeg / 14, 1.3) * 0.96;
+        whiteoutEl.style.opacity = glare.toFixed(2);
+        statusEl.textContent = '☀ BLINDING GLARE! Swing the spyglass away from the Sun!';
+        return;
+      }
+      whiteoutEl.style.opacity = '0';
+
+      let spottedText = 'Sweep the horizon with mouse drag or A/D · Scroll to zoom';
+      for (const isl of ISLANDS) {
+        const { dx, dz } = latLonDeltaToMeters(isl.lat, isl.lon, shipState.lat, shipState.lon);
+        const dist = Math.hypot(dx, dz);
+        if (dist > 11500) continue;
+        const toIsl = new THREE.Vector3(dx, 25, dz).normalize();
+        const angErr = Math.acos(THREE.MathUtils.clamp(lookDir.dot(toIsl), -1, 1)) * RAD2DEG;
+        if (angErr < 4.5) {
+          const nm = (dist / 1852).toFixed(1);
+          spottedText = isl.discovered
+            ? `SIGHTED: ${isl.name} (${nm} nm away)`
+            : `LAND SPOTTED! Uncharted island "${isl.name}" (${nm} nm on bearing ${String(brgDeg).padStart(3, '0')}°)`;
+          break;
+        }
+      }
+      statusEl.textContent = spottedText;
+    },
+  };
+}
+
+// --- chart.js ---
+function drawArrow(ctx, x, y, dx, dy, color) {
+  ctx.strokeStyle = color; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+  const a = Math.atan2(dy, dx);
+  ctx.beginPath();
+  ctx.moveTo(x + dx, y + dy);
+  ctx.lineTo(x + dx - Math.cos(a - 0.5) * 6, y + dy - Math.sin(a - 0.5) * 6);
+  ctx.moveTo(x + dx, y + dy);
+  ctx.lineTo(x + dx - Math.cos(a + 0.5) * 6, y + dy - Math.sin(a + 0.5) * 6);
+  ctx.stroke();
+}
+
+function drawCompassRose(ctx, cx, cy, r) {
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.strokeStyle = 'rgba(41, 37, 36, 0.55)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -r - 6); ctx.lineTo(0, r + 6); ctx.moveTo(-r - 6, 0); ctx.lineTo(r + 6, 0); ctx.stroke();
+  ctx.fillStyle = '#292524'; ctx.font = '700 11px "JetBrains Mono", monospace';
+  ctx.fillText('N', -4, -r - 9);
+  ctx.restore();
+}
+
+function drawBrassDividers(ctx, x, y0, y1, onTarget) {
+  const midY = (y0 + y1) * 0.5;
+  const spread = Math.abs(y1 - y0);
+  const hingeX = x + Math.min(48, Math.max(18, spread * 0.32));
+
+  ctx.save();
+  ctx.strokeStyle = onTarget ? 'rgba(21, 128, 61, 0.5)' : 'rgba(180, 83, 9, 0.45)';
+  ctx.lineWidth = 1.3;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.arc(x, y0, spread, Math.PI * 0.32, Math.PI * 0.68);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.strokeStyle = onTarget ? '#15803d' : '#b45309';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(x, y0); ctx.lineTo(hingeX, midY); ctx.lineTo(x, y1);
+  ctx.stroke();
+
+  ctx.fillStyle = '#f4d58d'; ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(hingeX, midY, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#1c1917';
+  ctx.beginPath(); ctx.arc(x, y0, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function createChart({ sfx, onManualPlotComplete }) {
+  const modal = document.getElementById('chart-modal');
+  const canvas = document.getElementById('chart-canvas');
+  const wrap = canvas.parentElement;
+  const ctx = canvas.getContext('2d');
+  const closeBtn = document.getElementById('chart-close-btn');
+  const overlayBtn = document.getElementById('chart-overlay-btn');
+  const centerBtn = document.getElementById('chart-center-btn');
+  const plotBanner = document.getElementById('chart-plot-banner');
+  const plotTargetEl = document.getElementById('chart-plot-target');
+  const plotCancelBtn = document.getElementById('chart-plot-cancel');
+  const cursorCoordsEl = document.getElementById('chart-cursor-coords');
+
+  let openState = false;
+  let showVectors = false;
+  let camLat = -33.0;
+  let camLon = 172.5;
+  let pxPerDeg = 52;
+  let dragging = false;
+  let lastPtr = { x: 0, y: 0 };
+  let hoverLat = null;
+  let pendingSight = null;
+  let dividerLon = 171.0;
+  const plottedLines = [];
+
+  function resize() {
+    const rect = wrap.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function latLonToXY(lat, lon) {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    return { x: w * 0.5 + (lon - camLon) * pxPerDeg, y: h * 0.5 - (lat - camLat) * pxPerDeg };
+  }
+
+  function xyToLatLon(x, y) {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    return { lon: camLon + (x - w * 0.5) / pxPerDeg, lat: camLat - (y - h * 0.5) / pxPerDeg };
+  }
+
+  function open(shipState, sightForManualPlot = null) {
+    openState = true;
+    modal.classList.remove('hidden');
+    resize();
+    pendingSight = sightForManualPlot;
+    wrap.classList.toggle('plotting', !!pendingSight);
+    plotBanner.classList.toggle('hidden', !pendingSight);
+
+    if (pendingSight) {
+      const targetLat = pendingSight.measuredLat;
+      camLat = targetLat * 0.5;
+      camLon = shipState.drLon;
+      dividerLon = shipState.drLon;
+      const spanDeg = Math.max(38, Math.abs(targetLat) + 10);
+      pxPerDeg = Math.max(12, Math.min(32, (wrap.clientHeight * 0.78) / spanDeg));
+      plotTargetEl.textContent = `Brass Dividers pinned at Equator (0°). Stretch the lower point south until span = ${pendingSight.zenithDist.toFixed(1)}°, then click to ink your latitude!`;
+    } else {
+      camLat = shipState.drLat;
+      camLon = shipState.drLon;
+      pxPerDeg = 54;
+    }
+  }
+
+  function close() {
+    openState = false;
+    pendingSight = null;
+    wrap.classList.remove('plotting');
+    plotBanner.classList.add('hidden');
+    modal.classList.add('hidden');
+  }
+
+  function addPlottedLine(lat, timeLabel) {
+    plottedLines.push({ lat, timeLabel });
+    if (plottedLines.length > 8) plottedLines.shift();
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    if (pendingSight) {
+      const { lat } = xyToLatLon(x, y);
+      const spanDeg = -lat;
+      if (Math.abs(spanDeg - pendingSight.zenithDist) <= 0.85) {
+        const sight = pendingSight;
+        pendingSight = null;
+        wrap.classList.remove('plotting');
+        plotBanner.classList.add('hidden');
+        pxPerDeg = 54;
+        camLat = sight.measuredLat;
+        sfx.playChartInk();
+        onManualPlotComplete?.(sight);
+      } else {
+        plotTargetEl.textContent = `Divider span is ${Math.max(0, spanDeg).toFixed(1)}° — stretch to ${pendingSight.zenithDist.toFixed(1)}° South of the Equator!`;
+      }
+      return;
+    }
+    dragging = true;
+    lastPtr = { x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const { lat, lon } = xyToLatLon(e.clientX - rect.left, e.clientY - rect.top);
+    hoverLat = lat;
+    cursorCoordsEl.textContent = `${Math.abs(lat).toFixed(1)}° ${lat < 0 ? 'S' : 'N'} · ${lon.toFixed(1)}° E`;
+    if (dragging) {
+      camLon -= (e.clientX - lastPtr.x) / pxPerDeg;
+      camLat += (e.clientY - lastPtr.y) / pxPerDeg;
+      lastPtr = { x: e.clientX, y: e.clientY };
+    }
+  });
+
+  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('pointercancel', () => { dragging = false; });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    pxPerDeg = Math.max(11, Math.min(180, pxPerDeg * (e.deltaY > 0 ? 0.9 : 1.12)));
+  }, { passive: false });
+
+  overlayBtn.addEventListener('click', () => {
+    showVectors = !showVectors;
+    overlayBtn.textContent = `Winds & Currents: ${showVectors ? 'ON' : 'OFF'}`;
+    overlayBtn.classList.toggle('on', showVectors);
+  });
+  closeBtn.addEventListener('click', close);
+  plotCancelBtn.addEventListener('click', () => {
+    pendingSight = null;
+    wrap.classList.remove('plotting');
+    plotBanner.classList.add('hidden');
+  });
+
+  window.addEventListener('resize', () => { if (openState) resize(); });
+
+  return {
+    isOpen: () => openState,
+    open, close, addPlottedLine,
+    setCenterHandler(fn) {
+      centerBtn.addEventListener('click', () => {
+        const s = fn();
+        camLat = s.drLat; camLon = s.drLon;
+      });
+    },
+
+    render(shipState, fogGrid, gmtHours) {
+      if (!openState) return;
+      const w = wrap.clientWidth, h = wrap.clientHeight;
+
+      ctx.fillStyle = '#d9ccb0';
+      ctx.fillRect(0, 0, w, h);
+
+      const { minLat, maxLat, minLon, maxLon, fogCols, fogRows } = THEATER;
+      const cellLonW = (maxLon - minLon) / fogCols;
+      const cellLatH = (maxLat - minLat) / fogRows;
+      ctx.fillStyle = 'rgba(72, 61, 45, 0.22)';
+      for (let r = 0; r < fogRows; r++) {
+        const latTop = maxLat - r * cellLatH;
+        const pTop = latLonToXY(latTop, minLon);
+        const pBot = latLonToXY(latTop - cellLatH, minLon);
+        if (pBot.y < 0 || pTop.y > h) continue;
+        for (let c = 0; c < fogCols; c++) {
+          if (fogGrid[r * fogCols + c]) continue;
+          const lonL = minLon + c * cellLonW;
+          const x0 = w * 0.5 + (lonL - camLon) * pxPerDeg;
+          const cw = cellLonW * pxPerDeg + 0.6;
+          if (x0 + cw < 0 || x0 > w) continue;
+          ctx.fillRect(x0, pTop.y, cw, pBot.y - pTop.y + 0.6);
+        }
+      }
+
+      const latStep = pxPerDeg < 24 ? 5 : 1;
+      ctx.font = '600 11px "JetBrains Mono", monospace';
+      for (let lon = Math.floor(minLon); lon <= Math.ceil(maxLon); lon += 2) {
+        const { x } = latLonToXY(camLat, lon);
+        if (x < -20 || x > w + 20) continue;
+        ctx.strokeStyle = 'rgba(55, 45, 32, 0.20)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        ctx.fillStyle = '#473c2d';
+        ctx.fillText(`${lon}°E`, x + 4, 15);
+      }
+      for (let lat = Math.floor(minLat); lat <= Math.ceil(maxLat); lat++) {
+        if (lat !== 0 && Math.abs(lat) % latStep !== 0) continue;
+        const { y } = latLonToXY(lat, camLon);
+        if (y < -20 || y > h + 20) continue;
+        if (lat === 0) {
+          ctx.strokeStyle = '#991b1b';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+          ctx.fillStyle = '#991b1b';
+          ctx.fillText('0° EQUATOR (SUN ZENITH)', 8, y - 5);
+        } else {
+          ctx.strokeStyle = 'rgba(55, 45, 32, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+          ctx.fillStyle = '#473c2d';
+          ctx.fillText(`${Math.abs(lat)}°${lat < 0 ? 'S' : 'N'}`, 8, y - 4);
+        }
+      }
+
+      if (showVectors) {
+        for (let lat = -39; lat <= -26; lat += 2) {
+          for (let lon = 167; lon <= 180; lon += 2) {
+            const p = latLonToXY(lat, lon);
+            if (p.x < -30 || p.x > w + 30 || p.y < -30 || p.y > h + 30) continue;
+            const curr = getCurrentAt(lat, lon);
+            const wind = getWindAt(lat, lon, gmtHours);
+            drawArrow(ctx, p.x, p.y, curr.uEast * 14, -curr.vNorth * 14, 'rgba(13, 128, 128, 0.78)');
+            drawArrow(ctx, p.x, p.y, Math.sin(wind.dirTo) * 18, -Math.cos(wind.dirTo) * 18, 'rgba(30, 64, 125, 0.55)');
+          }
+        }
+      }
+
+      for (const isl of ISLANDS) {
+        const p = latLonToXY(isl.lat, isl.lon);
+        if (isl.discovered) {
+          ctx.fillStyle = '#7b8c60';
+          ctx.strokeStyle = '#2c2419';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(6, pxPerDeg * 0.14), 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#1f1a12';
+          ctx.font = '700 12px Inter, sans-serif';
+          ctx.fillText(isl.name, p.x + 12, p.y + 4);
+        } else {
+          const approx = latLonToXY(isl.lat, isl.lon - 0.5);
+          ctx.fillStyle = 'rgba(71, 56, 38, 0.72)';
+          ctx.font = 'italic 11px Inter, sans-serif';
+          ctx.fillText(`? ${isl.rumor.slice(0, 42)}…`, approx.x - 30, approx.y);
+        }
+      }
+
+      for (const line of plottedLines) {
+        const { y } = latLonToXY(line.lat, camLon);
+        ctx.strokeStyle = '#a16207';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        ctx.fillStyle = '#854d0e';
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        ctx.fillText(`FIX ${Math.abs(line.lat).toFixed(1)}°S (${line.timeLabel})`, 68, y - 5);
+      }
+
+      if (shipState.drTrack.length > 1) {
+        ctx.strokeStyle = '#292524';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        shipState.drTrack.forEach((pt, i) => {
+          const p = latLonToXY(pt.lat, pt.lon);
+          if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const drP = latLonToXY(shipState.drLat, shipState.drLon);
+      const uncPx = Math.max(10, shipState.drUncertaintyDeg * pxPerDeg);
+      ctx.fillStyle = 'rgba(180, 83, 9, 0.14)';
+      ctx.strokeStyle = 'rgba(180, 83, 9, 0.65)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(drP.x, drP.y, uncPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      ctx.save();
+      ctx.translate(drP.x, drP.y);
+      ctx.rotate(shipState.heading);
+      ctx.fillStyle = '#1c1917';
+      ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 4); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#1c1917';
+      ctx.font = '700 10.5px "JetBrains Mono", monospace';
+      ctx.fillText('EST. POS (DR)', drP.x + 12, drP.y - 8);
+
+      if (pendingSight && hoverLat !== null) {
+        const anchor = latLonToXY(0, dividerLon);
+        const clampedLat = Math.min(0, hoverLat);
+        const tip = latLonToXY(clampedLat, dividerLon);
+        const spanDeg = -clampedLat;
+        const onTarget = Math.abs(spanDeg - pendingSight.zenithDist) <= 0.85;
+
+        drawBrassDividers(ctx, anchor.x, anchor.y, tip.y, onTarget);
+
+        ctx.strokeStyle = onTarget ? '#15803d' : '#b45309';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(0, tip.y); ctx.lineTo(w, tip.y); ctx.stroke();
+
+        ctx.fillStyle = onTarget ? '#14532d' : '#78350f';
+        ctx.fillRect(anchor.x - 108, tip.y + 8, 216, 22);
+        ctx.fillStyle = '#fff';
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        ctx.fillText(
+          onTarget ? `SPAN ${spanDeg.toFixed(1)}° — CLICK TO INK!` : `DIVIDERS: ${spanDeg.toFixed(1)}° / ${pendingSight.zenithDist.toFixed(1)}°`,
+          anchor.x - 98, tip.y + 23
+        );
+      }
+
+      drawCompassRose(ctx, w - 58, h - 58, 34);
+    },
+  };
+}
+
+// --- main.js ---
+const SAVE_KEY = 'meridian_sail_m1_v4';
+const sfx = createSoundEngine();
+
+const container = document.getElementById('canvas-container');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.5, 16000);
+
+const sky = createSky(scene);
+const ocean = createOcean();
+scene.add(ocean.mesh);
+
+const ship = createShip(scene, {
+  sfx,
+  onShoalContact() {
+    if (timeWarp > 1) setWarp(1);
+    showToast('Shoals! Steer away from the beach.');
+  },
+});
+
+const islandMeshes = ISLANDS.map((isl) => {
+  const m = buildIslandMesh(isl);
+  scene.add(m);
+  return { isl, mesh: m };
+});
+
+let started = false;
+let timeWarp = 1;
+let gmtHours = 0.37;
+let waveTime = 0;
+let fogGrid = createFogGrid();
+let manualPlotsDone = 0;
+let tutStep = 0;
+let touchPref = 'auto';
+
+const glbInput = document.getElementById('glb-folder-input');
+document.getElementById('load-glb-btn').addEventListener('click', () => glbInput.click());
+document.getElementById('menu-glb-btn').addEventListener('click', () => glbInput.click());
+glbInput.addEventListener('change', () => {
+  const n = registerUploadedGlbFiles(glbInput.files);
+  if (n > 0) showToast(`Loaded ${n} Kenney 3D models${hasSharedColormap() ? ' + colormap.png!' : '!'}`);
+});
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  if (e.dataTransfer?.files?.length) {
+    const n = registerUploadedGlbFiles(e.dataTransfer.files);
+    if (n > 0) showToast(`Loaded ${n} Kenney 3D models!`);
+  }
+});
+
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (typeof d.lat === 'number') {
+      ship.state.lat = d.lat; ship.state.lon = d.lon;
+      ship.state.drLat = d.drLat ?? d.lat; ship.state.drLon = d.drLon ?? d.lon;
+      ship.state.heading = d.heading ?? 0.65;
+      gmtHours = d.gmtHours ?? gmtHours;
+      manualPlotsDone = d.manualPlotsDone ?? 0;
+      tutStep = d.tutStep ?? 0;
+      if (Array.isArray(d.discovered)) ISLANDS.forEach((i) => { if (d.discovered.includes(i.id)) i.discovered = true; });
+      if (Array.isArray(d.fog) && d.fog.length === fogGrid.length) fogGrid.set(d.fog);
+      const count = ISLANDS.filter((i) => i.discovered).length;
+      const note = document.getElementById('start-save-note');
+      note.textContent = `Resuming voyage · ${count}/${ISLANDS.length} islands charted · ${manualPlotsDone} divider plots logged.`;
+      note.classList.remove('hidden');
+    }
+  } catch { /* ignore */ }
+}
+
+function saveProgress() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      lat: ship.state.lat, lon: ship.state.lon,
+      drLat: ship.state.drLat, drLon: ship.state.drLon,
+      heading: ship.state.heading, gmtHours, manualPlotsDone, tutStep,
+      discovered: ISLANDS.filter((i) => i.discovered).map((i) => i.id),
+      fog: Array.from(fogGrid),
+    }));
+  } catch { /* ignore */ }
+}
+
+const chart = createChart({
+  sfx,
+  onManualPlotComplete(sight) {
+    manualPlotsDone++;
+    applySightFix(sight, true);
+  },
+});
+chart.setCenterHandler(() => ship.state);
+
+const spyglass = createSpyglass({ sfx });
+
+const sextant = createSextant({
+  sfx,
+  onSightPlotManual(sight) { chart.open(ship.state, sight); },
+  onSightPlotAuto(sight) { sfx.playChartInk(); applySightFix(sight, false); },
+  onWarpToNoon: warpToLocalNoon,
+  onClose() { setWarp(1); },
+});
+
+function applySightFix(sight, wasManual) {
+  const localClock = formatClock(getLocalSolarHours(gmtHours, ship.state.lon));
+  chart.addPlottedLine(sight.measuredLat, localClock);
+  ship.applyLatitudeFix(sight.measuredLat);
+  updateAutoPlotUI();
+  if (tutStep === 1) { tutStep = 2; updateTutorial(); }
+  showToast(
+    wasManual && manualPlotsDone === 2
+      ? `Stepped off ${Math.abs(sight.measuredLat).toFixed(1)}° S — Auto-Plot unlocked!`
+      : `Latitude fix inked at ${Math.abs(sight.measuredLat).toFixed(1)}° S.`
+  );
+  saveProgress();
+}
+
+function warpToLocalNoon() {
+  const local = getLocalSolarHours(gmtHours, ship.state.lon);
+  let delta = 11.75 - local;
+  if (delta < -0.5) delta += 24;
+  gmtHours = (gmtHours + delta) % 24;
+  showToast('Advanced to 11:45 Local Sun Time — watch the Sun peak at noon!');
+}
+
+function warpToNightStars() {
+  const local = getLocalSolarHours(gmtHours, ship.state.lon);
+  let delta = 22.0 - local;
+  if (delta < 0) delta += 24;
+  gmtHours = (gmtHours + delta) % 24;
+  showToast('Advanced to 22:00 Night — raise Sextant [E] to shoot the Southern Cross!');
+}
+
+let camYaw = 0.25, camPitch = 0.26, camDist = 36, dragCam = false, camPtr = { x: 0, y: 0 };
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (!started || sextant.isActive() || chart.isOpen()) return;
+  dragCam = true;
+  camPtr = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('pointermove', (e) => {
+  if (!dragCam) return;
+  const dx = e.clientX - camPtr.x, dy = e.clientY - camPtr.y;
+  camPtr = { x: e.clientX, y: e.clientY };
+  if (spyglass.isActive()) spyglass.pan(dx * 0.0018, -dy * 0.0018);
+  else {
+    camYaw -= dx * 0.005;
+    camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.004, 0.06, 1.15);
+  }
+});
+window.addEventListener('pointerup', () => { dragCam = false; });
+renderer.domElement.addEventListener('wheel', (e) => {
+  if (!started || sextant.isActive() || chart.isOpen() || spyglass.isActive()) return;
+  camDist = THREE.MathUtils.clamp(camDist * (e.deltaY > 0 ? 1.08 : 0.92), 18, 90);
+}, { passive: true });
+
+const keys = {};
+let joySteer = 0;
+
+window.addEventListener('keydown', (e) => {
+  if (!started) return;
+  sfx.init();
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+
+  if (k === 'tab') {
+    e.preventDefault();
+    if (sextant.isActive()) sextant.close();
+    if (spyglass.isActive()) spyglass.close();
+    if (chart.isOpen()) chart.close(); else { setWarp(1); chart.open(ship.state); }
+    return;
+  }
+  if (k === 'escape') {
+    if (chart.isOpen()) chart.close();
+    if (sextant.isActive()) sextant.close();
+    if (spyglass.isActive()) spyglass.close();
+    closeMenu();
+    return;
+  }
+  if (k === 'q') {
+    if (chart.isOpen()) chart.close();
+    if (sextant.isActive()) sextant.close();
+    if (spyglass.isActive()) spyglass.close();
+    else { setWarp(1); spyglass.open(ship.state.heading); }
+    return;
+  }
+  if (k === 'e') {
+    if (chart.isOpen()) chart.close();
+    if (spyglass.isActive()) spyglass.close();
+    if (sextant.isActive()) sextant.close();
+    else { setWarp(1); sextant.open(lastSky.sun, manualPlotsDone); }
+    return;
+  }
+  if (sextant.isActive()) {
+    if (k === ' ') { e.preventDefault(); sextant.setBracing(true); }
+    if (k === 'enter') sextant.markSight();
+    if (k === 'f') sextant.toggleShade();
+    return;
+  }
+  if (chart.isOpen() || spyglass.isActive()) return;
+
+  if (k === 'w' || k === 'arrowup') ship.stepSail(1);
+  if (k === 's' || k === 'arrowdown') ship.stepSail(-1);
+  if (k === '.') stepWarp(1);
+  if (k === ',') stepWarp(-1);
+});
+
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  keys[k] = false;
+  if (k === ' ') sextant.setBracing(false);
+});
+
+const joyZone = document.getElementById('joy-zone');
+const joyBase = document.getElementById('joy-base');
+const joyKnob = document.getElementById('joy-knob');
+let joyId = null, joyOrigin = { x: 0, y: 0 };
+
+joyZone.addEventListener('pointerdown', (e) => {
+  sfx.init();
+  joyId = e.pointerId;
+  const r = joyZone.getBoundingClientRect();
+  joyOrigin = { x: e.clientX - r.left, y: e.clientY - r.top };
+  joyBase.style.left = `${joyOrigin.x}px`;
+  joyBase.style.top = `${joyOrigin.y}px`;
+  joyZone.classList.add('active');
+  joyZone.setPointerCapture(e.pointerId);
+});
+joyZone.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== joyId) return;
+  const r = joyZone.getBoundingClientRect();
+  const dx = THREE.MathUtils.clamp((e.clientX - r.left) - joyOrigin.x, -44, 44);
+  const dy = THREE.MathUtils.clamp((e.clientY - r.top) - joyOrigin.y, -44, 44);
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joySteer = dx / 44;
+});
+const endJoy = () => {
+  joyId = null; joySteer = 0;
+  joyKnob.style.transform = 'translate(0px, 0px)';
+  joyZone.classList.remove('active');
+};
+joyZone.addEventListener('pointerup', endJoy);
+joyZone.addEventListener('pointercancel', endJoy);
+
+function applyTouchMode() {
+  const isTouch = touchPref === 'on' || (touchPref === 'auto' && window.matchMedia('(pointer: coarse)').matches);
+  document.body.classList.toggle('touch-ui', isTouch);
+  joyZone.classList.toggle('hidden', !isTouch);
+  document.getElementById('menu-touch-state').textContent = touchPref.toUpperCase();
+}
+
+const WARP_STEPS = [1, 10, 60, 300];
+const warpBtns = [...document.querySelectorAll('.warp-btn')];
+function setWarp(val) {
+  timeWarp = val;
+  warpBtns.forEach((b) => b.classList.toggle('on', Number(b.dataset.warp) === val));
+}
+function stepWarp(dir) {
+  const idx = WARP_STEPS.indexOf(timeWarp);
+  setWarp(WARP_STEPS[THREE.MathUtils.clamp(idx + dir, 0, WARP_STEPS.length - 1)]);
+}
+warpBtns.forEach((b) => b.addEventListener('click', () => setWarp(Number(b.dataset.warp))));
+
+document.getElementById('spyglass-btn').addEventListener('click', () => {
+  if (chart.isOpen()) chart.close();
+  if (sextant.isActive()) sextant.close();
+  if (spyglass.isActive()) spyglass.close(); else { setWarp(1); spyglass.open(ship.state.heading); }
+});
+document.getElementById('chart-btn').addEventListener('click', () => {
+  if (sextant.isActive()) sextant.close();
+  if (spyglass.isActive()) spyglass.close();
+  if (chart.isOpen()) chart.close(); else { setWarp(1); chart.open(ship.state); }
+});
+document.getElementById('sextant-btn').addEventListener('click', () => {
+  if (chart.isOpen()) chart.close();
+  if (spyglass.isActive()) spyglass.close();
+  if (sextant.isActive()) sextant.close(); else { setWarp(1); sextant.open(lastSky.sun, manualPlotsDone); }
+});
+document.getElementById('act-sail-up').addEventListener('click', () => ship.stepSail(1));
+document.getElementById('act-sail-down').addEventListener('click', () => ship.stepSail(-1));
+document.getElementById('act-noon-btn').addEventListener('click', warpToLocalNoon);
+document.getElementById('act-night-btn').addEventListener('click', warpToNightStars);
+
+const menuSheet = document.getElementById('menu-sheet');
+const menuBackdrop = document.getElementById('menu-backdrop');
+const closeMenu = () => { menuSheet.classList.add('hidden'); menuBackdrop.classList.add('hidden'); };
+document.getElementById('menu-btn').addEventListener('click', () => {
+  menuSheet.classList.toggle('hidden'); menuBackdrop.classList.toggle('hidden');
+});
+document.getElementById('menu-close-btn').addEventListener('click', closeMenu);
+menuBackdrop.addEventListener('click', closeMenu);
+
+const musicStateEl = document.getElementById('menu-music-state');
+const sfxStateEl = document.getElementById('menu-sfx-state');
+document.getElementById('menu-music-btn').addEventListener('click', () => {
+  sfx.init();
+  const next = !sfx.isMusicOn();
+  sfx.setMusicOn(next);
+  musicStateEl.textContent = next ? 'ON' : 'OFF';
+  musicStateEl.className = `mono ${next ? 'text-sage' : 'muted'}`;
+});
+document.getElementById('menu-sfx-btn').addEventListener('click', () => {
+  sfx.init();
+  const next = !sfx.isSfxOn();
+  sfx.setSfxOn(next);
+  sfxStateEl.textContent = next ? 'ON' : 'OFF';
+  sfxStateEl.className = `mono ${next ? 'text-sage' : 'muted'}`;
+});
+
+document.getElementById('menu-tut-btn').addEventListener('click', () => { tutStep = 0; updateTutorial(); closeMenu(); });
+document.getElementById('menu-touch-btn').addEventListener('click', () => {
+  touchPref = touchPref === 'auto' ? 'on' : touchPref === 'on' ? 'off' : 'auto';
+  applyTouchMode();
+});
+document.getElementById('menu-reset-btn').addEventListener('click', () => {
+  localStorage.removeItem(SAVE_KEY);
+  location.reload();
+});
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast-box');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 4500);
+}
+
+const TUT_STEPS = [
+  { title: 'Leave Port Endeavour', text: 'Press W to raise sails and steer Northeast (heading ~045°) into open water.' },
+  { title: 'Dip the Noon Sun', text: 'Press E near 12:00, flip Sun Shade [F] so you aren’t blinded, hold Space to steady the swell, and mark the noon peak!' },
+  { title: 'Step Off & Spot Land', text: 'Stretch the Brass Dividers from 0° Equator to ink your latitude, then use your Spyglass [Q] to spot Mount Solitude!' },
+];
+function updateTutorial() {
+  const hud = document.getElementById('tut-hud');
+  if (tutStep >= TUT_STEPS.length) { hud.classList.add('hidden'); return; }
+  hud.classList.remove('hidden');
+  document.getElementById('tut-step').textContent = `FIRST VOYAGE · ${tutStep + 1}/3`;
+  document.getElementById('tut-title').textContent = TUT_STEPS[tutStep].title;
+  document.getElementById('tut-text').textContent = TUT_STEPS[tutStep].text;
+  for (let i = 0; i < 3; i++) {
+    const pip = document.getElementById(`tut-pip-${i}`);
+    pip.className = 'tut-pip' + (i < tutStep ? ' done' : i === tutStep ? ' now' : '');
+  }
+}
+document.getElementById('tut-skip-btn').addEventListener('click', () => { tutStep = 3; updateTutorial(); saveProgress(); });
+
+function updateAutoPlotUI() {
+  document.getElementById('menu-autoplot-state').textContent =
+    manualPlotsDone >= 2 ? 'UNLOCKED' : `${manualPlotsDone} / 2 divider plots`;
+}
+
+document.getElementById('start-btn').addEventListener('click', () => {
+  sfx.init();
+  sfx.playShipBell(true);
+  started = true;
+  document.getElementById('start-overlay').classList.add('hidden');
+  document.getElementById('hud-root').classList.remove('hidden');
+  updateTutorial();
+  updateAutoPlotUI();
+  showToast('Fair winds! Press W to raise sails.');
+});
+
+const roSpeed = document.getElementById('ro-speed');
+const roHdg = document.getElementById('ro-hdg');
+const roSail = document.getElementById('ro-sail');
+const roClock = document.getElementById('ro-clock');
+const roFound = document.getElementById('ro-found');
+const windArrow = document.getElementById('wind-arrow');
+const windLabel = document.getElementById('wind-label');
+const statusPill = document.getElementById('status-pill');
+const actNoonBtn = document.getElementById('act-noon-btn');
+const actNightBtn = document.getElementById('act-night-btn');
+
+let lastTime = performance.now();
+let saveAccum = 0;
+let lastSky = sky.update(ship.state.lat, ship.state.lon, gmtHours);
+
+loadSave();
+applyTouchMode();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dtReal = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  const paused = !started || chart.isOpen();
+  const sextantClockMult = sextant.getNoonTrackMultiplier(lastSky.sun);
+  const simMult = paused ? 0 : (sextant.isActive() ? sextantClockMult : timeWarp);
+  const dtSim = dtReal * simMult;
+
+  waveTime += dtReal * (timeWarp > 1 && !paused ? 1.8 : 1.0);
+  gmtHours = (gmtHours + (dtSim / 120)) % 24;
+
+  let steer = joySteer;
+  if (!paused && !sextant.isActive() && !spyglass.isActive()) {
+    if (keys['a'] || keys['arrowleft']) steer -= 1;
+    if (keys['d'] || keys['arrowright']) steer += 1;
+  } else if (sextant.isActive()) {
+    if (keys['w'] || keys['arrowup']) sextant.adjustAngle(dtReal * 10);
+    if (keys['s'] || keys['arrowdown']) sextant.adjustAngle(-dtReal * 10);
+  } else if (spyglass.isActive()) {
+    let panYaw = joySteer * 0.45 * dtReal;
+    let panPitch = 0;
+    if (keys['a'] || keys['arrowleft']) panYaw -= 0.45 * dtReal;
+    if (keys['d'] || keys['arrowright']) panYaw += 0.45 * dtReal;
+    if (keys['w'] || keys['arrowup']) panPitch += 0.25 * dtReal;
+    if (keys['s'] || keys['arrowdown']) panPitch -= 0.25 * dtReal;
+    if (panYaw || panPitch) spyglass.pan(panYaw, panPitch);
+  }
+
+  const { wind } = ship.update(paused ? 0 : dtReal, (sextant.isActive() || spyglass.isActive()) ? 0 : dtSim, waveTime, gmtHours, steer);
+  lastSky = sky.update(ship.state.lat, ship.state.lon, gmtHours);
+  ocean.update(waveTime, ship.state.worldOffsetX, ship.state.worldOffsetZ, lastSky.sun.dir, lastSky.colors);
+
+  revealFog(fogGrid, ship.state.lat, ship.state.lon, 0.65);
+  for (const { isl, mesh } of islandMeshes) {
+    const { dx, dz } = latLonDeltaToMeters(isl.lat, isl.lon, ship.state.lat, ship.state.lon);
+    mesh.position.set(dx, 0, dz);
+    const dist = Math.hypot(dx, dz);
+    mesh.visible = dist < 11000;
+
+    if (!isl.discovered && dist < 3600) {
+      isl.discovered = true;
+      setWarp(1);
+      sfx.playShipBell(true);
+      showToast(`Land ho! Discovered ${isl.name}!`);
+      if (tutStep === 2) { tutStep = 3; updateTutorial(); }
+      saveProgress();
+    }
+  }
+
+  if (tutStep === 0 && started) {
+    const p = latLonDeltaToMeters(ship.state.lat, ship.state.lon, ISLANDS[0].lat, ISLANDS[0].lon);
+    if (Math.hypot(p.dx, p.dz) > 950) { tutStep = 1; updateTutorial(); }
+  }
+
+  const inFirstPersonOptic = sextant.isActive() || spyglass.isActive();
+  ship.root.visible = !inFirstPersonOptic;
+
+  sfx.updateEnvironment(ship.state.speedKnots, wind.knots, inFirstPersonOptic, chart.isOpen());
+
+  const targetFov = spyglass.isActive() ? spyglass.getFov() : 56;
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov = targetFov;
+    camera.updateProjectionMatrix();
+  }
+
+  if (sextant.isActive()) {
+    const isNight = lastSky.sun.altDeg < -2;
+    const targetAz = isNight ? lastSky.sun.poleStar.azDeg : lastSky.sun.azDeg;
+    const azRad = targetAz * DEG2RAD;
+    camera.position.set(0, ship.root.position.y + 6.5, 0);
+    camera.lookAt(Math.sin(azRad) * 1000, ship.root.position.y + 6.5, -Math.cos(azRad) * 1000);
+    sextant.update(dtReal, waveTime, ship.state, lastSky.sun);
+  } else if (spyglass.isActive()) {
+    spyglass.update(camera, ship.state, lastSky.sun);
+  } else {
+    const totalYaw = -ship.state.heading + camYaw;
+    const cx = Math.sin(totalYaw) * Math.cos(camPitch) * camDist;
+    const cy = Math.sin(camPitch) * camDist + 4;
+    const cz = Math.cos(totalYaw) * Math.cos(camPitch) * camDist;
+    camera.position.set(cx, ship.root.position.y + cy, cz);
+    camera.lookAt(0, ship.root.position.y + 4.5, 0);
+  }
+
+  if (started) {
+    const hdgDeg = Math.round(((ship.state.heading * RAD2DEG) % 360 + 360) % 360);
+    const localH = lastSky.sun.localHours;
+    const isNight = lastSky.sun.altDeg < -2;
+    roSpeed.textContent = `${ship.state.speedKnots.toFixed(1)} kt`;
+    roHdg.textContent = `${String(hdgDeg).padStart(3, '0')}°`;
+    roSail.textContent = SAIL_STATES[ship.state.sailIdx].name;
+    roClock.textContent = formatClock(localH);
+    const foundCount = ISLANDS.filter((i) => i.discovered).length;
+    roFound.textContent = `${foundCount}/${ISLANDS.length}`;
+
+    const windDeg = Math.round(((wind.dirTo * RAD2DEG) % 360 + 360) % 360);
+    windArrow.style.transform = `rotate(${windDeg}deg)`;
+    windLabel.textContent = `WIND ${Math.round(wind.knots)} kt`;
+
+    const nearNoon = Math.abs(localH - 12) < 0.75;
+    statusPill.textContent = nearNoon ? 'NOON SIGHT READY' : isNight ? 'STAR SIGHT READY' : timeWarp > 1 ? `WARP ×${timeWarp}` : 'UNDER SAIL';
+    actNoonBtn.classList.toggle('hidden', nearNoon || inFirstPersonOptic || chart.isOpen());
+    actNightBtn.classList.toggle('hidden', isNight || inFirstPersonOptic || chart.isOpen());
+
+    chart.render(ship.state, fogGrid, gmtHours);
+
+    saveAccum += dtReal;
+    if (saveAccum > 12) { saveAccum = 0; saveProgress(); }
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "id": "new-zealand",
+  "title": "Aotearoa / New Zealand (1769)",
+  "minLat": -47.5,
+  "maxLat": -34.0,
+  "minLon": 166.0,
+  "maxLon": 179.0,
+  "startLat": -38.7,
+  "startLon": 178.1,
+  "minElevM": -2741.22,
+  "maxElevM": -2741.22,
+  "width": 1024,
+  "height": 1024,
+  "credit": "NASA Visible Earth Topography & Bathymetry"
+}
