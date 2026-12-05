@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261206a';
 
 export const METERS_PER_DEG = 3180;
 export const DEG2RAD = Math.PI / 180;
@@ -13,9 +14,39 @@ export const DEFAULT_THEATER = {
 
 export const THEATER = { ...DEFAULT_THEATER };
 
+// Which wind/current model and progression rules are active: 'fictional' or 'pacific'.
+export const progressContext = { mode: 'fictional', landfallsFound: 0, regionsCharted: 0 };
+
+export function wrapLon180(lon) {
+  return (((lon + 180) % 360) + 360) % 360 - 180;
+}
+
+export function formatLat(lat, digits = 1) {
+  return `${Math.abs(lat).toFixed(digits)}° ${lat < 0 ? 'S' : 'N'}`;
+}
+
+// Longitudes are stored as continuous degrees East (e.g. 210° E); show them as navigators would (150° W).
+export function formatLon(lon, digits = 1) {
+  const w = wrapLon180(lon);
+  if (Math.abs(Math.abs(w) - 180) < 0.05) return `${(180).toFixed(digits)}°`;
+  return `${Math.abs(w).toFixed(digits)}° ${w < 0 ? 'W' : 'E'}`;
+}
+
+export function formatLatLon(lat, lon, digits = 1) {
+  return `${formatLat(lat, digits)}, ${formatLon(lon, digits)}`;
+}
+
 export function setTheaterBounds(manifest = null) {
   if (!manifest) {
     Object.assign(THEATER, DEFAULT_THEATER);
+  } else if (manifest.fogCellDeg) {
+    // Whole-ocean theaters keep their exact bounds and a fixed fog cell size
+    THEATER.minLat = manifest.minLat;
+    THEATER.maxLat = manifest.maxLat;
+    THEATER.minLon = manifest.minLon;
+    THEATER.maxLon = manifest.maxLon;
+    THEATER.fogCols = Math.round((manifest.maxLon - manifest.minLon) / manifest.fogCellDeg);
+    THEATER.fogRows = Math.round((manifest.maxLat - manifest.minLat) / manifest.fogCellDeg);
   } else {
     // Ensure latitude range includes ±25° so solar declination & divider step-offs fit on chart
     THEATER.minLat = Math.min(manifest.minLat - 1.5, -26.0);
@@ -44,6 +75,7 @@ export function latLonDeltaToMeters(lat, lon, refLat, refLon) {
 }
 
 export function getWindAt(lat, lon, gmtHours) {
+  if (progressContext.mode === 'pacific') return getPacificWind(lat, lon, gmtHours);
   const shift = Math.sin(gmtHours * 0.18) * 0.25;
   const dirTo = (130 * DEG2RAD) + shift + (lat + 34) * 0.03;
   const knots = 12.5 + Math.sin(gmtHours * 0.25 + lon * 0.3) * 2.5;
@@ -51,6 +83,7 @@ export function getWindAt(lat, lon, gmtHours) {
 }
 
 export function getCurrentAt(lat, lon) {
+  if (progressContext.mode === 'pacific') return getPacificCurrent(lat, lon);
   const uEast = (0.72 + 0.58 * Math.sin((lat + 35) * 0.45)) * 1.35;
   const vNorth = (0.78 * Math.cos((lon - 170) * 0.35) - 0.15) * 1.35;
   return { uEast, vNorth };
@@ -121,6 +154,10 @@ export function createFogGrid(startLat = ISLANDS[0].lat, startLon = ISLANDS[0].l
   return grid;
 }
 
+// Bumped whenever a fog cell is lifted, so the chart can cache its fog layer.
+export let fogVersion = 0;
+export function bumpFogVersion() { fogVersion++; }
+
 export function revealFog(grid, lat, lon, radiusDeg = 0.65) {
   const { minLat, maxLat, minLon, maxLon, fogCols, fogRows } = THEATER;
   const r2 = radiusDeg * radiusDeg;
@@ -135,7 +172,8 @@ export function revealFog(grid, lat, lon, radiusDeg = 0.65) {
     for (let c = c0; c <= c1; c++) {
       const cellLon = minLon + ((c + 0.5) / fogCols) * (maxLon - minLon);
       const dLon = (cellLon - lon) * Math.cos(lat * DEG2RAD);
-      if (dLat * dLat + dLon * dLon <= r2) grid[r * fogCols + c] = 1;
+      const idx = r * fogCols + c;
+      if (!grid[idx] && dLat * dLat + dLon * dLon <= r2) { grid[idx] = 1; fogVersion++; }
     }
   }
 }

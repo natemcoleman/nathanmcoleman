@@ -76,6 +76,8 @@ export function createOcean() {
         col = mix(col, vec3(0.88, 0.94, 0.98), vCrest * 0.25);
         float fog = smoothstep(3200.0, 6800.0, length(vWorldPos.xz));
         gl_FragColor = vec4(mix(col, uFogColor, fog), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });

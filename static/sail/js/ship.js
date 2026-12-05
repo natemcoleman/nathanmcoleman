@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import {
   DEG2RAD, METERS_PER_DEG, ISLANDS,
   latLonDeltaToMeters, getWindAt, getCurrentAt,
-  loadKenneyModel, onModelsUpdatedListeners,
-} from './world.js';
-import { sampleWaveHeight, sampleWaveSlope } from './ocean.js';
+  loadKenneyModel, onModelsUpdatedListeners, progressContext,
+} from './world.js?v=20261206a';
+import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206a';
 
+// `furl` is how much canvas is shown: 1 = fully set, small = rolled up tight under the yard.
 export const SAIL_STATES = [
-  { name: 'FURLED', mult: 0.0 },
-  { name: 'REEFED', mult: 0.55 },
-  { name: 'FULL',   mult: 1.0 },
+  { name: 'FURLED', mult: 0.0, furl: 0.07 },
+  { name: 'REEFED', mult: 0.55, furl: 0.55 },
+  { name: 'FULL',   mult: 1.0, furl: 1.0 },
 ];
 
 export const SHIP_TIERS = [
@@ -37,8 +38,10 @@ export const SHIP_TIERS = [
     swayMult: 0.70,
     fogRadiusDeg: 0.85,
     spyglassRange: 14500,
-    unlockText: 'Chart 2 islands (1 new landfall)',
-    isUnlocked: (islands) => islands.filter((i) => i.charted).length >= 2,
+    unlockText: 'Chart 2 islands (1 new landfall) · Pacific: make 3 landfalls',
+    isUnlocked: (islands) => (progressContext.mode === 'pacific'
+      ? progressContext.landfallsFound >= 3
+      : islands.filter((i) => i.charted).length >= 2),
     desc: 'Sturdy flat-floored bark modeled on HMS Endeavour. Carries more canvas on broad reaches and cuts sextant deck sway by 30%.',
   },
   {
@@ -51,8 +54,11 @@ export const SHIP_TIERS = [
     swayMult: 0.50,
     fogRadiusDeg: 1.10,
     spyglassRange: 18000,
-    unlockText: 'Chart 3 islands & map 2 coastal reefs',
-    isUnlocked: (islands) => islands.filter((i) => i.charted).length >= 3 && islands.filter((i) => i.reefsMapped).length >= 2,
+    unlockText: 'Chart 3 islands & map 2 coastal reefs · Pacific: 7 landfalls & 2 coasts charted',
+    isUnlocked: (islands) => (progressContext.mode === 'pacific'
+      ? progressContext.landfallsFound >= 7 && progressContext.regionsCharted >= 2
+      : (progressContext.tutorialTier || 0) >= 2
+        || (islands.filter((i) => i.charted).length >= 3 && islands.filter((i) => i.reefsMapped).length >= 2)),
     desc: 'Full-rigged expedition ship modeled on HMS Resolution. High crow’s-nest lookout range, fast ocean passages, and 50% steadier deck.',
   },
 ];
@@ -88,6 +94,7 @@ function buildProceduralShip(tierIdx = 0) {
       new THREE.MeshStandardMaterial({ color: 0xf1e8d2, side: THREE.DoubleSide, roughness: 0.9 })
     );
     sail.position.set(0, mastH * 0.62, zOff - 0.5);
+    sail.name = `sail-proc-${m}`;
     g.add(mast, sail);
   }
   g.add(hull, bow);
@@ -105,12 +112,46 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
   hullGroup.add(currentHullMesh);
   let loadedAssetName = 'Procedural Cutter';
   let shoalCooldown = 0;
+  let sailNodes = [];
+  let furlAmount = SAIL_STATES[0].furl;
+
+  // Find the sail meshes (Kenney models name them sail-a / sail-b) and remember their rest pose.
+  // Furling scales each sail up toward its yard, so the canvas visibly rolls up or drops.
+  function collectSails(root) {
+    const found = [];
+    root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (!o.isMesh || !/^sail/i.test(o.name)) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const bb = o.geometry.boundingBox;
+      found.push({
+        node: o,
+        baseY: o.position.y,
+        baseScale: o.scale.clone(),
+        minY: bb.min.y,
+        maxY: bb.max.y,
+      });
+    });
+    return found;
+  }
+
+  function applyFurl(amount) {
+    for (const s of sailNodes) {
+      const sy = s.baseScale.y * amount;
+      s.node.scale.set(s.baseScale.x, sy, s.baseScale.z * (0.35 + 0.65 * amount));
+      // Keep the top edge (the yard) fixed while the bottom edge rises
+      const topRest = s.baseY + s.maxY * s.baseScale.y;
+      s.node.position.y = topRest - s.maxY * sy;
+    }
+  }
 
   function loadCurrentTierMesh() {
     const tier = SHIP_TIERS[tierIdx];
     hullGroup.remove(currentHullMesh);
     currentHullMesh = buildProceduralShip(tierIdx);
     hullGroup.add(currentHullMesh);
+    sailNodes = collectSails(currentHullMesh);
+    applyFurl(furlAmount);
     loadedAssetName = `Procedural ${tier.name}`;
 
     loadKenneyModel(tier.glbName, tier.height).then((model) => {
@@ -121,6 +162,8 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
       model.position.y = -0.6;
       hullGroup.add(model);
       currentHullMesh = model;
+      sailNodes = collectSails(model);
+      applyFurl(furlAmount);
       loadedAssetName = `Kenney ${tier.glbName}.glb`;
       if (badge) badge.textContent = loadedAssetName;
     });
@@ -137,7 +180,26 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
     drLat: -34.28, drLon: 170.05,
     drTrack: [{ lat: -34.28, lon: 170.05 }],
     drUncertaintyDeg: 0.04, drSampleAccum: 0,
+    // Speed the navigator believes the ship is making, as a fraction of the true speed through the
+    // water. Heaving the log sets it close to 1; otherwise it is the officer's guess.
+    log: { bias: 1.06, valid: false, sailIdx: 0, windKnots: 0, heading: 0, age: 0, auto: false },
+    // Advanced Mode: yard trim (0 = square, 0.75 rad = braced sharp up), crew strength from supplies
+    advanced: false, yardTrim: 0.3, autoTrim: false, crewEff: 1, inIrons: false,
+    trimOptimal: 0.3, overpressed: false, leewayDeg: 0,
   };
+
+  function guessBias() {
+    const spread = state.advanced ? 0.16 : 0.09;
+    const r = (Math.random() * 2 - 1) * spread;
+    return 1 + (Math.abs(r) < spread * 0.4 ? Math.sign(r || 1) * spread * 0.4 : r);
+  }
+  state.log.bias = guessBias();
+
+  function invalidateLog() {
+    if (!state.log.valid && state.log.age > 0) return;
+    state.log.valid = false;
+    state.log.bias = guessBias();
+  }
 
   function resetPosition(lat, lon, heading = 0.0) {
     // If requested spawn is on dry land in a real theater, nudge outward in rings to open water
@@ -167,6 +229,8 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
     state.speedKnots = 0;
     state.drTrack = [{ lat: safeLat, lon: safeLon }];
     state.drUncertaintyDeg = 0.04;
+    state.log.valid = false;
+    state.log.bias = guessBias();
   }
 
   return {
@@ -187,6 +251,28 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
       const prev = state.sailIdx;
       state.sailIdx = THREE.MathUtils.clamp(state.sailIdx + delta, 0, SAIL_STATES.length - 1);
       if (state.sailIdx !== prev) sfx.playSailTrim(state.sailIdx > prev);
+    },
+
+    // The log was hove and read `measuredKnots`. DR now uses that speed (as a ratio of true speed,
+    // so it stays right while the ship keeps the same sails, wind and point of sail).
+    recordLog(measuredKnots, { automated = false } = {}) {
+      const v = Math.max(0.3, state.speedKnots);
+      state.log.bias = THREE.MathUtils.clamp(measuredKnots / v, 0.5, 1.6);
+      state.log.valid = true;
+      state.log.age = 0;
+      state.log.sailIdx = state.sailIdx;
+      state.log.heading = state.heading;
+      state.log.windKnots = state.lastWindKnots || 10;
+      if (automated) state.log.bias = 1 + (Math.random() * 2 - 1) * 0.03;
+    },
+
+    setAdvanced(on) { state.advanced = !!on; },
+    adjustTrim(delta) { state.yardTrim = THREE.MathUtils.clamp(state.yardTrim + delta, 0, 0.75); },
+
+    applyLongitudeFix(measuredLon) {
+      state.drLon = measuredLon;
+      state.drUncertaintyDeg = Math.max(0.08, state.drUncertaintyDeg * 0.6);
+      state.drTrack.push({ lat: state.drLat, lon: state.drLon, fix: true });
     },
 
     setSail(idx) {
@@ -219,25 +305,80 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
       return THREE.MathUtils.clamp(diff * 2.2, -1, 1);
     },
 
+    // steerInput is either a number (player helm, -1..1) or, for the autopilot, a function that
+    // returns the helm for the ship's current position. The autopilot is re-evaluated every
+    // physics sub-step and turns in simulated time, so its turning circle stays the same at 60×
+    // or 300× warp instead of spiralling out because the ship outruns its rudder.
     update(dtReal, dtSim, waveTime, gmtHours, steerInput, autopilotActive = false) {
       shoalCooldown = Math.max(0, shoalCooldown - dtReal);
       const tier = SHIP_TIERS[tierIdx];
+      const steerFn = typeof steerInput === 'function' ? steerInput : null;
+      let lastSteer = steerFn ? 0 : steerInput;
 
       const turnRate = 0.92 * (0.62 + 0.38 * Math.min(1, state.speedKnots / 8));
-      state.heading = (state.heading + steerInput * turnRate * dtReal + Math.PI * 2) % (Math.PI * 2);
+      if (!steerFn) {
+        state.heading = (state.heading + steerInput * turnRate * dtReal + Math.PI * 2) % (Math.PI * 2);
+      }
 
-      const wind = getWindAt(state.lat, state.lon, gmtHours);
+      // Sails animate toward the set canvas (also when paused at the chart)
+      const furlTarget = SAIL_STATES[state.sailIdx].furl;
+      if (Math.abs(furlTarget - furlAmount) > 0.001) {
+        furlAmount += (furlTarget - furlAmount) * Math.min(1, dtReal * 3.2);
+        applyFurl(furlAmount);
+      }
+
+      let wind = getWindAt(state.lat, state.lon, gmtHours);
       const windFrom = (wind.dirTo + Math.PI) % (Math.PI * 2);
       const relAngle = Math.abs(Math.atan2(Math.sin(state.heading - windFrom), Math.cos(state.heading - windFrom)));
 
+      // Advanced sailing applies when the player has the helm; the survey autopilot sails the
+      // forgiving way so it can never trap itself head-to-wind.
+      const adv = state.advanced && !autopilotActive;
       let sailEff = 1.0;
-      if (relAngle < 0.56) sailEff = autopilotActive ? 0.65 : 0.28;
-      else if (relAngle < 1.1) sailEff = 0.82;
-      else if (relAngle < 2.4) sailEff = 1.15;
-      else sailEff = 0.90;
+      let leewayFrac = 0;
+      state.inIrons = false;
+      state.overpressed = false;
+      if (!adv) {
+        if (relAngle < 0.56) sailEff = autopilotActive ? 0.65 : 0.28;
+        else if (relAngle < 1.1) sailEff = 0.82;
+        else if (relAngle < 2.4) sailEff = 1.15;
+        else sailEff = 0.90;
+        state.leewayDeg = 0;
+      } else {
+        // A square-rigger can't sail closer than about 6 points (67°) to the wind.
+        if (relAngle < 1.05) { sailEff = 0; state.inIrons = true; }
+        else if (relAngle < 1.25) sailEff = 0.62;
+        else if (relAngle < 2.4) sailEff = 1.15;
+        else sailEff = 0.95;
+        // Yards: square before the wind, braced sharp up when close-hauled.
+        state.trimOptimal = 0.75 * THREE.MathUtils.clamp((Math.PI - relAngle) / (Math.PI - 1.2), 0, 1);
+        if (state.autoTrim) state.yardTrim += (state.trimOptimal - state.yardTrim) * Math.min(1, dtReal * 1.5);
+        const trimErr = Math.abs(state.yardTrim - state.trimOptimal);
+        sailEff *= 1 - 0.35 * Math.min(1, (trimErr / 0.45) ** 2);
+        // Leeway: sliding sideways, worst close-hauled (about 6°), none running before the wind.
+        leewayFrac = 0.105 * THREE.MathUtils.clamp((2.4 - relAngle) / 1.35, 0, 1);
+        state.leewayDeg = Math.atan(leewayFrac) * 180 / Math.PI;
+        // Carrying full sail in a strong breeze buries the lee rail and slows her.
+        if (state.sailIdx === 2 && wind.knots > 19 && relAngle < 2.6) { sailEff *= 0.85; state.overpressed = true; }
+      }
 
-      const targetKnots = wind.knots * 0.78 * tier.speedMult * SAIL_STATES[state.sailIdx].mult * sailEff;
-      state.speedKnots += (targetKnots - state.speedKnots) * Math.min(1, dtReal * 2.5);
+      const targetKnots = wind.knots * 0.78 * tier.speedMult * SAIL_STATES[state.sailIdx].mult * sailEff
+        * (state.advanced ? state.crewEff : 1);
+      // In advanced mode the ship carries her way longer, which is what lets her tack through the wind.
+      state.speedKnots += (targetKnots - state.speedKnots) * Math.min(1, dtReal * (adv ? (targetKnots < state.speedKnots ? 0.35 : 0.9) : 2.5));
+
+      state.lastWindKnots = wind.knots;
+      // Log validity: a new sail setting, a big wind change, a new point of sail, or time makes it stale.
+      state.log.age += dtSim;
+      if (state.log.valid) {
+        const hdgChange = Math.abs(Math.atan2(Math.sin(state.heading - state.log.heading), Math.cos(state.heading - state.log.heading)));
+        if (state.sailIdx !== state.log.sailIdx || hdgChange > 0.7 || state.log.age > 720
+          || Math.abs(wind.knots - state.log.windKnots) > state.log.windKnots * 0.3) {
+          invalidateLog();
+        }
+      }
+      // Leeward direction (perpendicular to the heading, away from the wind)
+      const windSide = Math.sin(state.heading - windFrom) >= 0 ? 1 : -1;
 
       const KNOT_TO_MPS = 1.85;
       const subSteps = dtSim > 0 ? Math.min(12, Math.max(1, Math.ceil(dtSim / 0.4))) : 0;
@@ -245,14 +386,22 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
       const useRealEarth = earthTheater && earthTheater.isActive();
 
       let scrapedShoal = false;
+      const AUTO_TURN_RATE = 0.11; // rad per simulated second (~170 m turning circle at 10 kt)
       for (let s = 0; s < subSteps; s++) {
+        if (steerFn) {
+          lastSteer = THREE.MathUtils.clamp(steerFn(), -1, 1);
+          state.heading = (state.heading + lastSteer * AUTO_TURN_RATE * stepDt + Math.PI * 2) % (Math.PI * 2);
+        }
         const boatMps = state.speedKnots * KNOT_TO_MPS;
         const fwdEast = Math.sin(state.heading) * boatMps;
         const fwdNorth = Math.cos(state.heading) * boatMps;
 
         const curr = getCurrentAt(state.lat, state.lon);
-        const trueEast = fwdEast + curr.uEast * KNOT_TO_MPS;
-        const trueNorth = fwdNorth + curr.vNorth * KNOT_TO_MPS;
+        const leeMps = boatMps * leewayFrac;
+        const leeEast = Math.cos(state.heading) * leeMps * windSide;
+        const leeNorth = -Math.sin(state.heading) * leeMps * windSide;
+        const trueEast = fwdEast + leeEast + curr.uEast * KNOT_TO_MPS;
+        const trueNorth = fwdNorth + leeNorth + curr.vNorth * KNOT_TO_MPS;
 
         const cosLat = Math.cos(state.lat * DEG2RAD);
         let nextLat = state.lat + (trueNorth * stepDt) / METERS_PER_DEG;
@@ -293,9 +442,12 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
         state.worldOffsetX += actualEast;
         state.worldOffsetZ -= actualNorth;
 
+        // Dead reckoning: logged speed along the compass heading, plus the officer's leeway allowance
+        // (he allows about two-thirds of the true leeway). Currents are invisible to DR.
         const drCos = Math.cos(state.drLat * DEG2RAD);
-        state.drLat += (fwdNorth * stepDt) / METERS_PER_DEG;
-        state.drLon += (fwdEast * stepDt) / (METERS_PER_DEG * drCos);
+        const b = state.log.bias;
+        state.drLat += ((fwdNorth * b + leeNorth * 0.66) * stepDt) / METERS_PER_DEG;
+        state.drLon += ((fwdEast * b + leeEast * 0.66) * stepDt) / (METERS_PER_DEG * drCos);
       }
 
       if (scrapedShoal) {
@@ -321,7 +473,11 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
       const slope = sampleWaveSlope(state.worldOffsetX, state.worldOffsetZ, waveTime);
       const cosH = Math.cos(state.heading), sinH = Math.sin(state.heading);
       const targetPitch = (slope.dydx * sinH - slope.dydz * cosH) * 2.4 * tier.swayMult;
-      const targetRoll = (slope.dydx * cosH + slope.dydz * sinH) * 3.1 * tier.swayMult + steerInput * -0.06;
+      // Heel: the wind on the beam pushes her over, more with more canvas.
+      const heel = state.advanced
+        ? -windSide * Math.sin(relAngle) * Math.min(1.3, wind.knots / 18) * SAIL_STATES[state.sailIdx].mult * 0.16 * tier.swayMult
+        : 0;
+      const targetRoll = (slope.dydx * cosH + slope.dydz * sinH) * 3.1 * tier.swayMult + lastSteer * -0.06 + heel;
 
       state.pitch += (targetPitch - state.pitch) * Math.min(1, dtReal * 5);
       state.roll += (targetRoll - state.roll) * Math.min(1, dtReal * 5);

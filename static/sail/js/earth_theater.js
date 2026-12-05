@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js';
+import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261206a';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -11,6 +11,7 @@ export function createEarthTheater(scene) {
   let cachedGlobalUrl = null;
 
   const SEGMENTS = 120;
+  let terrainVersion = 0;
   const PATCH_METERS = 28000;
   const terrainGeo = new THREE.PlaneGeometry(PATCH_METERS, PATCH_METERS, SEGMENTS, SEGMENTS);
   terrainGeo.rotateX(-Math.PI / 2);
@@ -80,7 +81,14 @@ export function createEarthTheater(scene) {
   }
 
   function buildCoastOverlayCanvas() {
-    const outW = 1024, outH = 1024;
+    // Whole-ocean theaters get roughly one overlay pixel per source pixel so coasts stay crisp
+    // when zoomed in on the chart; small regional maps keep the old 1024² overlay.
+    let outW = 1024, outH = 1024;
+    if (manifest.isGlobalEquirect) {
+      const pxPerDeg = width / 360;
+      outW = Math.min(4096, Math.round((manifest.maxLon - manifest.minLon) * pxPerDeg));
+      outH = Math.min(4096, Math.round((manifest.maxLat - manifest.minLat) * pxPerDeg));
+    }
     coastOverlayCanvas = document.createElement('canvas');
     coastOverlayCanvas.width = outW;
     coastOverlayCanvas.height = outH;
@@ -184,15 +192,14 @@ export function createEarthTheater(scene) {
   }
 
   // Raycast along a compass bearing from the ship to find the first landfall (for Spyglass bearings)
-  function raycastLandAlongBearing(startLat, startLon, bearingRad, maxMeters = 22000) {
+  function raycastLandAlongBearing(startLat, startLon, bearingRad, maxMeters = 22000, stepM = 250, startM = 400) {
     if (!manifest || !pixels) return null;
     const cosLat = Math.cos(startLat * DEG2RAD);
-    const stepM = 250;
-    for (let d = 400; d <= maxMeters; d += stepM) {
+    for (let d = startM; d <= maxMeters; d += stepM) {
       const lat = startLat + (Math.cos(bearingRad) * d) / METERS_PER_DEG;
       const lon = startLon + (Math.sin(bearingRad) * d) / (METERS_PER_DEG * cosLat);
       const elev = sampleElevationMeters(lat, lon);
-      if (elev !== null && elev > 2.0) {
+      if (elev !== null && elev > 0.0) {
         return { lat, lon, distMeters: d, elevM: Math.round(elev) };
       }
     }
@@ -234,6 +241,7 @@ export function createEarthTheater(scene) {
       pos.needsUpdate = true;
       col.needsUpdate = true;
       terrainGeo.computeVertexNormals();
+      terrainVersion++;
     }
 
     // Translate the rigid terrain mesh smoothly relative to the ship
@@ -241,7 +249,22 @@ export function createEarthTheater(scene) {
     terrainMesh.position.set(dx, 0, dz);
   }
 
+  // Height of the rendered terrain patch (bilinear over its grid), so props sit on the visible ground.
+  function getTerrainHeightAt(lat, lon) {
+    if (anchorLat === null) return null;
+    const { dx, dz } = latLonDeltaToMeters(lat, lon, anchorLat, anchorLon);
+    const step = PATCH_METERS / SEGMENTS;
+    const fx = (dx + PATCH_METERS / 2) / step, fz = (dz + PATCH_METERS / 2) / step;
+    if (fx < 0 || fz < 0 || fx >= SEGMENTS || fz >= SEGMENTS) return null;
+    const c0 = Math.floor(fx), r0 = Math.floor(fz), tx = fx - c0, tz = fz - r0;
+    const pos = terrainGeo.attributes.position;
+    const h = (r, c) => pos.getY(r * (SEGMENTS + 1) + c);
+    return (h(r0, c0) * (1 - tx) + h(r0, c0 + 1) * tx) * (1 - tz) + (h(r0 + 1, c0) * (1 - tx) + h(r0 + 1, c0 + 1) * tx) * tz;
+  }
+
   return {
+    getTerrainHeightAt,
+    getTerrainVersion: () => terrainVersion,
     isActive: () => !!manifest,
     getManifest: () => manifest,
     getCoastOverlayCanvas: () => coastOverlayCanvas,

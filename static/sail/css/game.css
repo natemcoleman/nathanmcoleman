@@ -144,9 +144,10 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
   display: flex; align-items: center; gap: 12px;
 }
 
+/* Sits under the top-right buttons so it never covers the readouts or the button row */
 #mission-slot {
-  position: fixed; top: calc(var(--sa-t) + 10px); left: 50%; transform: translateX(-50%);
-  width: min(390px, calc(100vw - 680px)); min-width: 230px; pointer-events: none;
+  position: fixed; top: calc(var(--sa-t) + 62px); right: calc(var(--sa-r) + 10px);
+  width: min(390px, calc(100vw - 24px)); pointer-events: none;
 }
 .tut-card { pointer-events: auto; border-radius: 16px; padding: 10px 14px; border-color: rgba(126, 196, 160, 0.5); }
 .tut-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -297,3 +298,25 @@ body.touch-ui #key-hints { display: none !important; }
   .sex-controls { grid-template-columns: 1fr; }
   .ui-round-label { display: none; }
 }
+/* Advanced mode, log line, lunar distance */
+.advanced-row { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 4px; font-size: 12.5px; color: #cbd5e1; line-height: 1.45; cursor: pointer; }
+.advanced-row input { margin-top: 3px; accent-color: #f4d58d; }
+.stores-bar { margin-top: 6px; }
+.trim-gauge { position: relative; display: block; width: 64px; height: 10px; margin-top: 5px; border-radius: 5px; background: #111c2d; border: 1px solid #334155; }
+.trim-band { position: absolute; top: 0; bottom: 0; background: rgba(126, 196, 160, 0.45); border-radius: 4px; }
+.trim-mark { position: absolute; top: -3px; width: 3px; height: 14px; background: var(--gold); border-radius: 2px; }
+#logline-overlay { position: fixed; inset: 0; z-index: 34; display: flex; align-items: center; justify-content: center; pointer-events: none; padding: 16px; }
+.logline-card { pointer-events: auto; width: min(520px, 100%); border-radius: 18px; padding: 16px 18px; }
+.ll-reel { margin: 10px 0; height: 18px; border-radius: 9px; border: 1px solid #334155; overflow: hidden; background: #0b1524; }
+.ll-line { height: 100%; background-image: repeating-linear-gradient(90deg, transparent 0 56px, #f4d58d 56px 60px), linear-gradient(transparent 8px, #c9b48a 8px 10px, transparent 10px); }
+#lunar-overlay { position: fixed; inset: 0; z-index: 33; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(12px + var(--sa-t)) 12px calc(12px + var(--sa-b)); background: radial-gradient(circle at 50% 45%, rgba(4, 9, 18, 0.15), rgba(4, 9, 18, 0.7)); }
+#lunar-overlay svg#lun-svg { width: min(56vh, 92vw); height: min(56vh, 92vw); }
+.lun-help { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+.lun-obs { min-height: 34px; color: #cbd5e1; line-height: 1.6; margin: 4px 0 6px; }
+.lun-table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 11.5px; }
+.lun-table th { text-align: left; color: var(--gold); font-weight: 600; padding: 2px 6px; }
+.lun-table td { padding: 1px 6px; color: #94a3b8; }
+.lun-table tr.hl td { color: #f8fafc; background: rgba(244, 213, 141, 0.12); }
+#lun-result { position: fixed; z-index: 35; }
+.tut-why { display: block; margin-top: 6px; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.tut-text kbd { font-size: 10px; padding: 0 4px; }

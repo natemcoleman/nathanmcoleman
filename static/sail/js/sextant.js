@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD } from './world.js';
+import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261206a';
 
 export function formatClock(hours) {
   const norm = ((hours % 24) + 24) % 24;
@@ -36,6 +36,8 @@ function renderCurvedEarthDiagram(svgEl, captionEl, sight) {
 
   const H0 = sight.measuredAlt.toFixed(1);
   const Z = latAbs.toFixed(1);
+  const zd = (sight.zenithDist ?? latAbs).toFixed(1);
+  const decLabel = formatLat(sight.decDeg ?? 0);
 
   if (sight.isStarSight) {
     svgEl.innerHTML = `
@@ -61,7 +63,7 @@ function renderCurvedEarthDiagram(svgEl, captionEl, sight) {
       <g clip-path="url(#globe-clip)">
         <circle cx="${cx}" cy="${cy}" r="${R}" fill="#0f2942" stroke="#475569" stroke-width="1.5"/>
         <line x1="${cx}" y1="${cy}" x2="${eqX + 85}" y2="${eqY}" stroke="#f4d58d" stroke-width="1.3" stroke-dasharray="4 3"/>
-        <text x="${eqX + 12}" y="${eqY - 5}" fill="#f4d58d" font-size="9" font-family="JetBrains Mono, monospace">EQUATOR (SUN 90°)</text>
+        <text x="${eqX + 12}" y="${eqY - 5}" fill="#f4d58d" font-size="9" font-family="JetBrains Mono, monospace">SUN OVERHEAD ${decLabel}</text>
         <line x1="${cx}" y1="${cy}" x2="${shipX}" y2="${shipY}" stroke="#7ec4a0" stroke-width="1.4"/>
         <path d="M ${cEqX} ${cEqY} A ${cR} ${cR} 0 0 0 ${cShX} ${cShY}" fill="none" stroke="#f4d58d" stroke-width="2.2"/>
         <text x="${cx + 39}" y="${cy - 8}" fill="#f4d58d" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">Lat ${Z}°</text>
@@ -72,14 +74,15 @@ function renderCurvedEarthDiagram(svgEl, captionEl, sight) {
         <line x1="${shipX}" y1="${shipY}" x2="${sunRayStartX}" y2="${sunRayStartY}" stroke="#fde047" stroke-width="2"/>
         <text x="${sunRayStartX - 54}" y="${sunRayStartY - 6}" fill="#fde047" font-size="9" font-family="JetBrains Mono, monospace">NOON SUN</text>
         <path d="M ${azX} ${azY} A ${aR} ${aR} 0 0 1 ${asX} ${asY}" fill="none" stroke="#f4d58d" stroke-width="2.4"/>
-        <text x="${shipX + 24}" y="${shipY - 19}" fill="#f4d58d" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace">z=${Z}°</text>
+        <text x="${shipX + 24}" y="${shipY - 19}" fill="#f4d58d" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace">z=${zd}°</text>
         <path d="M ${asX} ${asY} A ${aR} ${aR} 0 0 1 ${ahX} ${ahY}" fill="none" stroke="#7dd3fc" stroke-width="2"/>
         <text x="${shipX + 33}" y="${shipY + 14}" fill="#7dd3fc" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace">H₀=${H0}°</text>
         <circle cx="${shipX}" cy="${shipY}" r="4.5" fill="#7ec4a0"/>
       </g>`;
+    const rule = sight.northSun ? 'δ − z' : 'δ + z';
     captionEl.textContent = sight.hasChronometer
-      ? `Latitude (${Z}°) comes from Sun height. Meanwhile, Chronometer GMT at Local Noon (12:00) reveals Earth's rotation (15°/hr) → Longitude ${sight.measuredLon.toFixed(1)}° E!`
-      : `Horizon to Zenith is 90°. Subtracting your sextant angle (H₀ = ${H0}°) leaves the yellow wedge (z = ${Z}°), matching Earth's curve from the Equator!`;
+      ? `Latitude = ${rule} = ${formatLat(sight.measuredLat)}. Chronometer GMT at local noon shows Earth's rotation (15°/hr) → Longitude ${formatLon(sight.measuredLon)}.`
+      : `90° − H₀ (${H0}°) = zenith distance z (${zd}°): how far you are from the latitude where the Sun is overhead today (${decLabel}). Latitude = ${rule} = ${formatLat(sight.measuredLat)}.`;
   }
 }
 
@@ -232,11 +235,17 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
       const alignError = apparentSunAlt - indexAngle;
       const measuredAlt = THREE.MathUtils.clamp(lastSun.altDeg - alignError, 5, 89.5);
       const northSun = lastSun.azDeg < 90 || lastSun.azDeg > 270;
-      const latMag = 90 - measuredAlt;
-      const measuredLat = northSun ? -latMag : latMag;
       const absErr = Math.abs(alignError);
 
-      // Compute Longitude from Chronometer GMT vs Local Solar Time (15 deg per hour)
+      // Meridian altitude: zenith distance z = 90° − H₀ is your angular distance from the
+      // Sun's overhead point, which sits on the almanac declination δ (not the equator).
+      // Sun bearing north → you are south of it: Lat = δ − z. Sun bearing south: Lat = δ + z.
+      const zenithDist = 90 - measuredAlt;
+      const decDeg = lastSun.decDeg;
+      const measuredLat = northSun ? decDeg - zenithDist : decDeg + zenithDist;
+      const decStr = formatLat(decDeg);
+
+      // Longitude from Chronometer GMT vs Local Solar Time (15° per hour), as continuous degrees East
       let deltaHours = lastSun.localHours - lastGmtHours;
       if (deltaHours < 0) deltaHours += 24;
       const measuredLon = deltaHours * 15;
@@ -247,33 +256,44 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
         measuredLat,
         measuredLon: hasChronometer ? measuredLon : null,
         lonOffsetFrom180: hasChronometer ? lonOffsetFrom180 : null,
-        zenithDist: latMag,
+        zenithDist,
+        decDeg,
+        northSun,
         absErr,
         isStarSight: false,
         hasChronometer,
       };
 
+      const latLine =
+        `Sun noon altitude H₀ = ${measuredAlt.toFixed(1)}° (Sun bears ${northSun ? 'North' : 'South'})\n` +
+        `Zenith distance z = 90° − ${measuredAlt.toFixed(1)}° = ${zenithDist.toFixed(1)}°\n` +
+        `Almanac declination δ = ${decStr}\n` +
+        `Latitude = δ ${northSun ? '−' : '+'} z = ${formatLat(measuredLat)}`;
+
       if (hasChronometer) {
         resultBadge.textContent = 'CHRONOMETER + SEXTANT 2D FIX';
-        resultLat.textContent = `${latMag.toFixed(1)}° ${northSun ? 'S' : 'N'} · ${measuredLon.toFixed(1)}° E`;
-        zenithPill.textContent = `GMT ${formatClock(lastGmtHours)} → ${measuredLon.toFixed(1)}° E`;
+        resultLat.textContent = `${formatLat(measuredLat)} · ${formatLon(measuredLon)}`;
+        zenithPill.textContent = `GMT ${formatClock(lastGmtHours)} → ${formatLon(measuredLon)}`;
         formulaEl.textContent =
-          `Latitude: 90° − ${measuredAlt.toFixed(1)}° = ${latMag.toFixed(1)}° ${northSun ? 'S' : 'N'}\n` +
-          `Chronometer GMT: ${formatClock(lastGmtHours)} vs Local Sun: ${formatClock(lastSun.localHours)}\n` +
-          `Time Diff: ${deltaHours.toFixed(2)} hrs × 15°/hr = ${measuredLon.toFixed(1)}° E`;
+          `${latLine}\n` +
+          `Chronometer GMT ${formatClock(lastGmtHours)} vs Local Sun ${formatClock(lastSun.localHours)}: ` +
+          `${deltaHours.toFixed(2)} h × 15°/h = ${measuredLon.toFixed(1)}° E of Greenwich (${formatLon(measuredLon)})`;
       } else {
         resultBadge.textContent = 'SOLAR MERIDIAN SIGHT (LATITUDE)';
-        resultLat.textContent = `${latMag.toFixed(1)}° ${northSun ? 'S' : 'N'}`;
-        zenithPill.textContent = `ZENITH DIST (z): ${latMag.toFixed(1)}°`;
+        resultLat.textContent = formatLat(measuredLat);
+        zenithPill.textContent = `z = ${zenithDist.toFixed(1)}° · δ = ${decStr}`;
         formulaEl.textContent =
-          `Sun Noon Altitude (H₀) = ${measuredAlt.toFixed(1)}° (bearing ${northSun ? 'North' : 'South'})\n` +
-          `Zenith Distance (z) = 90° − ${measuredAlt.toFixed(1)}° = ${latMag.toFixed(1)}° ${northSun ? 'S' : 'N'}\n` +
-          `Longitude: Requires Marine Chronometer (chart 1 new island to unlock)`;
+          `${latLine}\n` +
+          `Longitude: needs the Marine Chronometer`;
       }
 
       if (absErr < 0.35) qualityEl.textContent = 'Crisp shaded horizon kiss! Accurate within ±0.3°.';
       else if (absErr < 1.1) qualityEl.textContent = 'Fair sight — slight swell drift. Hold Space to steady the deck.';
       else qualityEl.textContent = 'Rough sight — Sun limb was off the horizon line. You can plot or retake.';
+      const minsFromNoon = Math.round(Math.abs(lastSun.localHours - 12) * 60);
+      if (minsFromNoon > 12) {
+        qualityEl.textContent += ` Taken ${minsFromNoon} min from local noon: the Sun was below its peak, so this latitude may be off. Retake closer to 12:00 for a true meridian altitude.`;
+      }
     } else {
       const pole = lastSun.poleStar;
       const apparentStarAlt = pole.altDeg + currentSwayDeg;

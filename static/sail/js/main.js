@@ -1,21 +1,27 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js';
+import { createSoundEngine } from './audio.js?v=20261206a';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
-  registerUploadedGlbFiles, hasSharedColormap,
-} from './world.js';
-import { createEarthTheater } from './earth_theater.js';
-import { createOcean } from './ocean.js';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js';
-import { createSextant, formatClock } from './sextant.js';
-import { createSpyglass } from './spyglass.js';
-import { createChart } from './chart.js';
-import { createLogbook } from './logbook.js';
+  progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG,
+} from './world.js?v=20261206a';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206a';
+import { createEarthTheater } from './earth_theater.js?v=20261206a';
+import { createOcean } from './ocean.js?v=20261206a';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206a';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206a';
+import { createSextant, formatClock } from './sextant.js?v=20261206a';
+import { createSpyglass } from './spyglass.js?v=20261206a';
+import { createChart } from './chart.js?v=20261206a';
+import { createLogbook } from './logbook.js?v=20261206a';
+import { createLunarInstrument } from './lunar.js?v=20261206a';
+import { createLogLine } from './logline.js?v=20261206a';
+import { createExpedition } from './expedition.js?v=20261206a';
+import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206a';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
+const LAST_THEATER_KEY = 'meridian_sail_last_theater';
 const sfx = createSoundEngine();
 
 const container = document.getElementById('canvas-container');
@@ -35,6 +41,7 @@ const ocean = createOcean();
 scene.add(ocean.mesh);
 
 const earthTheater = createEarthTheater(scene);
+const realSettlements = createRealSettlements(scene, earthTheater);
 
 const ship = createShip(scene, {
   sfx,
@@ -47,6 +54,7 @@ const ship = createShip(scene, {
 
 const islandMeshes = ISLANDS.map((isl) => {
   const m = buildIslandMesh(isl);
+  decorateFictionalIsland(m, isl, m.children.filter((c) => c.isMesh));
   scene.add(m);
   return { isl, mesh: m };
 });
@@ -64,14 +72,187 @@ let tutStep = 0;
 let touchPref = 'auto';
 let autoTask = null;
 let availableTheaters = [];
+let manualBearingsDone = 0;
+let manualLogsDone = 0;
+let lunarsDone = 0;
+let autoLogAccum = 0;
+let ashore = false;
+const ADVANCED_KEY = 'meridian_sail_advanced';
+let advancedMode = false;
+try { advancedMode = localStorage.getItem(ADVANCED_KEY) === '1'; } catch { /* ignore */ }
+const expedition = createExpedition();
 
+// Pacific voyage progress (landfalls found, coast regions charted)
+const voyage = {
+  active: false,
+  found: new Set(),
+  regionCells: new Map(), // region id -> Int32Array of fog-cell indices that are coastline
+  // Cells actually surveyed: sailed close past (~1 km) or fixed with a spyglass bearing.
+  // Separate from the lookout fog so seeing a coast from afar doesn't count as charting it.
+  surveyGrid: null,
+  mission: MISSIONS.cook,
+  rumorsFound: new Set(),
+  charted: new Set(),
+  lastRegionCheck: 0,
+};
+
+function isPacific() { return voyage.active && earthTheater.isActive(); }
+
+const missionForTheater = (id) => Object.values(MISSIONS).find((m) => m.theater.id === id) || null;
+const LF = () => voyage.mission.landfalls;
+const REGIONS = () => voyage.mission.regions;
+
+function nextLandfall() { return LF().find((l) => !voyage.found.has(l.id)) || null; }
+
+function getVoyageView() {
+  if (!isPacific()) return { active: false };
+  const next = nextLandfall();
+  return {
+    active: true,
+    nextId: next ? next.id : null,
+    missionLabel: voyage.mission.label,
+    landfalls: LF().map((l) => ({ ...l, found: voyage.found.has(l.id) })),
+    rumors: RUMORS.map((r) => ({ ...r, found: voyage.rumorsFound.has(r.id) })),
+    regions: REGIONS().map((r) => ({ ...r, charted: voyage.charted.has(r.id), pct: regionPercent(r) })),
+  };
+}
+
+function syncProgressContext() {
+  progressContext.mode = isPacific() ? 'pacific' : 'fictional';
+  progressContext.landfallsFound = voyage.found.size;
+  progressContext.regionsCharted = voyage.charted.size;
+}
+
+// A fog cell is "coastline" if it holds both land and sea (sampled on a 3×3 sub-grid).
+function computeRegionCoastCells() {
+  voyage.regionCells.clear();
+  const { minLat, maxLat, minLon, maxLon, fogCols, fogRows } = THEATER;
+  const cellW = (maxLon - minLon) / fogCols, cellH = (maxLat - minLat) / fogRows;
+  for (const r of REGIONS()) {
+    const c0 = Math.max(0, Math.floor((r.minLon - minLon) / cellW));
+    const c1 = Math.min(fogCols - 1, Math.floor((r.maxLon - minLon) / cellW));
+    const r0 = Math.max(0, Math.floor((maxLat - r.maxLat) / cellH));
+    const r1 = Math.min(fogRows - 1, Math.floor((maxLat - r.minLat) / cellH));
+    const cells = [];
+    for (let row = r0; row <= r1; row++) {
+      for (let col = c0; col <= c1; col++) {
+        let land = 0, sea = 0;
+        for (let sy = 0; sy < 3; sy++) {
+          for (let sx = 0; sx < 3; sx++) {
+            const lat = maxLat - (row + (sy + 0.5) / 3) * cellH;
+            const lon = minLon + (col + (sx + 0.5) / 3) * cellW;
+            if (earthTheater.isLand(lat, lon)) land++; else sea++;
+          }
+        }
+        if (land && sea) cells.push(row * fogCols + col);
+      }
+    }
+    voyage.regionCells.set(r.id, Int32Array.from(cells));
+  }
+}
+
+function regionPercent(r) {
+  const cells = voyage.regionCells.get(r.id);
+  if (!cells || !cells.length) return 0;
+  let seen = 0;
+  const grid = voyage.surveyGrid || fogGrid;
+  for (const i of cells) if (grid[i]) seen++;
+  return seen / cells.length;
+}
+
+function checkVoyageProgress(force = false) {
+  if (!isPacific()) return;
+  const now = performance.now();
+  // Landfalls: sighted once the ship is within ~0.6° (≈ 2 km at game scale)
+  for (const lf of LF()) {
+    if (voyage.found.has(lf.id)) continue;
+    const { dx, dz } = latLonDeltaToMeters(lf.lat, lf.lon, ship.state.lat, ship.state.lon);
+    if (Math.hypot(dx, dz) < 0.6 * METERS_PER_DEG) markLandfallFound(lf, 'sail');
+  }
+  for (const r of RUMORS) {
+    if (voyage.rumorsFound.has(r.id)) continue;
+    const { dx, dz } = latLonDeltaToMeters(r.lat, r.lon, ship.state.lat, ship.state.lon);
+    if (Math.hypot(dx, dz) < 0.6 * METERS_PER_DEG) markRumorFound(r);
+  }
+  if (!force && now - voyage.lastRegionCheck < 1500) return;
+  voyage.lastRegionCheck = now;
+  for (const r of REGIONS()) {
+    if (voyage.charted.has(r.id)) continue;
+    if (regionPercent(r) >= r.need) {
+      voyage.charted.add(r.id);
+      syncProgressContext();
+      sfx.playShipBell(true);
+      logbook.unlockPrinciple('triangulation');
+      showToast(`Coastline charted: ${r.name}! Inked onto your chart.`);
+      logbook.refreshCounts();
+      updateProgressionUI();
+      if (autoTask && autoTask.coast) stopAutoTask(`Running survey complete: ${r.name} charted.`);
+      saveProgress();
+    }
+  }
+}
+
+function surveyAt(lat, lon, radiusDeg) {
+  if (isPacific() && voyage.surveyGrid) revealFog(voyage.surveyGrid, lat, lon, radiusDeg);
+}
+
+function markRumorFound(r) {
+  if (voyage.rumorsFound.has(r.id)) return;
+  voyage.rumorsFound.add(r.id);
+  revealFog(fogGrid, r.lat, r.lon, 0.5);
+  sfx.playShipBell(false);
+  showToast(`Rumour confirmed: ${r.name} at ${formatLatLon(r.lat, r.lon)}! Logged in your Captain's Log.`);
+  logbook.refreshCounts();
+  saveProgress();
+}
+
+// A good fix from bearings on a known coast: dead reckoning snaps back to the ship's true position.
+// Without this, hidden currents drag the DR estimate far from where the ship really is during long
+// autopilot surveys, and the survey gets drawn in the wrong place on the chart.
+function applyCoastalFix() {
+  const st = ship.state;
+  st.drLat = st.lat;
+  st.drLon = st.lon;
+  st.drUncertaintyDeg = 0.04;
+  st.drTrack.push({ lat: st.lat, lon: st.lon, fix: true });
+  if (st.drTrack.length > 260) st.drTrack.shift();
+}
+
+function markLandfallFound(lf, how) {
+  if (voyage.found.has(lf.id)) return;
+  const hadChrono = isChronometerUnlocked();
+  const hadTier2 = SHIP_TIERS[1].isUnlocked(ISLANDS);
+  const hadTier3 = SHIP_TIERS[2].isUnlocked(ISLANDS);
+  voyage.found.add(lf.id);
+  syncProgressContext();
+  revealFog(fogGrid, lf.lat, lf.lon, 0.5);
+  sfx.playShipBell(true);
+  let extra = '';
+  if (!hadChrono && isChronometerUnlocked()) {
+    sandglassDriftHours = 0;
+    logbook.unlockPrinciple('chronometer');
+    logbook.unlockPrinciple('longitude-problem');
+    extra = ' The Board of Longitude sends Kendall\'s K1 chronometer: longitude unlocked!';
+  } else if (!hadTier2 && SHIP_TIERS[1].isUnlocked(ISLANDS)) {
+    extra = ' The Endeavour bark is ready: board her from the Fleet tab.';
+  } else if (!hadTier3 && SHIP_TIERS[2].isUnlocked(ISLANDS)) {
+    extra = ' HMS Resolution is ready: board her from the Fleet tab.';
+  }
+  showToast(`Landfall${how === 'spyglass' ? ' sighted' : ''}: ${lf.name} (${lf.year})!${extra}`);
+  logbook.refreshCounts();
+  updateProgressionUI();
+  updateTutorial();
+  saveProgress();
+}
 function isChronometerUnlocked() {
-  // Always unlocked in real-world NASA theaters or after charting 1 new island
+  // Pacific voyage: after the first two landfalls. Other real maps: always. Fictional: chart 1 new island.
+  if (isPacific()) return voyage.found.size >= 2;
   return earthTheater.isActive() || ISLANDS.filter((i) => i.charted).length >= 2;
 }
 
 function isNearPortEndeavour() {
   if (earthTheater.isActive()) return true; // Can switch fleet anytime in real-world theaters
+  if (isTutorialActive()) return true;      // The tutorial hands you new ships wherever you are
   const { dx, dz } = latLonDeltaToMeters(ship.state.lat, ship.state.lon, ISLANDS[0].lat, ISLANDS[0].lon);
   return Math.hypot(dx, dz) < 1650;
 }
@@ -96,55 +277,56 @@ async function populateTheaterList() {
 populateTheaterList();
 
 const GEBCO_PNG_URL = './assets/theaters/gebco_08_rev_elev_5400x2700.jpg';
-const GEBCO_PRESETS = {
-  'gebco-nz': {
-    id: 'gebco-nz',
-    title: 'Aotearoa / New Zealand (1769)',
-    minLat: -47.5, maxLat: -34.0,
-    minLon: 166.0, maxLon: 179.0,
-    startLat: -38.75, startLon: 178.15, // Off Poverty Bay / Young Nick's Head
-  },
-  'gebco-tahiti': {
-    id: 'gebco-tahiti',
-    title: 'Society Islands & Tahiti (1769)',
-    minLat: -19.0, maxLat: -15.5,
-    minLon: 207.5, maxLon: 212.5,
-    startLat: -17.45, startLon: 210.55, // Off Matavai Bay, Tahiti
-  },
-  'gebco-hawaii': {
-    id: 'gebco-hawaii',
-    title: 'Hawaiian Archipelago (1778)',
-    minLat: 18.5, maxLat: 22.8,
-    minLon: 199.5, maxLon: 205.5,
-    startLat: 19.65, startLon: 203.90, // Off Kealakekua Bay, Hawaii
-  },
-};
 
-async function activateTheaterById(id) {
+function setTheaterLabels(title) {
+  document.getElementById('chart-theater-tag').textContent = `NAUTICAL CHART · ${title.toUpperCase()}`;
+  document.getElementById('menu-theater-state').textContent = title.length > 20 ? `${title.slice(0, 19)}…` : title;
+}
+
+async function activateTheaterById(id, { restore = true } = {}) {
   stopAutoTask();
   chart.clearAll();
+  voyage.active = false;
   if (id === 'fictional') {
     earthTheater.clear();
     setTheaterBounds(null);
+    syncProgressContext();
     fogGrid = createFogGrid(ISLANDS[0].lat, ISLANDS[0].lon);
     ship.resetPosition(-34.28, 170.05, 0.65);
-    document.getElementById('chart-theater-tag').textContent = 'NAUTICAL CHART · SOUTH PACIFIC THEATER';
-    document.getElementById('menu-theater-state').textContent = 'South Pacific';
-  } else if (GEBCO_PRESETS[id]) {
-    const preset = GEBCO_PRESETS[id];
-    const ok = await earthTheater.loadGlobalPng(GEBCO_PNG_URL, preset);
+    setTheaterLabels('Tutorial · South Pacific');
+    document.getElementById('menu-theater-state').textContent = 'Tutorial';
+    if (restore) loadSave();
+  } else if (missionForTheater(id)) {
+    const mission = missionForTheater(id);
+    const T = mission.theater;
+    showToast('Loading the Pacific Ocean…');
+    const ok = await earthTheater.loadGlobalPng(GEBCO_PNG_URL, T);
     if (!ok) {
       showToast(`Could not load ${GEBCO_PNG_URL}`);
       return false;
     }
-    const m = earthTheater.getManifest();
-    setTheaterBounds(m);
-    fogGrid = createFogGrid(m.startLat, m.startLon);
-    ship.resetPosition(m.startLat, m.startLon, 0.0);
-    gmtHours = (((11.7 - m.startLon / 15) % 24) + 24) % 24;
-    document.getElementById('chart-theater-tag').textContent = `NAUTICAL CHART · ${m.title.toUpperCase()}`;
-    document.getElementById('menu-theater-state').textContent = m.title.slice(0, 18);
-    showToast(`Loaded ${m.title}!`);
+    voyage.active = true;
+    voyage.mission = mission;
+    realSettlements.setLandfalls(mission.landfalls);
+    voyage.found.clear();
+    voyage.charted.clear();
+    voyage.rumorsFound.clear();
+    setTheaterBounds(PACIFIC_MAP);
+    syncProgressContext();
+    computeRegionCoastCells();
+    fogGrid = createFogGrid(T.startLat, T.startLon);
+    voyage.surveyGrid = new Uint8Array(fogGrid.length);
+    ship.resetPosition(T.startLat, T.startLon, T.startHeading);
+    dayOfYear = T.startDayOfYear;
+    gmtHours = (((9.0 - T.startLon / 15) % 24) + 24) % 24;
+    setTheaterLabels(T.title);
+    if (restore) loadPacificSave();
+    syncProgressContext();
+    showToast(voyage.found.size
+      ? `Resuming ${T.title}: ${voyage.found.size}/${LF().length} landfalls.`
+      : mission.id === 'drake'
+        ? 'June 1578: the Golden Hind sails for Patagonia. Open the Chart [Tab] for your orders.'
+        : 'Cook\'s Pacific voyage begins off Tahiti, April 1769. Open the Chart [Tab] for your orders.');
   } else {
     const ok = await earthTheater.loadFromUrl(`./assets/theaters/${id}`);
     if (!ok) {
@@ -153,13 +335,16 @@ async function activateTheaterById(id) {
     }
     const m = earthTheater.getManifest();
     setTheaterBounds(m);
+    syncProgressContext();
     fogGrid = createFogGrid(m.startLat, m.startLon);
     ship.resetPosition(m.startLat, m.startLon, 0.0);
     gmtHours = (((11.7 - m.startLon / 15) % 24) + 24) % 24;
-    document.getElementById('chart-theater-tag').textContent = `NAUTICAL CHART · ${m.title.toUpperCase()}`;
-    document.getElementById('menu-theater-state').textContent = m.title.slice(0, 18);
+    setTheaterLabels(m.title);
     showToast(`Loaded ${m.title}!`);
   }
+  try { localStorage.setItem(LAST_THEATER_KEY, id); } catch { /* ignore */ }
+  bumpFogVersion();
+  updateTutorial();
   updateProgressionUI();
   logbook.refreshCounts();
   return true;
@@ -174,7 +359,9 @@ theaterFolderInput.addEventListener('change', async () => {
     return;
   }
   const m = earthTheater.getManifest();
+  voyage.active = false;
   setTheaterBounds(m);
+  syncProgressContext();
   chart.clearAll();
   fogGrid = createFogGrid(m.startLat, m.startLon);
   ship.resetPosition(m.startLat, m.startLon, 0.0);
@@ -184,15 +371,15 @@ theaterFolderInput.addEventListener('change', async () => {
   opt.textContent = m.title;
   theaterSelect.appendChild(opt);
   theaterSelect.value = m.id;
-  document.getElementById('chart-theater-tag').textContent = `NAUTICAL CHART · ${m.title.toUpperCase()}`;
-  document.getElementById('menu-theater-state').textContent = m.title.slice(0, 18);
+  setTheaterLabels(m.title);
+  updateTutorial();
   updateProgressionUI();
   logbook.refreshCounts();
   showToast(`Loaded real-world theater: ${m.title}!`);
 });
 
 document.getElementById('menu-theater-btn').addEventListener('click', async () => {
-  const opts = ['fictional', ...Object.keys(GEBCO_PRESETS), ...availableTheaters.map((t) => t.id)];
+  const opts = ['fictional', ...Object.values(MISSIONS).map((m) => m.theater.id), ...availableTheaters.map((t) => t.id)];
   const curIdx = opts.indexOf(theaterSelect.value);
   const nextId = opts[(curIdx + 1) % opts.length];
   theaterSelect.value = nextId;
@@ -206,24 +393,8 @@ document.getElementById('menu-season-btn').addEventListener('click', () => {
   showToast(`Almanac advanced to ${alm.dateStr} — Sun overhead at ${alm.decStr}.`);
 });
 
-// Kenney GLB Folder Loader
-const glbInput = document.getElementById('glb-folder-input');
-document.getElementById('load-glb-btn').addEventListener('click', () => glbInput.click());
-document.getElementById('menu-glb-btn').addEventListener('click', () => glbInput.click());
-glbInput.addEventListener('change', () => {
-  const n = registerUploadedGlbFiles(glbInput.files);
-  if (n > 0) showToast(`Loaded ${n} Kenney 3D models${hasSharedColormap() ? ' + colormap.png!' : '!'}`);
-});
-window.addEventListener('dragover', (e) => e.preventDefault());
-window.addEventListener('drop', (e) => {
-  e.preventDefault();
-  if (e.dataTransfer?.files?.length) {
-    const n = registerUploadedGlbFiles(e.dataTransfer.files);
-    if (n > 0) showToast(`Loaded ${n} Kenney 3D models!`);
-  }
-});
-
 const logbook = createLogbook({
+  getVoyage: () => getVoyageView(),
   getActiveTierIndex: () => ship.getTierIndex(),
   isNearHarbor: isNearPortEndeavour,
   earthTheater,
@@ -240,6 +411,7 @@ const logbook = createLogbook({
 const chart = createChart({
   sfx,
   earthTheater,
+  getVoyage: getVoyageView,
   onManualPlotComplete(sight) {
     manualPlotsDone++;
     applySightFix(sight, true);
@@ -247,36 +419,88 @@ const chart = createChart({
 });
 chart.setCenterHandler(() => ship.state);
 
-function handleMarkBearing({ island, bearingRad, bearingDeg }) {
+function handleMarkBearing({ island, landHit = null, bearingRad, bearingDeg, automated = false }) {
+  const brgStr = String(bearingDeg).padStart(3, '0');
   if (!island) {
+    // Real-world coast: the ray is drawn from where you THINK you are (DR), but the coastline
+    // you sighted is real, so it is inked at the true hit point.
+    if (!landHit) return;
+    // The autopilot's surveyors fix the ship's position off the coast before laying each bearing
+    if (automated) applyCoastalFix();
     const ray = {
       islandId: 'real-coast',
       originLat: ship.state.drLat,
       originLon: ship.state.drLon,
+      trueOriginLat: ship.state.lat,
+      trueOriginLon: ship.state.lon,
+      hitLat: landHit.lat,
+      hitLon: landHit.lon,
       bearingRad,
       bearingDeg,
     };
+    if (!automated) sfx.playChartInk();
+    revealFog(fogGrid, landHit.lat, landHit.lon, 0.3);
+    surveyAt(landHit.lat, landHit.lon, 0.3);
+
+    // Two cross-bearings on the same stretch of coast from well-separated positions fix it firmly
+    const prior = chart.getState().bearingRays.filter((r) => r.islandId === 'real-coast' && typeof r.hitLat === 'number');
+    const cross = prior.find((r) => {
+      const d = latLonDeltaToMeters(r.hitLat, r.hitLon, landHit.lat, landHit.lon);
+      const angle = Math.abs(Math.atan2(Math.sin(r.bearingRad - bearingRad), Math.cos(r.bearingRad - bearingRad)));
+      return Math.hypot(d.dx, d.dz) < 0.3 * METERS_PER_DEG && angle > 12 * DEG2RAD;
+    });
     chart.addBearingRay(ray);
-    sfx.playChartInk();
-    if (landHit) {
-      revealFog(fogGrid, landHit.lat, landHit.lon, 0.35);
-      showToast(`Bearing ${String(bearingDeg).padStart(3, '0')}° inked — coastline charted at ${(landHit.distMeters / 1852).toFixed(1)} nm!`);
-    } else {
-      showToast(`Compass bearing ${String(bearingDeg).padStart(3, '0')}° inked on chart.`);
+    if (cross) applyCoastalFix();
+    if (cross) {
+      revealFog(fogGrid, landHit.lat, landHit.lon, 0.6);
+      surveyAt(landHit.lat, landHit.lon, 0.6);
+      logbook.unlockPrinciple('triangulation');
     }
+    if (!automated) {
+      manualBearingsDone++;
+      updateProgressionUI();
+    }
+
+    // Sighting a Cook landfall through the spyglass counts as finding it
+    if (isPacific()) {
+      const rumor = RUMORS.find((r) => {
+        if (voyage.rumorsFound.has(r.id)) return false;
+        const d = latLonDeltaToMeters(r.lat, r.lon, landHit.lat, landHit.lon);
+        return Math.hypot(d.dx, d.dz) < 0.45 * METERS_PER_DEG;
+      });
+      if (rumor) markRumorFound(rumor);
+      const lf = LF().find((l) => {
+        if (voyage.found.has(l.id)) return false;
+        const d = latLonDeltaToMeters(l.lat, l.lon, landHit.lat, landHit.lon);
+        return Math.hypot(d.dx, d.dz) < 0.45 * METERS_PER_DEG;
+      });
+      if (lf) { markLandfallFound(lf, 'spyglass'); return; }
+      checkVoyageProgress(true);
+    }
+    if (!automated) {
+      const nm = (landHit.distMeters / 1852).toFixed(1);
+      showToast(cross
+        ? `Cross-bearing ${brgStr}° fixes the coast at ${formatLatLon(landHit.lat, landHit.lon)}!`
+        : `Bearing ${brgStr}° inked: coastline at ${nm} nm. Take a cross-bearing from another spot to fix it.`);
+    }
+    saveProgress();
     return;
   }
   const ray = {
     islandId: island.id,
     originLat: ship.state.drLat,
     originLon: ship.state.drLon,
+    trueOriginLat: ship.state.lat,
+    trueOriginLon: ship.state.lon,
     bearingRad,
     bearingDeg,
   };
   chart.addBearingRay(ray);
   sfx.playChartInk();
+  if (!automated) { manualBearingsDone++; updateProgressionUI(); }
 
   if (island.charted) {
+    applyCoastalFix();
     showToast(`Bearing ${String(bearingDeg).padStart(3, '0')}° to ${island.name} inked on chart.`);
     saveProgress();
     return;
@@ -284,14 +508,18 @@ function handleMarkBearing({ island, bearingRad, bearingDeg }) {
 
   const priorRays = chart.getState().bearingRays.filter((r) => r.islandId === island.id && r !== ray);
   let triangulated = false;
+  // Test the geometry with the true positions the bearings were taken from: dead-reckoning
+  // drift shifts the drawn rays but must not make a good pair of cross-bearings fail.
+  const truePos = (r) => ({ ...r, originLat: r.trueOriginLat ?? r.originLat, originLon: r.trueOriginLon ?? r.originLon });
   for (const prev of priorRays) {
-    if (intersectBearingRays(prev, ray)) {
+    if (intersectBearingRays(truePos(prev), truePos(ray))) {
       triangulated = true;
       break;
     }
   }
 
   if (triangulated) {
+    applyCoastalFix();
     const hadChrono = isChronometerUnlocked();
     const hadTier2 = SHIP_TIERS[1].isUnlocked(ISLANDS);
     island.charted = true;
@@ -311,7 +539,6 @@ function handleMarkBearing({ island, bearingRad, bearingDeg }) {
 
     logbook.refreshCounts();
     updateProgressionUI();
-    if (tutStep === 2) { tutStep = 3; updateTutorial(); }
   } else {
     showToast(`Bearing ${String(bearingDeg).padStart(3, '0')}° logged — sail along the coast and take a second cross-bearing!`);
   }
@@ -319,6 +546,96 @@ function handleMarkBearing({ island, bearingRad, bearingDeg }) {
 }
 
 const spyglass = createSpyglass({ sfx, earthTheater, onMarkBearing: handleMarkBearing });
+
+const logLine = createLogLine({
+  sfx,
+  onMeasured({ measured }) {
+    ship.recordLog(measured);
+    manualLogsDone++;
+    tutFlag('log');
+    logbook.unlockPrinciple('log-line');
+    logbook.refreshCounts();
+    if (manualLogsDone === 2) showToast('The bosun will now heave the log every two hours if you ask him (Menu → Bosun Heaves the Log).');
+    updateProgressionUI();
+    saveProgress();
+  },
+});
+
+function lunarContext() {
+  return {
+    lat: ship.state.lat, lon: ship.state.lon, trueLon: ship.state.lon,
+    gmt: gmtHours, doy: dayOfYear,
+    localHours: getLocalSolarHours(gmtHours, ship.state.lon),
+    drLon: ship.state.drLon,
+  };
+}
+
+const lunar = createLunarInstrument({
+  sfx,
+  onPlotLongitude(w) {
+    ship.applyLongitudeFix(w.lonDeg);
+    chart.addPlottedFix(ship.state.drLat, w.lonDeg, `Lunar ${formatClock(getLocalSolarHours(gmtHours, ship.state.lon))}`);
+    // The lunar also tells you how wrong the deck watch is: reset its Greenwich time
+    if (!isChronometerUnlocked()) sandglassDriftHours = ((w.gmt - w.gmtTrue) % 24 + 24) % 24;
+    lunarsDone++;
+    tutFlag('lunar');
+    logbook.unlockPrinciple('lunar-distance');
+    logbook.unlockPrinciple('longitude-problem');
+    logbook.refreshCounts();
+    showToast(`Lunar longitude plotted: ${formatLon(w.lonDeg)}. Your deck watch now reads Greenwich time.`);
+    saveProgress();
+  },
+  onWarp(next) {
+    gmtHours = next.gmtHours;
+    if (next.dayOfYear !== dayOfYear) { dayOfYear = next.dayOfYear; updateProgressionUI(); }
+    lunar.close();
+    lunar.open(lunarContext(), ship.getTier().swayMult);
+  },
+});
+
+function openLunar() {
+  if (chart.isOpen()) chart.close();
+  if (spyglass.isActive()) spyglass.close();
+  if (sextant.isActive()) sextant.close();
+  if (logbook.isOpen()) logbook.close();
+  if (logLine.isActive()) logLine.close();
+  if (lunar.isActive()) { lunar.close(); return; }
+  setWarp(1);
+  stopAutoTask();
+  lunar.open(lunarContext(), ship.getTier().swayMult);
+}
+
+function openLogLine() {
+  if (lunar.isActive() || sextant.isActive() || spyglass.isActive() || chart.isOpen() || logbook.isOpen()) return;
+  if (logLine.isActive()) { logLine.close(); return; }
+  if (ship.state.speedKnots < 0.5) { showToast('You are barely moving. Set some sail before heaving the log.'); return; }
+  setWarp(1);
+  logLine.open(() => ship.state.speedKnots);
+}
+
+function setAdvancedMode(on) {
+  advancedMode = !!on;
+  ship.setAdvanced(advancedMode);
+  try { localStorage.setItem(ADVANCED_KEY, advancedMode ? '1' : '0'); } catch { /* ignore */ }
+  document.getElementById('advanced-toggle').checked = advancedMode;
+  document.getElementById('stores-bar').classList.toggle('hidden', !advancedMode);
+  document.getElementById('ro-trim-wrap').classList.toggle('hidden', !advancedMode);
+  document.getElementById('menu-autotrim-btn').classList.toggle('hidden', !advancedMode);
+  const st = document.getElementById('menu-advanced-state');
+  st.textContent = advancedMode ? 'ON' : 'OFF';
+  st.className = `mono ${advancedMode ? 'text-sage' : 'muted'}`;
+  if (advancedMode) { logbook.unlockPrinciple('leeway'); logbook.unlockPrinciple('scurvy'); logbook.refreshCounts(); }
+}
+
+// Anchored close to land with sails furled: send the boats ashore for water, food and fruit.
+function isAtAnchorNearLand() {
+  if (ship.state.sailIdx !== 0 || ship.state.speedKnots > 1.2) return false;
+  if (earthTheater.isActive()) return nearCoast;
+  return ISLANDS.some((isl) => {
+    const { dx, dz } = latLonDeltaToMeters(ship.state.lat, ship.state.lon, isl.lat, isl.lon);
+    return Math.hypot(dx, dz) < isl.radius * 4 + 600;
+  });
+}
 
 const sextant = createSextant({
   sfx,
@@ -335,11 +652,12 @@ function applySightFix(sight, wasManual) {
   logbook.unlockPrinciple(sight.isStarSight ? 'pole-star' : 'meridian-altitude');
   if (!sight.hasChronometer && !sight.isStarSight) logbook.unlockPrinciple('running-latitude');
   updateProgressionUI();
-  if (tutStep === 1) { tutStep = 2; updateTutorial(); }
+  tutFlag('sight');
+  if (typeof sight.measuredLon === 'number' && !sight.isStarSight) tutFlag('chrono-fix');
 
   const fixStr = typeof sight.measuredLon === 'number'
-    ? `${Math.abs(sight.measuredLat).toFixed(1)}° S, ${sight.measuredLon.toFixed(1)}° E`
-    : `${Math.abs(sight.measuredLat).toFixed(1)}° S`;
+    ? formatLatLon(sight.measuredLat, sight.measuredLon)
+    : formatLat(sight.measuredLat);
   showToast(
     wasManual && manualPlotsDone === 2
       ? `2D Fix inked at ${fixStr} — Auto-Plot unlocked!`
@@ -348,11 +666,18 @@ function applySightFix(sight, wasManual) {
   saveProgress();
 }
 
+// True positions of soundings per island, so reef mapping doesn't depend on dead-reckoning drift
+const islandSoundings = new Map();
+
 function castLeadLine(isAutomated = false) {
   const { fathoms, seabed, nearestIsland, nearestDist } = sampleDepthFathoms(ship.state.lat, ship.state.lon, earthTheater);
-  if (!isAutomated) sfx.playLeadSplash();
+  if (!isAutomated) { sfx.playLeadSplash(); if (tutStep === 6) tutFlag('sound'); }
   chart.addSounding({ lat: ship.state.drLat, lon: ship.state.drLon, fathoms });
   logbook.unlockPrinciple('lead-line');
+  if (earthTheater.isActive()) {
+    revealFog(fogGrid, ship.state.lat, ship.state.lon, 0.2);
+    surveyAt(ship.state.lat, ship.state.lon, 0.35);
+  }
 
   if (!isAutomated) {
     manualSoundingsDone++;
@@ -360,19 +685,26 @@ function castLeadLine(isAutomated = false) {
   }
 
   if (!earthTheater.isActive() && nearestIsland && nearestDist < nearestIsland.radius * 3.5 && !nearestIsland.reefsMapped) {
-    const localSoundings = chart.getState().soundings.filter((s) => {
-      const { dx, dz } = latLonDeltaToMeters(s.lat, s.lon, nearestIsland.lat, nearestIsland.lon);
-      return Math.hypot(dx, dz) < nearestIsland.radius * 3.6;
+    const list = islandSoundings.get(nearestIsland.id) || [];
+    const isNewSpot = list.every((p) => {
+      const d = latLonDeltaToMeters(p.lat, p.lon, ship.state.lat, ship.state.lon);
+      return Math.hypot(d.dx, d.dz) > nearestIsland.radius * 0.6;
     });
-    if (localSoundings.length >= 3) {
+    if (isNewSpot) list.push({ lat: ship.state.lat, lon: ship.state.lon });
+    islandSoundings.set(nearestIsland.id, list);
+    if (list.length >= 3) {
       nearestIsland.reefsMapped = true;
       logbook.refreshCounts();
       updateProgressionUI();
-      if (tutStep === 3) { tutStep = 4; updateTutorial(); }
       if (!isAutomated) {
         sfx.playShipBell(false);
         showToast(`${nearestIsland.name} shoals & reefs mapped on chart!`);
       }
+      saveProgress();
+      return;
+    }
+    if (!isAutomated) {
+      showToast(`Lead Line: ${fathoms} fathoms, ${seabed}. ${list.length}/3 soundings around ${nearestIsland.name}.`);
       saveProgress();
       return;
     }
@@ -385,15 +717,136 @@ function castLeadLine(isAutomated = false) {
 const autoPill = document.getElementById('autosurvey-pill');
 const autoText = document.getElementById('autosurvey-text');
 
-function startAutoTask(mode, island) {
-  autoTask = { mode, island, accumTime: 0 };
+// Autopilot tasks. Fictional islands: orbit the island. Real coasts: a running survey that keeps
+// the land ~700 m (about 0.2°) off the port beam and follows it around, like Cook's coastal surveys.
+function startAutoTask(mode, island = null) {
+  const coast = !island;
+  autoTask = {
+    mode, island, coast, accumTime: 0, simTime: 0, traveled: 0,
+    startLat: ship.state.lat, startLon: ship.state.lon,
+    lastLat: ship.state.lat, lastLon: ship.state.lon,
+  };
   ship.setSail(2);
   setWarp(60);
   autoPill.classList.remove('hidden');
+  const where = coast ? 'this coast' : island.name;
   autoText.textContent = mode === 'survey'
-    ? `Running triangulation orbit around ${island.name}…`
-    : `Sounding coastal reefs around ${island.name}…`;
-  showToast(`Autopilot engaged: ${mode === 'survey' ? 'triangulating coastline' : 'sounding reefs'} at 60× warp.`);
+    ? `Running survey: taking bearings along ${where}…`
+    : `Sounding the shoals around ${where}…`;
+  showToast(`Autopilot engaged: ${mode === 'survey' ? 'surveying the coastline' : 'sounding reefs'} at 60× warp.`);
+}
+
+function coastFollowSteer(targetDist) {
+  const { lat, lon, heading } = ship.state;
+  const ray = (rel, max) => {
+    const hit = earthTheater.raycastLandAlongBearing(lat, lon, heading + rel, max, 50, 30);
+    return hit ? hit.distMeters : null;
+  };
+  const ahead = ray(0, targetDist * 1.2);
+  if (ahead !== null && ahead < targetDist * 1.1) return 1;
+  const portFwd = ray(-0.7, targetDist * 2);
+  if (portFwd !== null && portFwd < targetDist * 0.8) return 0.8;
+  const port = ray(-Math.PI / 2, targetDist * 3);
+  if (port !== null) {
+    if (autoTask) { autoTask.acquire = null; autoTask.lastCoastSeen = autoTask.simTime; }
+    return THREE.MathUtils.clamp(-(port - targetDist) / (targetDist * 0.8), -1, 1) * 0.9;
+  }
+  if (portFwd !== null) return 0.15;
+
+  // No coast on the port side within reach. Turning to port blindly here is what made the ship
+  // circle forever when the coast was a little too far away, so instead steer for the nearest
+  // land until it is close enough to follow.
+  const acquire = findNearestLandBearing();
+  if (!acquire) return -0.8;
+  const diff = Math.atan2(Math.sin(acquire.bearing - heading), Math.cos(acquire.bearing - heading));
+  return THREE.MathUtils.clamp(diff * 1.5, -1, 1);
+}
+
+// Sweep 24 bearings for the nearest land (cached briefly; it is called every physics sub-step)
+function findNearestLandBearing() {
+  if (!autoTask) return null;
+  const st = ship.state;
+  const c = autoTask.acquire;
+  if (c && c.simTime === autoTask.simTime) return c.result;
+  if (c && autoTask.simTime - c.simTime < 8) return c.result;
+  let best = null;
+  for (let k = 0; k < 24; k++) {
+    const brg = (k / 24) * Math.PI * 2;
+    const hit = earthTheater.raycastLandAlongBearing(st.lat, st.lon, brg, 6000, 100, 50);
+    if (hit && (!best || hit.distMeters < best.dist)) best = { bearing: brg, dist: hit.distMeters };
+  }
+  autoTask.acquire = { simTime: autoTask.simTime, result: best };
+  return best;
+}
+
+function autoSteerFn() {
+  if (!autoTask) return null;
+  if (autoTask.coast) {
+    const d = autoTask.mode === 'survey' ? 700 : 450;
+    return () => coastFollowSteer(d);
+  }
+  const orbitR = autoTask.mode === 'survey' ? autoTask.island.radius * 2.4 : autoTask.island.radius * 1.65;
+  return () => ship.computeSurveyOrbitSteer(autoTask.island, orbitR);
+}
+
+function tickAutoTask(dtSim) {
+  if (!autoTask) return;
+  autoTask.accumTime += dtSim;
+  autoTask.simTime += dtSim;
+  const step = latLonDeltaToMeters(ship.state.lat, ship.state.lon, autoTask.lastLat, autoTask.lastLon);
+  autoTask.traveled += Math.hypot(step.dx, step.dz);
+  autoTask.lastLat = ship.state.lat;
+  autoTask.lastLon = ship.state.lon;
+
+  if (autoTask.coast) {
+    if (autoTask.accumTime >= 40) {
+      autoTask.accumTime = 0;
+      if (autoTask.mode === 'survey') {
+        const brg = ship.state.heading - Math.PI / 2;
+        const hit = earthTheater.raycastLandAlongBearing(ship.state.lat, ship.state.lon, brg, ship.getTier().spyglassRange);
+        if (hit) {
+          const bearingRad = (brg + Math.PI * 4) % (Math.PI * 2);
+          handleMarkBearing({ island: null, landHit: hit, bearingRad, bearingDeg: Math.round(bearingRad * RAD2DEG) % 360, automated: true });
+        }
+      } else {
+        applyCoastalFix();
+        castLeadLine(true);
+      }
+      if (!autoTask) return;
+    }
+    // Watchdog: if no coast has been in reach on the port side for several minutes of sailing,
+    // the autopilot is wandering (or circling). Hand the helm back instead of looping forever.
+    if (autoTask.lastCoastSeen === undefined) autoTask.lastCoastSeen = autoTask.simTime;
+    if (autoTask.simTime - autoTask.lastCoastSeen > 300) {
+      stopAutoTask('Autopilot lost the coast. Sail within about a mile of land and try again.');
+      return;
+    }
+    const home = latLonDeltaToMeters(ship.state.lat, ship.state.lon, autoTask.startLat, autoTask.startLon);
+    if (autoTask.traveled > 6000 && Math.hypot(home.dx, home.dz) < 600) {
+      stopAutoTask('Running survey complete: you are back where you started.');
+    } else if (autoTask.simTime > 6 * 3600) {
+      stopAutoTask('Autopilot handed back the helm after a long watch.');
+    }
+    return;
+  }
+
+  if (autoTask.mode === 'survey' && autoTask.accumTime >= 55) {
+    autoTask.accumTime = 0;
+    const { dx, dz } = latLonDeltaToMeters(autoTask.island.lat, autoTask.island.lon, ship.state.lat, ship.state.lon);
+    const bearingRad = (Math.atan2(dx, -dz) + Math.PI * 2) % (Math.PI * 2);
+    const bearingDeg = Math.round(bearingRad * RAD2DEG) % 360;
+    applyCoastalFix();
+    handleMarkBearing({ island: autoTask.island, bearingRad, bearingDeg, automated: true });
+    if (autoTask.island.charted) stopAutoTask(`Coastline survey of ${autoTask.island.name} complete!`);
+  } else if (autoTask.mode === 'sound' && autoTask.accumTime >= 38) {
+    autoTask.accumTime = 0;
+    applyCoastalFix();
+    castLeadLine(true);
+    if (autoTask.island.reefsMapped) {
+      sfx.playShipBell(false);
+      stopAutoTask(`Reef & shoal soundings around ${autoTask.island.name} complete!`);
+    }
+  }
 }
 
 function stopAutoTask(msg = null) {
@@ -419,7 +872,9 @@ function warpToNightStars() {
   let delta = 22.0 - local;
   if (delta < 0) delta += 24;
   gmtHours = (gmtHours + delta) % 24;
-  showToast('Advanced to 22:00 Night — raise Sextant [E] to shoot the Southern Cross!');
+  showToast(ship.state.lat < 0
+    ? 'Advanced to 22:00. Raise the Sextant [E] to shoot the Southern Cross!'
+    : 'Advanced to 22:00. Raise the Sextant [E] to shoot Polaris!');
 }
 
 function loadSave() {
@@ -435,13 +890,14 @@ function loadSave() {
       dayOfYear = d.dayOfYear ?? dayOfYear;
       manualPlotsDone = d.manualPlotsDone ?? 0;
       manualSoundingsDone = d.manualSoundingsDone ?? 0;
-      tutStep = d.tutStep ?? 0;
+      tutStep = d.tutVersion === 2 ? (d.tutStep ?? 0) : 0;
       if (typeof d.tierIdx === 'number') ship.setTier(d.tierIdx);
       if (Array.isArray(d.charted)) ISLANDS.forEach((i) => { if (d.charted.includes(i.id)) i.charted = true; });
       if (Array.isArray(d.reefsMapped)) ISLANDS.forEach((i) => { if (d.reefsMapped.includes(i.id)) i.reefsMapped = true; });
-      if (Array.isArray(d.fog) && d.fog.length === fogGrid.length) fogGrid.set(d.fog);
+      if (Array.isArray(d.fog) && d.fog.length === fogGrid.length) { fogGrid.set(d.fog); bumpFogVersion(); }
       chart.loadState(d.chart);
       logbook.restoreUnlockedIds(d.principles);
+      loadExtra(d);
 
       const count = ISLANDS.filter((i) => i.charted).length;
       const note = document.getElementById('start-save-note');
@@ -451,7 +907,87 @@ function loadSave() {
   } catch { /* ignore */ }
 }
 
+// Fog grids are packed 8 cells per byte and base64-encoded so a whole-Pacific save stays small.
+function packFog(grid) {
+  const bytes = new Uint8Array(Math.ceil(grid.length / 8));
+  for (let i = 0; i < grid.length; i++) if (grid[i]) bytes[i >> 3] |= 1 << (i & 7);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+function unpackFog(str, grid) {
+  const bin = atob(str);
+  if (bin.length !== Math.ceil(grid.length / 8)) return false;
+  for (let i = 0; i < grid.length; i++) grid[i] = (bin.charCodeAt(i >> 3) >> (i & 7)) & 1;
+  bumpFogVersion();
+  return true;
+}
+
+function loadPacificSave() {
+  try {
+    const raw = localStorage.getItem(voyage.mission.saveKey);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    ship.resetPosition(d.lat, d.lon, d.heading ?? 0);
+    ship.state.drLat = d.drLat ?? d.lat;
+    ship.state.drLon = d.drLon ?? d.lon;
+    ship.state.drTrack = [{ lat: ship.state.drLat, lon: ship.state.drLon }];
+    gmtHours = d.gmtHours ?? gmtHours;
+    dayOfYear = d.dayOfYear ?? dayOfYear;
+    manualPlotsDone = Math.max(manualPlotsDone, d.manualPlotsDone ?? 0);
+    manualSoundingsDone = Math.max(manualSoundingsDone, d.manualSoundingsDone ?? 0);
+    manualBearingsDone = d.manualBearingsDone ?? 0;
+    (d.found || []).forEach((id) => voyage.found.add(id));
+    (d.charted || []).forEach((id) => voyage.charted.add(id));
+    (d.rumors || []).forEach((id) => voyage.rumorsFound.add(id));
+    syncProgressContext();
+    if (typeof d.tierIdx === 'number') ship.setTier(d.tierIdx);
+    if (d.fog) unpackFog(d.fog, fogGrid);
+    if (d.survey && voyage.surveyGrid) unpackFog(d.survey, voyage.surveyGrid);
+    chart.loadState(d.chart);
+    logbook.restoreUnlockedIds(d.principles);
+    loadExtra(d);
+  } catch { /* ignore */ }
+}
+
+function extraSave() {
+  return {
+    manualLogsDone, lunarsDone,
+    autoLog: ship.state.log.auto, autoTrim: ship.state.autoTrim,
+    stores: expedition.save(),
+  };
+}
+
+function loadExtra(d) {
+  manualLogsDone = Math.max(manualLogsDone, d.manualLogsDone ?? 0);
+  lunarsDone = Math.max(lunarsDone, d.lunarsDone ?? 0);
+  ship.state.log.auto = !!d.autoLog;
+  ship.state.autoTrim = !!d.autoTrim;
+  expedition.load(d.stores);
+}
+
 function saveProgress() {
+  if (isPacific()) {
+    try {
+      localStorage.setItem(voyage.mission.saveKey, JSON.stringify({
+        lat: ship.state.lat, lon: ship.state.lon,
+        drLat: ship.state.drLat, drLon: ship.state.drLon,
+        heading: ship.state.heading, gmtHours, dayOfYear,
+        tierIdx: ship.getTierIndex(),
+        manualPlotsDone, manualSoundingsDone, manualBearingsDone,
+        found: [...voyage.found],
+        charted: [...voyage.charted],
+        rumors: [...voyage.rumorsFound],
+        fog: packFog(fogGrid),
+        survey: voyage.surveyGrid ? packFog(voyage.surveyGrid) : null,
+        chart: chart.getState(),
+        principles: logbook.getUnlockedIds(),
+        ...extraSave(),
+      }));
+    } catch { /* ignore */ }
+    return;
+  }
   if (earthTheater.isActive()) return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
@@ -459,12 +995,13 @@ function saveProgress() {
       drLat: ship.state.drLat, drLon: ship.state.drLon,
       heading: ship.state.heading, gmtHours, dayOfYear,
       tierIdx: ship.getTierIndex(),
-      manualPlotsDone, manualSoundingsDone, tutStep,
+      manualPlotsDone, manualSoundingsDone, tutStep, tutVersion: 2,
       charted: ISLANDS.filter((i) => i.charted).map((i) => i.id),
       reefsMapped: ISLANDS.filter((i) => i.reefsMapped).map((i) => i.id),
       fog: Array.from(fogGrid),
       chart: chart.getState(),
       principles: logbook.getUnlockedIds(),
+      ...extraSave(),
     }));
   } catch { /* ignore */ }
 }
@@ -506,7 +1043,7 @@ window.addEventListener('keydown', (e) => {
     if (sextant.isActive()) sextant.close();
     if (spyglass.isActive()) spyglass.close();
     if (logbook.isOpen()) logbook.close();
-    if (chart.isOpen()) chart.close(); else { setWarp(1); chart.open(ship.state); }
+    if (chart.isOpen()) chart.close(); else { setWarp(1); chart.open(ship.state); if (tutFlags.has('sight')) tutFlag('chart'); }
     return;
   }
   if (k === 'j') {
@@ -514,6 +1051,19 @@ window.addEventListener('keydown', (e) => {
     if (spyglass.isActive()) spyglass.close();
     if (chart.isOpen()) chart.close();
     if (logbook.isOpen()) logbook.close(); else logbook.open();
+    return;
+  }
+  if (k === 'm') { openLunar(); return; }
+  if (lunar.isActive()) {
+    if (k === ' ') { e.preventDefault(); lunar.setBracing(true); }
+    if (k === 'enter') lunar.mark();
+    if (k === 'escape') lunar.close();
+    return;
+  }
+  if (k === 'k') { openLogLine(); return; }
+  if (logLine.isActive()) {
+    if (k === 'enter') { e.preventDefault(); logLine.press(); }
+    if (k === 'escape') logLine.close();
     return;
   }
   if (k === 'escape') {
@@ -556,6 +1106,11 @@ window.addEventListener('keydown', (e) => {
   if (chart.isOpen() || logbook.isOpen()) return;
 
   if (k === 'l') { castLeadLine(false); return; }
+  if (advancedMode && (k === 'z' || k === 'c')) {
+    if (ship.state.autoTrim) { ship.state.autoTrim = false; updateProgressionUI(); }
+    ship.adjustTrim(k === 'c' ? 0.06 : -0.06);
+    return;
+  }
   if (k === 'w' || k === 'arrowup') { stopAutoTask(); ship.stepSail(1); }
   if (k === 's' || k === 'arrowdown') { stopAutoTask(); ship.stepSail(-1); }
   if (k === 'a' || k === 'd' || k === 'arrowleft' || k === 'arrowright') stopAutoTask();
@@ -566,7 +1121,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
   keys[k] = false;
-  if (k === ' ') sextant.setBracing(false);
+  if (k === ' ') { sextant.setBracing(false); lunar.setBracing(false); }
 });
 
 const joyZone = document.getElementById('joy-zone');
@@ -636,7 +1191,7 @@ document.getElementById('chart-btn').addEventListener('click', () => {
   if (sextant.isActive()) sextant.close();
   if (spyglass.isActive()) spyglass.close();
   if (logbook.isOpen()) logbook.close();
-  if (chart.isOpen()) chart.close(); else { setWarp(1); chart.open(ship.state); }
+  if (chart.isOpen()) chart.close(); else { setWarp(1); chart.open(ship.state); if (tutFlags.has('sight')) tutFlag('chart'); }
 });
 document.getElementById('sextant-btn').addEventListener('click', () => {
   if (chart.isOpen()) chart.close();
@@ -650,6 +1205,25 @@ document.getElementById('sextant-btn').addEventListener('click', () => {
 });
 document.getElementById('act-harbor-btn').addEventListener('click', () => logbook.open('fleet'));
 document.getElementById('act-lead-btn').addEventListener('click', () => castLeadLine(false));
+document.getElementById('act-log-btn').addEventListener('click', openLogLine);
+document.getElementById('act-lunar-btn').addEventListener('click', openLunar);
+document.getElementById('advanced-toggle').addEventListener('change', (e) => setAdvancedMode(e.target.checked));
+document.getElementById('menu-advanced-btn').addEventListener('click', () => {
+  setAdvancedMode(!advancedMode);
+  showToast(advancedMode
+    ? 'Advanced Mode: trim the yards with Z/C, you cannot sail closer than about 67° to the wind, and the crew needs supplies.'
+    : 'Advanced Mode off.');
+  saveProgress();
+});
+document.getElementById('menu-autotrim-btn').addEventListener('click', () => {
+  ship.state.autoTrim = !ship.state.autoTrim;
+  updateProgressionUI();
+});
+document.getElementById('menu-autolog-btn').addEventListener('click', () => {
+  if (manualLogsDone < 2) { showToast('Heave the log yourself twice first [K].'); return; }
+  ship.state.log.auto = !ship.state.log.auto;
+  updateProgressionUI();
+});
 document.getElementById('act-sail-up').addEventListener('click', () => { stopAutoTask(); ship.stepSail(1); });
 document.getElementById('act-sail-down').addEventListener('click', () => { stopAutoTask(); ship.stepSail(-1); });
 document.getElementById('act-noon-btn').addEventListener('click', warpToLocalNoon);
@@ -660,9 +1234,17 @@ const actAutoSurveyBtn = document.getElementById('act-auto-survey-btn');
 const actAutoSoundBtn = document.getElementById('act-auto-sound-btn');
 let nearbyUnchartedIsland = null;
 let nearbyUnsoundedIsland = null;
+let nearCoast = false;
+let coastCheckAccum = 0;
 
-actAutoSurveyBtn.addEventListener('click', () => { if (nearbyUnchartedIsland) startAutoTask('survey', nearbyUnchartedIsland); });
-actAutoSoundBtn.addEventListener('click', () => { if (nearbyUnsoundedIsland) startAutoTask('sound', nearbyUnsoundedIsland); });
+actAutoSurveyBtn.addEventListener('click', () => {
+  if (earthTheater.isActive()) { if (nearCoast) startAutoTask('survey'); }
+  else if (nearbyUnchartedIsland) startAutoTask('survey', nearbyUnchartedIsland);
+});
+actAutoSoundBtn.addEventListener('click', () => {
+  if (earthTheater.isActive()) { if (nearCoast) startAutoTask('sound'); }
+  else if (nearbyUnsoundedIsland) startAutoTask('sound', nearbyUnsoundedIsland);
+});
 
 const menuSheet = document.getElementById('menu-sheet');
 const menuBackdrop = document.getElementById('menu-backdrop');
@@ -691,13 +1273,17 @@ document.getElementById('menu-sfx-btn').addEventListener('click', () => {
   sfxStateEl.className = `mono ${next ? 'text-sage' : 'muted'}`;
 });
 
-document.getElementById('menu-tut-btn').addEventListener('click', () => { tutStep = 0; updateTutorial(); closeMenu(); });
+document.getElementById('menu-tut-btn').addEventListener('click', () => {
+  closeMenu();
+  if (earthTheater.isActive()) { showToast('Choose "Tutorial" on the start screen (Menu → Theater) to replay it.'); return; }
+  tutStep = 0; tutEnteredStep = -1; tutFlags.clear(); updateTutorial();
+});
 document.getElementById('menu-touch-btn').addEventListener('click', () => {
   touchPref = touchPref === 'auto' ? 'on' : touchPref === 'on' ? 'off' : 'auto';
   applyTouchMode();
 });
 document.getElementById('menu-reset-btn').addEventListener('click', () => {
-  localStorage.removeItem(SAVE_KEY);
+  localStorage.removeItem(isPacific() ? voyage.mission.saveKey : SAVE_KEY);
   location.reload();
 });
 
@@ -710,27 +1296,143 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.add('hidden'), 4800);
 }
 
+// ---- Tutorial: a guided first voyage (about 5–10 minutes) that teaches each instrument and why
+// a navigator needs it. Each step advances itself when the player has done the thing. ----
+const tutFlags = new Set();
+function tutFlag(f) {
+  if (!isTutorialActive()) return;
+  tutFlags.add(f);
+  checkTutorial();
+}
+function distToIsland(id) {
+  const isl = ISLANDS.find((i) => i.id === id);
+  const { dx, dz } = latLonDeltaToMeters(ship.state.lat, ship.state.lon, isl.lat, isl.lon);
+  return Math.hypot(dx, dz);
+}
 const TUT_STEPS = [
-  { title: 'Leave Port Endeavour', text: 'Press W to raise sails and steer Northeast (heading ~045°) into open water.' },
-  { title: 'Dip the Noon Sun', text: 'Press E near 12:00, flip Sun Shade [F], mark the noon peak, and step off Zenith Distance from the Almanac Sun parallel!' },
-  { title: 'Triangulate an Island', text: 'Spot Mount Solitude with Spyglass [Q] and press Enter to mark a bearing. Mark a second cross-bearing to chart it!' },
-  { title: 'Sound Reefs & Real Theaters', text: 'Cast Lead Line [L] near shore to map bathymetry, or switch to a real NASA theater in the Menu!' },
+  {
+    title: 'Make sail',
+    text: 'Press <kbd>W</kbd> twice to set full sail, then steer with <kbd>A</kbd>/<kbd>D</kbd>.',
+    why: 'Sails are your engine: W sets more canvas, S takes it in. Furl them (S) to stop.',
+    done: () => ship.state.sailIdx === 2 && ship.state.speedKnots > 2,
+  },
+  {
+    title: 'Measure your speed: heave the log',
+    text: 'Press <kbd>K</kbd>, turn the glass with <kbd>Enter</kbd>, and press <kbd>Enter</kbd> again the moment the sand runs out.',
+    why: 'Out of sight of land, position comes from speed × time × heading ("dead reckoning"). Your SPEED readout is only a guess (~?) until you measure it, which is where the word "knots" comes from.',
+    done: () => tutFlags.has('log'),
+  },
+  {
+    title: 'Find your latitude: the noon sight',
+    text: 'Press <kbd>E</kbd> for the sextant. Flip the sun shade <kbd>F</kbd>, bring the Sun down to touch the horizon with <kbd>W</kbd>/<kbd>S</kbd>, hold <kbd>Space</kbd> to steady yourself, and press <kbd>Enter</kbd>. Then plot it.',
+    why: 'At local noon the Sun is at its highest. Its height, with the almanac\'s declination, gives your latitude exactly. Without the shade the Sun would blind you.',
+    done: () => tutFlags.has('sight'),
+    enter: () => { if (Math.abs(getLocalSolarHours(gmtHours, ship.state.lon) - 12) > 0.6) warpToLocalNoon(); },
+  },
+  {
+    title: 'See the drift',
+    text: 'Open the chart with <kbd>Tab</kbd>. Compare your dead-reckoning track with the fix you just plotted.',
+    why: 'Hidden ocean currents carry the ship off course, and dead reckoning can\'t see them. Every fix snaps your reckoning back to the truth. That is why navigators took sights every day.',
+    done: () => tutFlags.has('chart'),
+  },
+  {
+    title: 'Find your longitude: a lunar distance',
+    text: 'Press <kbd>M</kbd>. Swing the Sun\'s image along the arc (<kbd>W</kbd>/<kbd>S</kbd>, fine with <kbd>A</kbd>/<kbd>D</kbd>) until its edge just touches the Moon\'s bright edge, mark it, then Work the Lunar and plot it.',
+    why: 'Latitude is easy, longitude is hard: it needs the time at Greenwich. The Moon moves against the Sun like the hand of a clock, and the almanac tells you what Greenwich time each distance means. 1 hour of difference = 15° of longitude.',
+    done: () => tutFlags.has('lunar'),
+  },
+  {
+    title: 'Sail to Mount Solitude',
+    text: 'Mount Solitude lies at 32.2° S, 172.3° E, to the north-east. Steer about 040° and use warp (<kbd>.</kbd>) to get there. Check the chart [Tab] on the way.',
+    why: 'This is the whole game: knowing where you are and where the island is, and steering between them. The rumoured position is a dotted circle on your chart.',
+    done: () => distToIsland('mt-solitude') < 5200,
+    enter: () => { if (timeWarp < 10) setWarp(10); },
+  },
+  {
+    title: 'Sound the approach',
+    text: 'Slow down and cast the lead line with <kbd>L</kbd> as you close the island.',
+    why: 'Uncharted coasts hide reefs. The lead line measures depth in fathoms (6 ft each). Under about 5 fathoms you are in danger of running aground.',
+    done: () => tutFlags.has('sound'),
+    enter: () => setWarp(1),
+  },
+  {
+    title: 'Chart the island',
+    text: 'Press <kbd>Q</kbd> for the spyglass, centre the peak and press <kbd>Enter</kbd> to take a bearing. Sail along the coast and take a second bearing from somewhere else.',
+    why: 'Two bearings from two places cross at the peak: that fixes it on the chart. Cook charted whole coastlines this way (a "running survey").',
+    done: () => ISLANDS.find((i) => i.id === 'mt-solitude').charted,
+  },
+  {
+    title: 'Board a bigger ship',
+    text: 'The bark Endeavour is yours. Open the Log <kbd>J</kbd> → Fleet and take command.',
+    why: 'Bigger ships are faster, roll less (steadier sextant sights) and have a higher lookout, so you see more of the sea.',
+    done: () => ship.getTierIndex() >= 1,
+  },
+  {
+    title: 'A full fix with the chronometer',
+    text: 'Charting the island earned you Kendall\'s K1 chronometer. Take another noon sight [E]: this time it gives latitude and longitude at once.',
+    why: 'A clock that keeps Greenwich time at sea turns every noon sight into a full position. It replaced the lunar distance, which took hours of arithmetic.',
+    done: () => tutFlags.has('chrono-fix'),
+    enter: () => { if (Math.abs(getLocalSolarHours(gmtHours, ship.state.lon) - 12) > 0.6) showToast('Press "Warp to Noon" (or wait) for the next noon sight.'); },
+  },
+  {
+    title: 'Take command of the Resolution',
+    text: 'The flagship is ready. Open the Log <kbd>J</kbd> → Fleet and board her, then feel the difference at full sail.',
+    why: 'You now have every tool Cook had. Start "Captain Cook\'s Pacific Voyages" from the menu to sail the real Pacific.',
+    done: () => ship.getTierIndex() >= 2,
+  },
 ];
-function updateTutorial() {
-  const hud = document.getElementById('tut-hud');
-  if (tutStep >= TUT_STEPS.length || earthTheater.isActive()) { hud.classList.add('hidden'); return; }
-  hud.classList.remove('hidden');
-  document.getElementById('tut-step').textContent = `FIRST VOYAGE · ${tutStep + 1}/4`;
-  document.getElementById('tut-title').textContent = TUT_STEPS[tutStep].title;
-  document.getElementById('tut-text').textContent = TUT_STEPS[tutStep].text;
-  for (let i = 0; i < 4; i++) {
-    const pip = document.getElementById(`tut-pip-${i}`);
-    pip.className = 'tut-pip' + (i < tutStep ? ' done' : i === tutStep ? ' now' : '');
+let tutEnteredStep = -1;
+function isTutorialActive() { return !earthTheater.isActive() && tutStep < TUT_STEPS.length; }
+function checkTutorial() {
+  if (!started || !isTutorialActive()) return;
+  let advanced = false;
+  while (tutStep < TUT_STEPS.length && TUT_STEPS[tutStep].done()) { tutStep++; advanced = true; }
+  progressContext.tutorialTier = tutFlags.has('chrono-fix') || tutStep >= 10 ? 2 : 0;
+  if (advanced) {
+    sfx.playShipBell(tutStep >= TUT_STEPS.length);
+    if (tutStep >= TUT_STEPS.length) {
+      showToast('Tutorial complete! You navigated like Cook. Try "Captain Cook\'s Pacific Voyages" from the start screen or menu.');
+    }
+    updateTutorial();
+    saveProgress();
   }
 }
-document.getElementById('tut-skip-btn').addEventListener('click', () => { tutStep = 4; updateTutorial(); saveProgress(); });
+function updateTutorial() {
+  const hud = document.getElementById('tut-hud');
+  const pips = hud.querySelectorAll('.tut-pip');
+  if (isPacific()) {
+    // Voyage orders card: the mission's next landfall
+    const next = nextLandfall();
+    const total = LF().length;
+    const label = voyage.mission.label;
+    hud.classList.remove('hidden');
+    pips.forEach((p) => p.classList.add('hidden'));
+    document.getElementById('tut-skip-btn').classList.add('hidden');
+    document.getElementById('tut-step').textContent = next
+      ? `${label} · LANDFALL ${voyage.found.size + 1}/${total}${voyage.mission.id === 'cook' ? ` · VOYAGE ${next.voyage}` : ` · ${next.year}`}`
+      : `${label} · ALL ${total} LANDFALLS`;
+    document.getElementById('tut-title').textContent = next ? next.name : 'Mission complete';
+    document.getElementById('tut-text').textContent = next
+      ? next.clue
+      : 'Every landfall is on your chart. Chase the rumoured islands (dotted circles on the chart) and keep surveying coastlines.';
+    return;
+  }
+  pips.forEach((p) => p.classList.add('hidden'));
+  document.getElementById('tut-skip-btn').classList.remove('hidden');
+  if (!isTutorialActive()) { hud.classList.add('hidden'); return; }
+  hud.classList.remove('hidden');
+  const step = TUT_STEPS[tutStep];
+  if (tutEnteredStep !== tutStep) { tutEnteredStep = tutStep; if (started) step.enter?.(); }
+  document.getElementById('tut-step').textContent = `TUTORIAL · STEP ${tutStep + 1} OF ${TUT_STEPS.length}`;
+  document.getElementById('tut-title').textContent = step.title;
+  document.getElementById('tut-text').innerHTML = `${step.text}<span class="tut-why">Why: ${step.why}</span>`;
+}
+document.getElementById('tut-skip-btn').addEventListener('click', () => { tutStep = TUT_STEPS.length; updateTutorial(); saveProgress(); });
 
-function isAutoSurveyUnlocked() { return ISLANDS.filter((i) => i.charted).length >= 2; }
+function isAutoSurveyUnlocked() {
+  if (earthTheater.isActive()) return manualBearingsDone >= 2;
+  return ISLANDS.filter((i) => i.charted).length >= 2;
+}
 function isAutoSoundUnlocked() { return manualSoundingsDone >= 3; }
 
 function updateProgressionUI() {
@@ -742,8 +1444,13 @@ function updateProgressionUI() {
   document.getElementById('menu-chrono-state').textContent = chrono ? 'K1 Chronometer' : 'Sandglass (Drifts)';
   document.getElementById('menu-vessel-state').textContent = ship.getTier().name;
   document.getElementById('menu-autoplot-state').textContent = manualPlotsDone >= 2 ? 'UNLOCKED' : `${manualPlotsDone} / 2 plots`;
-  document.getElementById('menu-autosurvey-state').textContent = isAutoSurveyUnlocked() ? 'UNLOCKED' : 'Chart 1 isle';
+  document.getElementById('menu-autosurvey-state').textContent = isAutoSurveyUnlocked()
+    ? 'UNLOCKED'
+    : earthTheater.isActive() ? `${manualBearingsDone} / 2 bearings` : 'Chart 1 isle';
   document.getElementById('menu-autosound-state').textContent = isAutoSoundUnlocked() ? 'UNLOCKED' : `${manualSoundingsDone} / 3 soundings`;
+  document.getElementById('menu-autolog-state').textContent = manualLogsDone < 2
+    ? `${manualLogsDone} / 2 heaves` : ship.state.log.auto ? 'ON' : 'OFF';
+  document.getElementById('menu-autotrim-state').textContent = ship.state.autoTrim ? 'Mr. Gore (auto)' : 'You (Z/C)';
 }
 
 document.getElementById('start-btn').addEventListener('click', () => {
@@ -770,13 +1477,36 @@ const windLabel = document.getElementById('wind-label');
 const statusPill = document.getElementById('status-pill');
 const actNoonBtn = document.getElementById('act-noon-btn');
 const actNightBtn = document.getElementById('act-night-btn');
+const roWater = document.getElementById('ro-water');
+const roFood = document.getElementById('ro-food');
+const roCitrus = document.getElementById('ro-citrus');
+const roHealth = document.getElementById('ro-health');
+const roAshore = document.getElementById('ro-ashore');
+const trimBand = document.getElementById('ro-trim-band');
+const trimMark = document.getElementById('ro-trim-mark');
 
 let lastTime = performance.now();
+let tutCheckAccum = 0;
 let saveAccum = 0;
 let lastSky = sky.update(ship.state.lat, ship.state.lon, gmtHours, dayOfYear);
 
 loadSave();
 applyTouchMode();
+setAdvancedMode(advancedMode);
+
+// Resume the Pacific voyage if that is where the player was last
+try {
+  const lastId = localStorage.getItem(LAST_THEATER_KEY);
+  if (missionForTheater(lastId)) {
+    theaterSelect.value = lastId;
+    activateTheaterById(lastId).then((ok) => {
+      if (!ok) return;
+      const note = document.getElementById('start-save-note');
+      note.textContent = `Resuming ${voyage.mission.theater.title} · ${ship.getTier().name} · ${voyage.found.size}/${LF().length} landfalls.`;
+      note.classList.remove('hidden');
+    });
+  }
+} catch { /* ignore */ }
 
 function animate(now) {
   requestAnimationFrame(animate);
@@ -785,7 +1515,7 @@ function animate(now) {
 
   const paused = !started || chart.isOpen() || logbook.isOpen();
   const sextantClockMult = sextant.getNoonTrackMultiplier(lastSky.sun);
-  const simMult = paused ? 0 : (sextant.isActive() ? sextantClockMult : timeWarp);
+  const simMult = paused ? 0 : (sextant.isActive() ? sextantClockMult : lunar.isActive() ? 1 : timeWarp);
   const dtSim = dtReal * simMult;
 
   waveTime += dtReal * (timeWarp > 1 && !paused ? 1.8 : 1.0);
@@ -802,8 +1532,7 @@ function animate(now) {
 
   let steer = joySteer;
   if (autoTask && !paused) {
-    const orbitR = autoTask.mode === 'survey' ? autoTask.island.radius * 2.4 : autoTask.island.radius * 1.65;
-    steer = ship.computeSurveyOrbitSteer(autoTask.island, orbitR);
+    steer = autoSteerFn();
   } else if (!paused && !sextant.isActive() && !spyglass.isActive()) {
     if (keys['a'] || keys['arrowleft']) steer -= 1;
     if (keys['d'] || keys['arrowright']) steer += 1;
@@ -823,29 +1552,39 @@ function animate(now) {
   const tier = ship.getTier();
   const { wind } = ship.update(
     paused ? 0 : dtReal,
-    (sextant.isActive() || spyglass.isActive()) ? 0 : dtSim,
+    (sextant.isActive() || spyglass.isActive() || lunar.isActive()) ? 0 : dtSim,
     waveTime,
     gmtHours,
     steer,
     !!autoTask
   );
 
-  if (autoTask && !paused) {
-    autoTask.accumTime += dtSim;
-    if (autoTask.mode === 'survey' && autoTask.accumTime >= 55) {
-      autoTask.accumTime = 0;
-      const { dx, dz } = latLonDeltaToMeters(autoTask.island.lat, autoTask.island.lon, ship.state.lat, ship.state.lon);
-      const bearingRad = (Math.atan2(dx, -dz) + Math.PI * 2) % (Math.PI * 2);
-      const bearingDeg = Math.round(bearingRad * RAD2DEG) % 360;
-      handleMarkBearing({ island: autoTask.island, bearingRad, bearingDeg });
-      if (autoTask.island.charted) stopAutoTask(`Coastline survey of ${autoTask.island.name} complete!`);
-    } else if (autoTask && autoTask.mode === 'sound' && autoTask.accumTime >= 38) {
-      autoTask.accumTime = 0;
-      castLeadLine(true);
-      if (autoTask.island.reefsMapped) {
-        sfx.playShipBell(false);
-        stopAutoTask(`Reef & shoal soundings around ${autoTask.island.name} complete!`);
-      }
+  if (autoTask && !paused && !sextant.isActive() && !spyglass.isActive()) tickAutoTask(dtSim);
+
+  logLine.update(paused ? 0 : dtReal);
+  if (lunar.isActive()) {
+    if (keys['w'] || keys['arrowup']) lunar.adjust(dtReal * 1.2);
+    if (keys['s'] || keys['arrowdown']) lunar.adjust(-dtReal * 1.2);
+    if (keys['d'] || keys['arrowright']) lunar.adjust(dtReal * 0.04);
+    if (keys['a'] || keys['arrowleft']) lunar.adjust(-dtReal * 0.04);
+    lunar.update(dtReal, waveTime, lunarContext());
+  }
+
+  // The bosun heaves the log every two game hours once you have shown him how
+  if (ship.state.log.auto && dtSim > 0 && ship.state.speedKnots > 0.5) {
+    autoLogAccum += dtSim;
+    if (autoLogAccum > 240 || !ship.state.log.valid) { autoLogAccum = 0; ship.recordLog(ship.state.speedKnots, { automated: true }); }
+  }
+
+  if (advancedMode && started && !paused) {
+    ashore = isAtAnchorNearLand();
+    const msg = expedition.update(dtSim, { ashore, tropical: Math.abs(ship.state.lat) < 28 });
+    if (msg) showToast(msg);
+    ship.state.crewEff = expedition.crewEff();
+    // A weak crew can't handle full sail
+    if (expedition.state.health < 0.35 && ship.state.sailIdx === 2) {
+      ship.setSail(1);
+      showToast('The crew is too weak to set full sail. Find fresh water and fruit ashore.');
     }
   }
 
@@ -859,7 +1598,18 @@ function animate(now) {
   const useRealEarth = earthTheater.isActive();
   if (useRealEarth) {
     earthTheater.updateTerrainAroundShip(ship.state.lat, ship.state.lon);
+    realSettlements.update(ship.state.lat, ship.state.lon, tier.spyglassRange);
     for (const { mesh } of islandMeshes) mesh.visible = false;
+    coastCheckAccum += dtReal;
+    if (coastCheckAccum > 0.5) {
+      coastCheckAccum = 0;
+      nearCoast = false;
+      for (let k = 0; k < 8 && !nearCoast; k++) {
+        if (earthTheater.raycastLandAlongBearing(ship.state.lat, ship.state.lon, (k / 8) * Math.PI * 2, 2500, 100, 50)) nearCoast = true;
+      }
+    }
+    surveyAt(ship.state.lat, ship.state.lon, 0.3);
+    checkVoyageProgress();
   } else {
     for (const { isl, mesh } of islandMeshes) {
       const { dx, dz } = latLonDeltaToMeters(isl.lat, isl.lon, ship.state.lat, ship.state.lon);
@@ -872,12 +1622,10 @@ function animate(now) {
     }
   }
 
-  if (tutStep === 0 && started && !useRealEarth) {
-    const p = latLonDeltaToMeters(ship.state.lat, ship.state.lon, ISLANDS[0].lat, ISLANDS[0].lon);
-    if (Math.hypot(p.dx, p.dz) > 950) { tutStep = 1; updateTutorial(); }
-  }
+  tutCheckAccum += dtReal;
+  if (tutCheckAccum > 0.4) { tutCheckAccum = 0; checkTutorial(); }
 
-  const inFirstPersonOptic = sextant.isActive() || spyglass.isActive();
+  const inFirstPersonOptic = sextant.isActive() || spyglass.isActive() || lunar.isActive();
   ship.root.visible = !inFirstPersonOptic;
 
   sfx.updateEnvironment(ship.state.speedKnots, wind.knots, inFirstPersonOptic, chart.isOpen() || logbook.isOpen());
@@ -888,7 +1636,12 @@ function animate(now) {
     camera.updateProjectionMatrix();
   }
 
-  if (sextant.isActive()) {
+  if (lunar.isActive()) {
+    const azRad = lastSky.moon.azDeg * DEG2RAD;
+    const altRad = THREE.MathUtils.clamp(lastSky.moon.altDeg, 0, 60) * DEG2RAD;
+    camera.position.set(0, ship.root.position.y + 6.5, 0);
+    camera.lookAt(Math.sin(azRad) * 1000, ship.root.position.y + 6.5 + Math.tan(altRad) * 1000 * 0.6, -Math.cos(azRad) * 1000);
+  } else if (sextant.isActive()) {
     const isNight = lastSky.sun.altDeg < -2;
     const targetAz = isNight ? lastSky.sun.poleStar.azDeg : lastSky.sun.azDeg;
     const azRad = targetAz * DEG2RAD;
@@ -912,13 +1665,35 @@ function animate(now) {
     const isNight = lastSky.sun.altDeg < -2;
     const displayedGmt = isChronometerUnlocked() ? gmtHours : (gmtHours + sandglassDriftHours) % 24;
 
-    roSpeed.textContent = `${ship.state.speedKnots.toFixed(1)} kt`;
+    // You only know your speed as well as your last log: show the navigator's figure, not the truth
+    const believed = Math.round(ship.state.speedKnots * ship.state.log.bias * 2) / 2;
+    roSpeed.textContent = ship.state.speedKnots < 0.3 ? '0.0 kt' : ship.state.log.valid ? `${believed.toFixed(1)} kt` : `~${Math.round(believed)} kt?`;
+    roSpeed.title = ship.state.log.valid ? 'Logged speed' : 'Guessed speed: heave the log [K] to measure it';
+    if (advancedMode) {
+      const es = expedition.state;
+      roWater.textContent = `${Math.ceil(es.water)} d`;
+      roFood.textContent = `${Math.ceil(es.food)} d`;
+      roCitrus.textContent = `${Math.ceil(es.citrus)} d`;
+      roHealth.textContent = `${Math.round(es.health * 100)}%`;
+      roWater.classList.toggle('text-coral', es.water < 8);
+      roCitrus.classList.toggle('text-coral', es.citrus <= 0);
+      roHealth.classList.toggle('text-coral', es.health < 0.6);
+      roAshore.classList.toggle('hidden', !ashore);
+      const toPct = (r) => `${(r / 0.75) * 100}%`;
+      const band = 0.14;
+      trimBand.style.left = toPct(Math.max(0, ship.state.trimOptimal - band));
+      trimBand.style.width = toPct(Math.min(0.75, ship.state.trimOptimal + band) - Math.max(0, ship.state.trimOptimal - band));
+      trimMark.style.left = `calc(${toPct(ship.state.yardTrim)} - 1px)`;
+    }
     roHdg.textContent = `${String(hdgDeg).padStart(3, '0')}°`;
     roClock.textContent = formatClock(localH);
     roGmt.textContent = formatClock(displayedGmt);
     hintSail.textContent = SAIL_STATES[ship.state.sailIdx].name;
 
-    if (useRealEarth) {
+    if (isPacific()) {
+      roFoundLabel.textContent = 'LANDFALLS';
+      roFound.textContent = `${voyage.found.size}/${LF().length}`;
+    } else if (useRealEarth) {
       roFoundLabel.textContent = 'SURVEYED';
       roFound.textContent = `${getFogPercent(fogGrid)}%`;
     } else {
@@ -934,6 +1709,12 @@ function animate(now) {
     const nearNoon = Math.abs(localH - 12) < 0.75;
     statusPill.textContent = autoTask
       ? 'SURVEY AUTOPILOT'
+      : advancedMode && ship.state.inIrons && ship.state.sailIdx > 0
+        ? 'IN IRONS · BEAR AWAY'
+      : advancedMode && ship.state.overpressed
+        ? 'OVERPRESSED · REEF [S]'
+      : advancedMode && ashore
+        ? 'AT ANCHOR · BOATS ASHORE'
       : nearNoon
         ? 'NOON SIGHT READY'
         : isNight
@@ -944,13 +1725,15 @@ function animate(now) {
     actNoonBtn.classList.toggle('hidden', nearNoon || inFirstPersonOptic || chart.isOpen() || !!autoTask);
     actNightBtn.classList.toggle('hidden', isNight || inFirstPersonOptic || chart.isOpen() || !!autoTask);
 
-    const showAutoSurvey = !useRealEarth && !autoTask && !inFirstPersonOptic && isAutoSurveyUnlocked() && !!nearbyUnchartedIsland;
+    const surveyTarget = useRealEarth ? nearCoast : !!nearbyUnchartedIsland;
+    const soundTarget = useRealEarth ? nearCoast : !!nearbyUnsoundedIsland;
+    const showAutoSurvey = !autoTask && !inFirstPersonOptic && isAutoSurveyUnlocked() && surveyTarget;
     actAutoSurveyBtn.classList.toggle('hidden', !showAutoSurvey);
-    if (showAutoSurvey) actAutoSurveyBtn.textContent = `Auto-Survey ${nearbyUnchartedIsland.name}`;
+    if (showAutoSurvey) actAutoSurveyBtn.textContent = useRealEarth ? 'Auto-Survey Coast' : `Auto-Survey ${nearbyUnchartedIsland.name}`;
 
-    const showAutoSound = !useRealEarth && !autoTask && !inFirstPersonOptic && isAutoSoundUnlocked() && !!nearbyUnsoundedIsland;
+    const showAutoSound = !autoTask && !inFirstPersonOptic && isAutoSoundUnlocked() && soundTarget;
     actAutoSoundBtn.classList.toggle('hidden', !showAutoSound);
-    if (showAutoSound) actAutoSoundBtn.textContent = `Auto-Sound ${nearbyUnsoundedIsland.name}`;
+    if (showAutoSound) actAutoSoundBtn.textContent = useRealEarth ? 'Auto-Sound Coast' : `Auto-Sound ${nearbyUnsoundedIsland.name}`;
 
     chart.render(ship.state, fogGrid, gmtHours, lastSky.sun.decDeg);
 
@@ -968,3 +1751,6 @@ window.addEventListener('resize', () => {
 });
 
 requestAnimationFrame(animate);
+// Small hook for automated testing in a headless browser
+window.__meridian = { ship, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
+window.__meridianReady = true;

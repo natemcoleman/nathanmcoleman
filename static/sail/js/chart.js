@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt } from './world.js';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261206a';
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;
@@ -58,7 +58,7 @@ function drawHorizontalDividers(ctx, x0, x1, y, onTarget) {
   ctx.restore();
 }
 
-export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) {
+export function createChart({ sfx, earthTheater = null, onManualPlotComplete, getVoyage = null }) {
   const modal = document.getElementById('chart-modal');
   const canvas = document.getElementById('chart-canvas');
   const wrap = canvas.parentElement;
@@ -90,6 +90,47 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
   const plottedFixes = [];
   const bearingRays = [];
   const soundings = [];
+
+  // Fog of war is drawn from a 1-pixel-per-cell offscreen canvas that is rebuilt only when
+  // cells change, so the whole-Pacific grid (~350k cells) stays cheap to draw at any zoom.
+  const fogCanvas = document.createElement('canvas');
+  let fogCanvasKey = '';
+  let fogCanvasBuiltAt = 0;
+
+  function minZoom() { return earthTheater && earthTheater.isActive() ? 3.5 : 11; }
+
+  function clampCamera() {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    const halfW = w * 0.5 / pxPerDeg, halfH = h * 0.5 / pxPerDeg;
+    const { minLat, maxLat, minLon, maxLon } = THEATER;
+    const clampAxis = (v, lo, hi, half) => (hi - lo <= half * 2 ? (lo + hi) * 0.5 : Math.min(hi - half, Math.max(lo + half, v)));
+    camLon = clampAxis(camLon, minLon, maxLon, halfW);
+    camLat = clampAxis(camLat, minLat, maxLat, halfH);
+  }
+
+  function rebuildFogCanvas(fogGrid, useRealEarth) {
+    const { fogCols, fogRows } = THEATER;
+    const key = `${fogCols}x${fogRows}:${useRealEarth}`;
+    const now = performance.now();
+    if (key === fogCanvasKey && fogCanvas._version === fogVersion) return;
+    if (key === fogCanvasKey && now - fogCanvasBuiltAt < 400) return;
+    fogCanvas.width = fogCols;
+    fogCanvas.height = fogRows;
+    const fctx = fogCanvas.getContext('2d');
+    const img = fctx.createImageData(fogCols, fogRows);
+    // Real maps: unexplored water is a darker, opaque parchment so nothing leaks through and
+    // the explored sea around your track reads clearly.
+    const [r, g, b, a] = useRealEarth ? [196, 182, 150, 252] : [72, 61, 45, 56];
+    for (let i = 0; i < fogGrid.length; i++) {
+      if (fogGrid[i]) continue;
+      const o = i * 4;
+      img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = a;
+    }
+    fctx.putImageData(img, 0, 0);
+    fogCanvas._version = fogVersion;
+    fogCanvasKey = key;
+    fogCanvasBuiltAt = now;
+  }
 
   function resize() {
     const rect = wrap.getBoundingClientRect();
@@ -133,8 +174,9 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
     } else {
       camLat = shipState.drLat;
       camLon = shipState.drLon;
-      pxPerDeg = 52;
+      pxPerDeg = earthTheater && earthTheater.isActive() ? 18 : 52;
     }
+    clampCamera();
   }
 
   function close() {
@@ -162,9 +204,9 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
             camLat = pendingSight.measuredLat;
             camLon = (180 + pendingSight.measuredLon) * 0.5;
             pxPerDeg = 42;
-            const dirStr = pendingSight.measuredLon < 180 ? 'West' : 'East';
+            const dirStr = pendingSight.measuredLon < 180 ? 'west' : 'east';
             const deltaDeg = Math.abs(pendingSight.measuredLon - 180).toFixed(1);
-            plotTargetEl.textContent = `Step 2 (Chronometer): Dividers pinned at 180° Meridian. Stretch ${deltaDeg}° ${dirStr} to ${pendingSight.measuredLon.toFixed(1)}° E and click!`;
+            plotTargetEl.textContent = `Step 2 (Chronometer): Dividers pinned at the 180° meridian. Stretch ${deltaDeg}° ${dirStr} to ${formatLon(pendingSight.measuredLon)} and click!`;
           } else {
             const sight = pendingSight;
             pendingSight = null;
@@ -189,7 +231,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
           sfx.playChartInk();
           onManualPlotComplete?.(sight);
         } else {
-          plotTargetEl.textContent = `Longitude pointer is at ${lon.toFixed(1)}° E — move to ${pendingSight.measuredLon.toFixed(1)}° E and click!`;
+          plotTargetEl.textContent = `Longitude pointer is at ${formatLon(lon)} — move to ${formatLon(pendingSight.measuredLon)} and click!`;
         }
       }
       return;
@@ -205,11 +247,12 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
     const { lat, lon } = xyToLatLon(e.clientX - rect.left, e.clientY - rect.top);
     hoverLat = lat;
     hoverLon = lon;
-    cursorCoordsEl.textContent = `${Math.abs(lat).toFixed(1)}° ${lat < 0 ? 'S' : 'N'} · ${lon.toFixed(1)}° E`;
+    cursorCoordsEl.textContent = `${formatLat(lat)} · ${formatLon(lon)}`;
     if (dragging) {
       camLon -= (e.clientX - lastPtr.x) / pxPerDeg;
       camLat += (e.clientY - lastPtr.y) / pxPerDeg;
       lastPtr = { x: e.clientX, y: e.clientY };
+      clampCamera();
     }
   });
 
@@ -217,7 +260,8 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
   canvas.addEventListener('pointercancel', () => { dragging = false; });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    pxPerDeg = Math.max(11, Math.min(180, pxPerDeg * (e.deltaY > 0 ? 0.9 : 1.12)));
+    pxPerDeg = Math.max(minZoom(), Math.min(180, pxPerDeg * (e.deltaY > 0 ? 0.9 : 1.12)));
+    clampCamera();
   }, { passive: false });
 
   overlayBtn.addEventListener('click', () => {
@@ -268,7 +312,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
       if (soundings.length > 140) soundings.shift();
     },
     setCenterHandler(fn) {
-      centerBtn.addEventListener('click', () => { const s = fn(); camLat = s.drLat; camLon = s.drLon; });
+      centerBtn.addEventListener('click', () => { const s = fn(); camLat = s.drLat; camLon = s.drLon; clampCamera(); });
     },
 
     render(shipState, fogGrid, gmtHours, solarDecDeg = 0) {
@@ -291,29 +335,27 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
       }
 
       // Fog of War (hides uncharted real coastlines & unknown sea alike until explored!)
-      const { minLat, maxLat, minLon, maxLon, fogCols, fogRows } = THEATER;
-      const cellLonW = (maxLon - minLon) / fogCols;
-      const cellLatH = (maxLat - minLat) / fogRows;
-      ctx.fillStyle = useRealEarth ? 'rgba(217, 204, 176, 0.92)' : 'rgba(72, 61, 45, 0.22)';
-      for (let r = 0; r < fogRows; r++) {
-        const latTop = maxLat - r * cellLatH;
-        const pTop = latLonToXY(latTop, minLon);
-        const pBot = latLonToXY(latTop - cellLatH, minLon);
-        if (pBot.y < 0 || pTop.y > h) continue;
-        for (let c = 0; c < fogCols; c++) {
-          if (fogGrid[r * fogCols + c]) continue;
-          const lonL = minLon + c * cellLonW;
-          const x0 = w * 0.5 + (lonL - camLon) * pxPerDeg;
-          const cw = cellLonW * pxPerDeg + 0.6;
-          if (x0 + cw < 0 || x0 > w) continue;
-          ctx.fillRect(x0, pTop.y, cw, pBot.y - pTop.y + 0.6);
-        }
+      const { minLat, maxLat, minLon, maxLon } = THEATER;
+      rebuildFogCanvas(fogGrid, useRealEarth);
+      {
+        const tl = latLonToXY(maxLat, minLon);
+        const br = latLonToXY(minLat, maxLon);
+        ctx.imageSmoothingEnabled = pxPerDeg < 30;
+        ctx.drawImage(fogCanvas, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+        ctx.imageSmoothingEnabled = true;
+        // Beyond the theater edge: the unknown, shaded so it doesn't read as blank chart
+        ctx.fillStyle = 'rgba(60, 48, 32, 0.38)';
+        if (tl.x > 0) ctx.fillRect(0, 0, tl.x, h);
+        if (br.x < w) ctx.fillRect(br.x, 0, w - br.x, h);
+        if (tl.y > 0) ctx.fillRect(Math.max(0, tl.x), 0, Math.min(w, br.x) - Math.max(0, tl.x), tl.y);
+        if (br.y < h) ctx.fillRect(Math.max(0, tl.x), br.y, Math.min(w, br.x) - Math.max(0, tl.x), h - br.y);
       }
 
       // Graticule + Solar Declination Parallel
-      const latStep = pxPerDeg < 24 ? 5 : 1;
+      const latStep = pxPerDeg < 8 ? 10 : pxPerDeg < 24 ? 5 : 1;
+      const lonStep = pxPerDeg < 8 ? 10 : pxPerDeg < 24 ? 5 : 2;
       ctx.font = '600 11px "JetBrains Mono", monospace';
-      for (let lon = Math.floor(minLon); lon <= Math.ceil(maxLon); lon += 2) {
+      for (let lon = Math.ceil(minLon / lonStep) * lonStep; lon <= Math.ceil(maxLon); lon += lonStep) {
         const { x } = latLonToXY(camLat, lon);
         if (x < -20 || x > w + 20) continue;
         if (lon === 180) {
@@ -323,7 +365,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
         } else {
           ctx.strokeStyle = 'rgba(55, 45, 32, 0.20)'; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-          ctx.fillStyle = '#473c2d'; ctx.fillText(`${lon}°E`, x + 4, 15);
+          ctx.fillStyle = '#473c2d'; ctx.fillText(formatLon(lon, 0).replace(' ', ''), x + 4, 15);
         }
       }
       for (let lat = Math.floor(minLat); lat <= Math.ceil(maxLat); lat++) {
@@ -369,7 +411,13 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
       // Spyglass Triangulation Bearing Rays (drawn in both fictional and real-world theaters)
       for (const ray of bearingRays) {
         const p0 = latLonToXY(ray.originLat, ray.originLon);
-        const lenPx = 3.2 * pxPerDeg;
+        // Real-coast rays stop where they struck land; island rays run on past the island
+        let lenDeg = 3.2;
+        if (typeof ray.hitLat === 'number') {
+          const oLat = ray.trueOriginLat ?? ray.originLat, oLon = ray.trueOriginLon ?? ray.originLon;
+          lenDeg = Math.hypot(ray.hitLat - oLat, (ray.hitLon - oLon) * Math.cos(oLat * Math.PI / 180));
+        }
+        const lenPx = lenDeg * pxPerDeg;
         const x1 = p0.x + Math.sin(ray.bearingRad) * lenPx;
         const y1 = p0.y - Math.cos(ray.bearingRad) * lenPx;
         ctx.strokeStyle = 'rgba(30, 64, 175, 0.55)';
@@ -415,6 +463,57 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
         }
       }
 
+      // Captain Cook's landfalls: found ones are inked, the next objective is circled
+      const voyage = getVoyage ? getVoyage() : null;
+      if (voyage && voyage.active) {
+        for (const r of voyage.regions) {
+          if (!r.charted) continue;
+          const tl = latLonToXY(r.maxLat, r.minLon);
+          const br = latLonToXY(r.minLat, r.maxLon);
+          ctx.strokeStyle = 'rgba(21, 128, 61, 0.55)'; ctx.lineWidth = 1.2; ctx.setLineDash([2, 4]);
+          ctx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#14532d'; ctx.font = '700 10px "JetBrains Mono", monospace';
+          ctx.fillText(`${r.name.toUpperCase()} · CHARTED`, tl.x + 3, tl.y - 4);
+        }
+        // Rumoured islands: a dotted circle at the vague reported spot until someone actually finds them
+        for (const r of voyage.rumors) {
+          const p = latLonToXY(r.found ? r.lat : r.rumorLat, r.found ? r.lon : r.rumorLon);
+          if (p.x < -200 || p.x > w + 60 || p.y < -60 || p.y > h + 60) continue;
+          if (r.found) {
+            ctx.fillStyle = '#0f766e';
+            ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#134e4a'; ctx.font = '600 11px Inter, sans-serif';
+            ctx.fillText(r.name, p.x + 6, p.y + 4);
+          } else {
+            const rad = Math.max(8, pxPerDeg * 1.1);
+            ctx.strokeStyle = 'rgba(71, 56, 38, 0.55)'; ctx.lineWidth = 1.2; ctx.setLineDash([2, 3]);
+            ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(71, 56, 38, 0.8)'; ctx.font = 'italic 11px Inter, sans-serif';
+            const text = pxPerDeg >= 12 ? `? ${r.rumor}` : '?';
+            ctx.fillText(text.length > 70 ? `${text.slice(0, 68)}…` : text, p.x + rad + 4, p.y + 4);
+          }
+        }
+        for (const lf of voyage.landfalls) {
+          const p = latLonToXY(lf.lat, lf.lon);
+          if (p.x < -60 || p.x > w + 60 || p.y < -30 || p.y > h + 30) continue;
+          const isNext = lf.id === voyage.nextId;
+          if (lf.found) {
+            ctx.fillStyle = '#7f1d1d';
+            ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#1f1a12'; ctx.font = '700 11px Inter, sans-serif';
+            ctx.fillText(`${lf.name} (${lf.year})`, p.x + 7, p.y + 4);
+          } else if (isNext) {
+            ctx.strokeStyle = '#b45309'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(10, pxPerDeg * 0.9), 0, Math.PI * 2); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#92400e'; ctx.font = 'italic 700 11px Inter, sans-serif';
+            ctx.fillText(`? Orders: ${lf.name}`, p.x + Math.max(12, pxPerDeg * 0.9) + 4, p.y + 4);
+          }
+        }
+      }
+
       if (showSoundings) {
         ctx.font = '700 10px "JetBrains Mono", monospace';
         for (const s of soundings) {
@@ -440,9 +539,9 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
           ctx.moveTo(x - 6, y - 6); ctx.lineTo(x + 6, y + 6);
           ctx.moveTo(x + 6, y - 6); ctx.lineTo(x - 6, y + 6);
           ctx.stroke();
-          ctx.fillText(`2D FIX ${Math.abs(fix.lat).toFixed(1)}°S, ${fix.lon.toFixed(1)}°E (${fix.timeLabel})`, x + 10, y - 8);
+          ctx.fillText(`2D FIX ${formatLat(fix.lat)}, ${formatLon(fix.lon)} (${fix.timeLabel})`, x + 10, y - 8);
         } else {
-          ctx.fillText(`LAT ${Math.abs(fix.lat).toFixed(1)}°S (${fix.timeLabel})`, 68, y - 5);
+          ctx.fillText(`LAT ${formatLat(fix.lat)} (${fix.timeLabel})`, 68, y - 5);
         }
       }
 
@@ -509,7 +608,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete }) 
           ctx.fillRect(tipPt.x - 105, latPt.y + 10, 210, 22);
           ctx.fillStyle = '#fff'; ctx.font = '700 11px "JetBrains Mono", monospace';
           ctx.fillText(
-            onTarget ? `FIX ${pendingSight.measuredLon.toFixed(1)}° E — CLICK TO INK!` : `LONGITUDE: ${hoverLon.toFixed(1)}° / ${pendingSight.measuredLon.toFixed(1)}° E`,
+            onTarget ? `FIX ${formatLon(pendingSight.measuredLon)} — CLICK TO INK!` : `LON ${formatLon(hoverLon)} / ${formatLon(pendingSight.measuredLon)}`,
             tipPt.x - 95, latPt.y + 25
           );
         }

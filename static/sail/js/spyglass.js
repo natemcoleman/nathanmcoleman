@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ISLANDS, RAD2DEG, latLonDeltaToMeters } from './world.js';
+import { ISLANDS, RAD2DEG, latLonDeltaToMeters } from './world.js?v=20261206a';
 
 export function createSpyglass({ sfx, earthTheater = null, onMarkBearing }) {
   const overlay = document.getElementById('spyglass-overlay');
@@ -36,8 +36,10 @@ export function createSpyglass({ sfx, earthTheater = null, onMarkBearing }) {
   function markBearing() {
     if (!active) return;
     const brgDeg = Math.round(((lookYaw * RAD2DEG) % 360 + 360) % 360);
-    if (!lockedTarget && !(earthTheater && earthTheater.isActive())) {
-      statusEl.textContent = 'Center an island peak in the crosshair before marking a bearing!';
+    if (!lockedTarget) {
+      statusEl.textContent = earthTheater && earthTheater.isActive()
+        ? 'No coastline on this bearing. Center land in the crosshair before marking!'
+        : 'Center an island peak in the crosshair before marking a bearing!';
       return;
     }
     onMarkBearing?.({
@@ -97,7 +99,7 @@ export function createSpyglass({ sfx, earthTheater = null, onMarkBearing }) {
           const nm = (hit.distMeters / 1852).toFixed(1);
           statusEl.textContent = `COASTLINE SIGHTED (${nm} nm, elev ~${hit.elevM}m) — Press Mark Bearing [Enter] to plot LOP!`;
         } else {
-          statusEl.textContent = 'Open sea on this bearing — sweep toward land or press Enter to log dead-ahead ray.';
+          statusEl.textContent = 'Open sea on this bearing. Sweep toward land to sight the coast.';
         }
         return;
       }
@@ -109,7 +111,8 @@ export function createSpyglass({ sfx, earthTheater = null, onMarkBearing }) {
         if (dist > maxRangeMeters) continue;
         const toIsl = new THREE.Vector3(dx, 25, dz).normalize();
         const angErr = Math.acos(THREE.MathUtils.clamp(lookDir.dot(toIsl), -1, 1)) * RAD2DEG;
-        if (angErr < 5.0) {
+        // Must be near the crosshair: tolerance shrinks as you zoom in
+        if (angErr < Math.max(1.2, fov * 0.12)) {
           lockedTarget = { island: isl };
           const nm = (dist / 1852).toFixed(1);
           spottedText = isl.charted

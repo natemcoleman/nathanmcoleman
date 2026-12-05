@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, RAD2DEG } from './world.js';
+import { DEG2RAD, RAD2DEG } from './world.js?v=20261206a';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -60,6 +60,51 @@ export function getSunState(latDeg, lonDeg, gmtHours, dayOfYear = 280) {
   return { dir, altDeg, azDeg, localHours, decDeg, dayOfYear, poleStar };
 }
 
+// ---- Moon (simplified, but the sky, the almanac and the lunar-distance tables all use this
+// same model, so lunars taken in the game are self-consistent) ----
+// The game sky keeps the Sun at a fixed right ascension of 12h (stars use the same frame), so the
+// Moon's right ascension is 12h + elongation/15. Elongation grows 12.19° a day (29.53-day cycle).
+const OBLIQUITY = 23.44 * DEG2RAD;
+export const MOON_DEG_PER_DAY = 360 / 29.530589;
+
+export function getMoonElongationDeg(dayOfYear, gmtHours) {
+  const t = (dayOfYear - 103) + gmtHours / 24;
+  return (((70 + MOON_DEG_PER_DAY * t) % 360) + 360) % 360;
+}
+
+export function getMoonEquatorial(dayOfYear, gmtHours) {
+  const elong = getMoonElongationDeg(dayOfYear, gmtHours);
+  const sunLambda = (360 * (dayOfYear + gmtHours / 24 - 81)) / 365;
+  const lam = (sunLambda + elong) * DEG2RAD;
+  // Ecliptic declination plus the Moon's ±5.1° orbital tilt (draconic month ≈ 27.2 days)
+  const node = ((dayOfYear + gmtHours / 24) * (360 / 27.2122) + 40) * DEG2RAD;
+  const decDeg = Math.asin(Math.sin(OBLIQUITY) * Math.sin(lam)) * RAD2DEG + 5.1 * Math.sin(node);
+  const raHours = (((12 + elong / 15) % 24) + 24) % 24;
+  return { elong, raHours, decDeg };
+}
+
+export function getMoonState(latDeg, lonDeg, gmtHours, dayOfYear) {
+  const eq = getMoonEquatorial(dayOfYear, gmtHours);
+  const localHours = getLocalSolarHours(gmtHours, lonDeg);
+  const dir = celestialDir(latDeg, eq.decDeg, (localHours - eq.raHours) * 15);
+  const altDeg = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) * RAD2DEG;
+  const azDeg = (Math.atan2(dir.x, -dir.z) * RAD2DEG + 360) % 360;
+  const illum = (1 - Math.cos(eq.elong * DEG2RAD)) / 2;
+  return { ...eq, dir, altDeg, azDeg, illum };
+}
+
+// Bright stars near the Moon's path, used for night-time lunar distances (as in the 1767 Almanac).
+export const LUNAR_STARS = [
+  { name: 'Hamal', ra: 2.12, dec: 23.5 },
+  { name: 'Aldebaran', ra: 4.60, dec: 16.5 },
+  { name: 'Pollux', ra: 7.76, dec: 28.0 },
+  { name: 'Regulus', ra: 10.14, dec: 12.0 },
+  { name: 'Spica', ra: 13.42, dec: -11.2 },
+  { name: 'Antares', ra: 16.49, dec: -26.4 },
+  { name: 'Altair', ra: 19.85, dec: 8.9 },
+  { name: 'Fomalhaut', ra: 22.96, dec: -29.6 },
+];
+
 const NAMED_STARS = [
   { name: 'Acrux', ra: 12.44, dec: -63.1 },
   { name: 'Mimosa', ra: 12.79, dec: -59.7 },
@@ -70,6 +115,7 @@ const NAMED_STARS = [
   { name: 'Canopus', ra: 6.40, dec: -52.7 },
   { name: 'Sirius', ra: 6.75, dec: -16.7 },
   { name: 'Polaris', ra: 2.53, dec: 89.26 },
+  ...LUNAR_STARS,
 ];
 
 export function createSky(scene) {
@@ -85,13 +131,38 @@ export function createSky(scene) {
       depthWrite: false,
       uniforms: domeUniforms,
       vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform vec3 uZenith; uniform vec3 uHorizon; varying vec3 vDir; void main(){ float t = pow(max(vDir.y, 0.0), 0.55); gl_FragColor = vec4(mix(uHorizon, uZenith, t), 1.0); }`,
+      fragmentShader: `uniform vec3 uZenith; uniform vec3 uHorizon; varying vec3 vDir; void main(){ float t = pow(max(vDir.y, 0.0), 0.55); gl_FragColor = vec4(mix(uHorizon, uZenith, t), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
     })
   );
   group.add(dome);
 
   const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(260, 20, 16), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
   group.add(sunMesh);
+
+  // Moon: a sphere lit from the Sun's direction, so it shows its real phase.
+  const moonUniforms = { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uDay: { value: 1 } };
+  const moonMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(230, 32, 20),
+    new THREE.ShaderMaterial({
+      uniforms: moonUniforms,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `varying vec3 vN; void main(){ vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform vec3 uSunDir; uniform float uDay; varying vec3 vN; void main(){
+        float lit = smoothstep(-0.04, 0.08, dot(normalize(vN), uSunDir));
+        vec3 col = mix(vec3(0.05, 0.07, 0.10), vec3(0.93, 0.92, 0.86), lit);
+        float a = mix(lit * 0.92 + 0.02, max(lit, 0.85), 1.0 - uDay);
+        gl_FragColor = vec4(col, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    })
+  );
+  moonMesh.renderOrder = 2;
+  group.add(moonMesh);
 
   const starsData = [...NAMED_STARS];
   let seed = 1769;
@@ -122,7 +193,11 @@ export function createSky(scene) {
   return {
     update(latDeg, lonDeg, gmtHours, dayOfYear = 280) {
       const sun = getSunState(latDeg, lonDeg, gmtHours, dayOfYear);
+      const moon = getMoonState(latDeg, lonDeg, gmtHours, dayOfYear);
       sunMesh.position.copy(sun.dir).multiplyScalar(9800);
+      moonMesh.position.copy(moon.dir).multiplyScalar(9500);
+      moonMesh.visible = moon.altDeg > -3;
+      moonUniforms.uSunDir.value.copy(sun.dir);
       sunLight.position.copy(sun.dir).multiplyScalar(500);
 
       const day = THREE.MathUtils.smoothstep(sun.dir.y, -0.08, 0.25);
@@ -140,6 +215,7 @@ export function createSky(scene) {
       sunLight.intensity = 0.25 + day * 2.2;
       hemiLight.intensity = 0.4 + day * 0.7;
 
+      moonUniforms.uDay.value = day;
       starMat.opacity = THREE.MathUtils.clamp(1.0 - day * 1.4, 0, 0.95);
       if (starMat.opacity > 0.02) {
         const arr = starGeo.attributes.position.array;
@@ -153,7 +229,7 @@ export function createSky(scene) {
         }
         starGeo.attributes.position.needsUpdate = true;
       }
-      return { sun, colors };
+      return { sun, moon, colors };
     },
   };
 }

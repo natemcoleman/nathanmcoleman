@@ -1,5 +1,5 @@
-import { ISLANDS, getFogPercent } from './world.js';
-import { SHIP_TIERS } from './ship.js';
+import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261206a';
+import { SHIP_TIERS } from './ship.js?v=20261206a';
 
 const PRINCIPLES = [
   {
@@ -52,6 +52,34 @@ const PRINCIPLES = [
     summary: 'Unlike pendulum clocks ruined by rolling waves, Larcum Kendall’s K1 chronometer carried by Captain Cook kept Greenwich time across months at sea, turning every noon sight into a true 2D latitude-and-longitude fix.',
   },
   {
+    id: 'log-line',
+    title: 'The Chip Log & Knots',
+    tag: 'MEASURING SPEED',
+    unlocked: false,
+    summary: 'A wooden board on a line knotted every 47 ft 3 in (14.4 m) was thrown astern while a 28-second sandglass ran. The number of knots that ran out was the speed in nautical miles per hour, which is why ship speed is still measured in knots. Without it, dead reckoning is only a guess.',
+  },
+  {
+    id: 'lunar-distance',
+    title: 'Lunar Distances',
+    tag: 'LONGITUDE WITHOUT A CLOCK',
+    unlocked: false,
+    summary: 'The Moon moves about its own width (½°) every hour against the Sun and stars, so the sky is a clock anyone on Earth can read. Measure the angle between the Moon and the Sun or a bright star, look it up in Maskelyne\'s Nautical Almanac (1767) to get Greenwich time, and compare with local time: 15° of longitude per hour. Cook fixed longitudes this way on his first voyage.',
+  },
+  {
+    id: 'leeway',
+    title: 'Leeway & Trimming the Yards',
+    tag: 'ADVANCED SAILING',
+    unlocked: false,
+    summary: 'A square-rigger could not sail closer than about six points (67°) to the wind, so she zig-zagged (tacked) to make ground upwind. Close-hauled she also slid sideways, making leeway of 5° or more, which navigators estimated and added to their dead reckoning. The yards were braced round to suit the wind: square when running, sharp up when close-hauled.',
+  },
+  {
+    id: 'scurvy',
+    title: 'Water, Provisions & Scurvy',
+    tag: 'EXPEDITION SUPPLIES',
+    unlocked: false,
+    summary: 'Long voyages were limited by fresh water and by scurvy, a vitamin C deficiency that killed more sailors than storms or battle. Cook carried sauerkraut and malt, and gathered fresh fruit and greens at every landfall. He did not lose a single man to scurvy on his first voyage.',
+  },
+  {
     id: 'triangulation',
     title: 'Running Survey & Triangulation',
     tag: 'COASTAL MAPPING',
@@ -67,7 +95,7 @@ const PRINCIPLES = [
   },
 ];
 
-export function createLogbook({ getActiveTierIndex, onSelectShipTier, isNearHarbor, earthTheater = null, getFogGrid = null }) {
+export function createLogbook({ getVoyage = null, getActiveTierIndex, onSelectShipTier, isNearHarbor, earthTheater = null, getFogGrid = null }) {
   const modal = document.getElementById('log-modal');
   const bodyEl = document.getElementById('log-body');
   const closeBtn = document.getElementById('log-close-btn');
@@ -101,7 +129,11 @@ export function createLogbook({ getActiveTierIndex, onSelectShipTier, isNearHarb
     const fleetCount = SHIP_TIERS.filter((t) => t.isUnlocked(ISLANDS)).length;
     const priCount = PRINCIPLES.filter((p) => p.unlocked).length;
 
-    if (useReal) {
+    const voyage = getVoyage ? getVoyage() : null;
+    if (voyage && voyage.active) {
+      const found = voyage.landfalls.filter((l) => l.found).length;
+      tabIslandsBtn.textContent = `Voyage Log (${found}/${voyage.landfalls.length})`;
+    } else if (useReal) {
       const pct = getFogGrid ? getFogPercent(getFogGrid()) : 0;
       tabIslandsBtn.textContent = `Real-World Survey (${pct}%)`;
     } else {
@@ -117,6 +149,74 @@ export function createLogbook({ getActiveTierIndex, onSelectShipTier, isNearHarb
     bodyEl.innerHTML = '';
 
     if (activeTab === 'islands') {
+      const voyage = getVoyage ? getVoyage() : null;
+      if (voyage && voyage.active) {
+        const head = document.createElement('div');
+        head.className = 'log-card active-ship';
+        const charted = voyage.regions.filter((r) => r.charted).length;
+        head.innerHTML = `
+          <div class="log-card-top">
+            <span class="mono tiny text-sage">COASTLINE SURVEYS</span>
+            <span class="mono tiny text-gold">${charted}/${voyage.regions.length} CHARTED</span>
+          </div>
+          <div class="log-card-copy">${voyage.regions.map((r) => `${r.charted ? '✓' : '·'} ${r.name}: ${Math.round(r.pct * 100)}% of coast seen${r.charted ? '' : ` (need ${Math.round(r.need * 100)}%)`}`).join('<br/>')}</div>
+          <div class="log-card-meta mono">Sail close along a coast or mark spyglass bearings on it to lift the fog. Source: GEBCO world elevation.</div>
+        `;
+        bodyEl.appendChild(head);
+        for (const lf of voyage.landfalls) {
+          const card = document.createElement('div');
+          const isNext = lf.id === voyage.nextId;
+          card.className = `log-card ${lf.found ? '' : 'locked'}`;
+          card.innerHTML = lf.found ? `
+            <div class="log-card-top">
+              <span class="mono tiny text-sage">VOYAGE ${lf.voyage} · ${lf.year}</span>
+              <span class="mono tiny text-gold">${formatLat(lf.lat)} · ${formatLon(lf.lon)}</span>
+            </div>
+            <div class="log-card-title">${lf.name}</div>
+            <div class="log-card-copy">${lf.notes}</div>
+          ` : `
+            <div class="log-card-top">
+              <span class="mono tiny ${isNext ? 'text-gold' : 'muted'}">${isNext ? 'CURRENT ORDERS' : `VOYAGE ${lf.voyage}`}</span>
+              <span class="mono tiny muted">NOT YET FOUND</span>
+            </div>
+            <div class="log-card-title">${isNext ? lf.name : 'Unknown landfall'}</div>
+            <div class="log-card-copy">${isNext ? lf.clue : 'Complete earlier orders to learn more.'}</div>
+          `;
+          bodyEl.appendChild(card);
+        }
+        const rumorsFound = voyage.rumors.filter((r) => r.found).length;
+        const rh = document.createElement('div');
+        rh.className = 'log-card active-ship';
+        rh.innerHTML = `
+          <div class="log-card-top">
+            <span class="mono tiny text-sky">RUMOURED ISLANDS · FREE EXPLORATION</span>
+            <span class="mono tiny text-gold">${rumorsFound}/${voyage.rumors.length} FOUND</span>
+          </div>
+          <div class="log-card-copy">Sailors' tales place these islands only roughly. They are marked on the chart with dotted circles: the real island is somewhere near.</div>
+        `;
+        bodyEl.appendChild(rh);
+        for (const r of voyage.rumors) {
+          const card = document.createElement('div');
+          card.className = `log-card ${r.found ? '' : 'locked'}`;
+          card.innerHTML = r.found ? `
+            <div class="log-card-top">
+              <span class="mono tiny text-sage">RUMOUR CONFIRMED</span>
+              <span class="mono tiny text-gold">${formatLat(r.lat)} · ${formatLon(r.lon)}</span>
+            </div>
+            <div class="log-card-title">${r.name}</div>
+            <div class="log-card-copy">${r.notes}</div>
+          ` : `
+            <div class="log-card-top">
+              <span class="mono tiny muted">RUMOUR</span>
+              <span class="mono tiny muted">REPORTED NEAR ${formatLat(r.rumorLat, 0)} · ${formatLon(r.rumorLon, 0)}</span>
+            </div>
+            <div class="log-card-title">Unconfirmed island</div>
+            <div class="log-card-copy">“${r.rumor}”</div>
+          `;
+          bodyEl.appendChild(card);
+        }
+        return;
+      }
       if (earthTheater && earthTheater.isActive()) {
         const m = earthTheater.getManifest();
         const pct = getFogGrid ? getFogPercent(getFogGrid()) : 0;

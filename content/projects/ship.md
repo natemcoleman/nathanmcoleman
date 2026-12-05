@@ -10,6 +10,6 @@ link: "/sail/"
 build:
   render: never
   list: always
-# cover:
-#     image: "projects/radar/cover.jpg"
+cover:
+    image: "projects/sail/cover.jpg"
 ---

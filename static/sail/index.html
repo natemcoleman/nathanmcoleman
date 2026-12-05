@@ -18,13 +18,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css" />
+  <link rel="stylesheet" href="css/game.css?v=20261206a" />
 </head>
 <body>
 
   <div id="canvas-container"></div>
   <div id="whiteout-overlay"></div>
-  <input id="glb-folder-input" type="file" webkitdirectory multiple class="hidden" />
   <input id="theater-folder-input" type="file" webkitdirectory multiple class="hidden" />
 
   <!-- START OVERLAY -->
@@ -45,22 +44,24 @@
       <div class="theater-picker-row">
         <label for="theater-select" class="mono tiny text-sage">THEATER</label>
         <select id="theater-select" class="theater-select">
-          <option value="fictional">South Pacific — 1769 Expedition (Default)</option>
-          <option value="gebco-nz">Aotearoa / New Zealand (GEBCO World)</option>
-          <option value="gebco-tahiti">Society Islands &amp; Tahiti (GEBCO World)</option>
-          <option value="gebco-hawaii">Hawaiian Islands (GEBCO World)</option>
+          <option value="fictional">Tutorial: Learn the Instruments (about 5–10 minutes)</option>
+          <option value="pacific-cook">Captain Cook's Pacific Voyages, 1769–1779 (whole Pacific, real map)</option>
+          <option value="pacific-drake">Francis Drake: Coast of South America, 1578–1579 (real map)</option>
         </select>
         <button id="load-theater-btn" class="btn-mini" title="Load a folder with theater.json + heightmap_16bit.png">Load Map…</button>
       </div>
+      <label class="advanced-row">
+        <input id="advanced-toggle" type="checkbox" />
+        <span><strong class="text-gold">Advanced Mode</strong> · trim the yards, tack through the wind, allow for leeway, and keep the crew supplied with water, food and fresh fruit.</span>
+      </label>
 
       <p class="start-hint">
-        <span class="only-desktop"><kbd>W</kbd>/<kbd>S</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd> spyglass · <kbd>E</kbd> sextant · <kbd>L</kbd> lead line · <kbd>Tab</kbd> chart · <kbd>J</kbd> log</span>
+        <span class="only-desktop"><kbd>W</kbd>/<kbd>S</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd> spyglass · <kbd>E</kbd> sextant · <kbd>L</kbd> lead line · <kbd>K</kbd> log line · <kbd>M</kbd> lunar · <kbd>Tab</kbd> chart · <kbd>J</kbd> log</span>
         <span class="only-touch">Left thumb steers, right buttons control sails, instruments, and warp.</span>
       </p>
       <p id="start-save-note" class="hidden save-note"></p>
       <div class="start-actions">
         <button id="start-btn" class="btn-primary">Set Sail</button>
-        <button id="load-glb-btn" class="btn-secondary" title="Select your Kenney Pirate Kit folder">Load Kenney Folder</button>
       </div>
     </div>
   </div>
@@ -85,9 +86,17 @@
         <div class="ro"><span class="ro-l">LOCAL SUN</span><span id="ro-clock" class="ro-v">11:42</span></div>
         <div class="ro"><span id="ro-gmt-label" class="ro-l">SANDGLASS</span><span id="ro-gmt" class="ro-v text-gold">00:22</span></div>
         <div class="ro"><span class="ro-l">ALMANAC</span><span id="ro-almanac" class="ro-v text-sky">Oct 7 · 5.7°S</span></div>
+        <div id="ro-trim-wrap" class="ro hidden"><span class="ro-l">YARDS <span class="muted">Z/C</span></span><span class="trim-gauge"><span id="ro-trim-band" class="trim-band"></span><span id="ro-trim-mark" class="trim-mark"></span></span></div>
         <div class="ro"><span id="ro-found-label" class="ro-l">CHARTED</span><span id="ro-found" class="ro-v text-sage">1/6</span></div>
       </div>
 
+      <div id="stores-bar" class="hud-panel readouts-bar stores-bar hidden">
+        <div class="ro"><span class="ro-l">WATER</span><span id="ro-water" class="ro-v text-sky">45 d</span></div>
+        <div class="ro"><span class="ro-l">FOOD</span><span id="ro-food" class="ro-v">70 d</span></div>
+        <div class="ro"><span class="ro-l">FRUIT</span><span id="ro-citrus" class="ro-v text-sage">35 d</span></div>
+        <div class="ro"><span class="ro-l">CREW</span><span id="ro-health" class="ro-v text-gold">100%</span></div>
+        <div id="ro-ashore" class="ro hidden"><span class="ro-l">ASHORE</span><span class="ro-v text-sage small">Watering</span></div>
+      </div>
       <div id="autosurvey-pill" class="hud-panel autosurvey-pill hidden">
         <div>
           <div class="mono tiny text-gold">RUNNING SURVEY AUTOPILOT</div>
@@ -154,6 +163,8 @@
         <span><kbd>Q</kbd> Spyglass</span>
         <span><kbd>E</kbd> Sextant</span>
         <span><kbd>L</kbd> Lead Line</span>
+        <span><kbd>K</kbd> Log</span>
+        <span><kbd>M</kbd> Lunar</span>
         <span><kbd>Tab</kbd> Chart</span>
         <span><kbd>J</kbd> Log</span>
       </div>
@@ -169,6 +180,8 @@
         <button id="act-auto-survey-btn" class="chip-btn hidden">Auto-Survey Coast</button>
         <button id="act-auto-sound-btn" class="chip-btn hidden">Auto-Sound Reefs</button>
         <button id="act-lead-btn" class="chip-btn">Lead Line [L]</button>
+        <button id="act-log-btn" class="chip-btn">Heave Log [K]</button>
+        <button id="act-lunar-btn" class="chip-btn">Lunar [M]</button>
         <button id="act-noon-btn" class="chip-btn hidden">Warp to Noon</button>
         <button id="act-night-btn" class="chip-btn">Warp to Stars</button>
         <button id="act-sail-down" class="chip-btn only-touch">Reef -</button>
@@ -359,6 +372,8 @@
     <button id="menu-season-btn" class="menu-item"><span>Advance Season (+30d)</span><span id="menu-season-state" class="mono text-gold">Oct 7 (5.7°S)</span></button>
     <div class="menu-section">Vessel &amp; Instruments</div>
     <button id="menu-fleet-btn" class="menu-item"><span>Active Vessel</span><span id="menu-vessel-state" class="mono text-sky">Survey Cutter</span></button>
+    <button id="menu-advanced-btn" class="menu-item"><span>Advanced Mode</span><span id="menu-advanced-state" class="mono muted">OFF</span></button>
+    <button id="menu-autotrim-btn" class="menu-item hidden"><span>Yards trimmed by</span><span id="menu-autotrim-state" class="mono text-gold">You (Z/C)</span></button>
     <div class="menu-item static-item"><span>Timekeeper</span><span id="menu-chrono-state" class="mono text-gold">Sandglass (Drifts)</span></div>
     <div class="menu-section">Audio</div>
     <button id="menu-music-btn" class="menu-item"><span>Ambient Sea Score</span><span id="menu-music-state" class="mono text-sage">ON</span></button>
@@ -367,13 +382,22 @@
     <div class="menu-item static-item"><span>Sextant Auto-Plot</span><span id="menu-autoplot-state" class="mono text-gold">0 / 2 plots</span></div>
     <div class="menu-item static-item"><span>Auto-Survey Coast</span><span id="menu-autosurvey-state" class="mono text-gold">Chart 1 isle</span></div>
     <div class="menu-item static-item"><span>Auto-Sound Reefs</span><span id="menu-autosound-state" class="mono text-gold">0 / 3 soundings</span></div>
-    <div class="menu-section">Assets &amp; Guide</div>
-    <button id="menu-glb-btn" class="menu-item"><span>Load Kenney Pirate Kit Folder</span><span id="menu-glb-count" class="mono text-sage">0 loaded</span></button>
-    <button id="menu-tut-btn" class="menu-item"><span>Replay First Voyage Guide</span><span class="mono muted">▸</span></button>
+    <button id="menu-autolog-btn" class="menu-item"><span>Bosun Heaves the Log</span><span id="menu-autolog-state" class="mono text-gold">0 / 2 heaves</span></button>
+    <div class="menu-section">Guide</div>
+    <button id="menu-tut-btn" class="menu-item"><span>Replay Tutorial</span><span class="mono muted">▸</span></button>
     <button id="menu-touch-btn" class="menu-item"><span>Touch Controls</span><span id="menu-touch-state" class="mono muted">AUTO</span></button>
     <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
   </div>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=20261206a"></script>
+  <script>
+    // If the game scripts fail to load (e.g. a stale browser cache), say so instead of leaving dead buttons
+    window.addEventListener('load', () => setTimeout(() => {
+      if (window.__meridianReady) return;
+      const note = document.getElementById('start-save-note');
+      note.textContent = 'The game scripts did not load. Try a hard refresh (Ctrl+Shift+R).';
+      note.classList.remove('hidden');
+    }, 4000));
+  </script>
 </body>
 </html>
