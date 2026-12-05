@@ -3,8 +3,8 @@ import {
   DEG2RAD, METERS_PER_DEG, ISLANDS,
   latLonDeltaToMeters, getWindAt, getCurrentAt,
   loadKenneyModel, onModelsUpdatedListeners, progressContext,
-} from './world.js?v=20261206b';
-import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206b';
+} from './world.js?v=20261206c';
+import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206c';
 
 // `furl` is how much canvas is shown: 1 = fully set, small = rolled up tight under the yard.
 export const SAIL_STATES = [
@@ -20,7 +20,6 @@ export const SHIP_TIERS = [
     subtitle: 'Tier 1 · Coastal Dispatch Boat',
     glbName: 'ship-small',
     height: 15,
-    detailed: { glb: 'hq/cutter', height: 21, credit: 'Baltic cutter Snapp Opp', sailsSet: true, y: -0.4 },
     speedMult: 1.0,
     swayMult: 1.0,
     fogRadiusDeg: 0.65,
@@ -35,7 +34,6 @@ export const SHIP_TIERS = [
     subtitle: 'Tier 2 · Converted Collier Bark',
     glbName: 'ship-medium',
     height: 19,
-    detailed: { glb: 'hq/schooner', height: 25, credit: 'Royal schooner yacht Amphion', y: -0.5 },
     speedMult: 1.24,
     swayMult: 0.70,
     fogRadiusDeg: 0.85,
@@ -52,7 +50,6 @@ export const SHIP_TIERS = [
     subtitle: 'Tier 3 · Royal Society Flagship',
     glbName: 'ship-large',
     height: 23,
-    detailed: { glb: 'hq/frigate', height: 30, credit: 'Turuma archipelago frigate', y: -1.4 },
     speedMult: 1.48,
     swayMult: 0.50,
     fogRadiusDeg: 1.10,
@@ -67,12 +64,6 @@ export const SHIP_TIERS = [
 ];
 
 const MODEL_YAW_OFFSET = Math.PI;
-const DETAILED_YAW_OFFSET = Math.PI;
-
-// Ship model style: 'detailed' (Finnish Heritage Agency museum models, CC BY 4.0) or 'simple' (Kenney)
-const MODEL_STYLE_KEY = 'meridian_sail_ship_models';
-let modelStyle = 'detailed';
-try { modelStyle = localStorage.getItem(MODEL_STYLE_KEY) || 'detailed'; } catch { /* ignore */ }
 
 function buildProceduralShip(tierIdx = 0) {
   const g = new THREE.Group();
@@ -164,25 +155,17 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
     applyFurl(furlAmount);
     loadedAssetName = `Procedural ${tier.name}`;
 
-    const useDetailed = modelStyle === 'detailed' && tier.detailed;
-    const style = modelStyle;
-    const loadSimple = () => loadKenneyModel(tier.glbName, tier.height);
-    const loadDetailed = () => loadKenneyModel(tier.detailed.glb, tier.detailed.height, { detailed: true })
-      .then((m) => m || loadSimple().then((k) => (k ? Object.assign(k, { userData: { ...k.userData, fellBack: true } }) : null)));
-    (useDetailed ? loadDetailed() : loadSimple()).then((model) => {
+    loadKenneyModel(tier.glbName, tier.height).then((model) => {
       const badge = document.getElementById('asset-badge');
-      if (!model || SHIP_TIERS[tierIdx].id !== tier.id || modelStyle !== style) return;
-      const isDetailed = useDetailed && !model.userData.fellBack;
+      if (!model || SHIP_TIERS[tierIdx].id !== tier.id) return;
       hullGroup.remove(currentHullMesh);
-      model.rotation.y = isDetailed ? DETAILED_YAW_OFFSET : MODEL_YAW_OFFSET;
-      model.position.y = isDetailed ? (tier.detailed.y ?? -0.4) : -0.6;
+      model.rotation.y = MODEL_YAW_OFFSET;
+      model.position.y = -0.6;
       hullGroup.add(model);
       currentHullMesh = model;
-      // The schooner and frigate models come with their sails furled on the yards, so only the
-      // cutter (modelled with sails set) animates its canvas.
-      sailNodes = isDetailed && !tier.detailed.sailsSet ? [] : collectSails(model);
+      sailNodes = collectSails(model);
       applyFurl(furlAmount);
-      loadedAssetName = isDetailed ? tier.detailed.credit : `Kenney ${tier.glbName}.glb`;
+      loadedAssetName = `Kenney ${tier.glbName}.glb`;
       if (badge) badge.textContent = loadedAssetName;
     });
   }
@@ -264,12 +247,6 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
       loadCurrentTierMesh();
     },
     getAssetName: () => loadedAssetName,
-    getModelStyle: () => modelStyle,
-    setModelStyle(style) {
-      modelStyle = style === 'simple' ? 'simple' : 'detailed';
-      try { localStorage.setItem(MODEL_STYLE_KEY, modelStyle); } catch { /* ignore */ }
-      loadCurrentTierMesh();
-    },
 
     stepSail(delta) {
       const prev = state.sailIdx;

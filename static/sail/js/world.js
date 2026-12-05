@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from '../vendor/meshopt/meshopt_decoder.module.js';
-import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261206b';
+import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261206c';
 
 export const METERS_PER_DEG = 3180;
 export const DEG2RAD = Math.PI / 180;
@@ -196,7 +195,6 @@ loadingManager.setURLModifier((url) => {
 });
 
 const gltfLoader = new GLTFLoader(loadingManager);
-gltfLoader.setMeshoptDecoder(MeshoptDecoder); // the detailed ship models are meshopt-compressed
 const texLoader = new THREE.TextureLoader();
 const modelCache = new Map();
 export const onModelsUpdatedListeners = [];

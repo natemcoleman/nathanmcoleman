@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261206b" />
+  <link rel="stylesheet" href="css/game.css?v=20261206c" />
 </head>
 <body>
 
@@ -60,7 +60,6 @@
         <span class="only-touch">Left thumb steers, right buttons control sails, instruments, and warp.</span>
       </p>
       <p id="start-save-note" class="hidden save-note"></p>
-      <p class="credit-note">Detailed ship models: Finnish Heritage Agency (Museovirasto), made by Zoan Oy for the Maritime Museum of Finland, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Simple models: Kenney (CC0).</p>
       <div class="start-actions">
         <button id="start-btn" class="btn-primary">Set Sail</button>
       </div>
@@ -373,7 +372,6 @@
     <button id="menu-season-btn" class="menu-item"><span>Advance Season (+30d)</span><span id="menu-season-state" class="mono text-gold">Oct 7 (5.7°S)</span></button>
     <div class="menu-section">Vessel &amp; Instruments</div>
     <button id="menu-fleet-btn" class="menu-item"><span>Active Vessel</span><span id="menu-vessel-state" class="mono text-sky">Survey Cutter</span></button>
-    <button id="menu-models-btn" class="menu-item"><span>Ship models</span><span id="menu-models-state" class="mono text-sky">Detailed</span></button>
     <button id="menu-advanced-btn" class="menu-item"><span>Advanced Mode</span><span id="menu-advanced-state" class="mono muted">OFF</span></button>
     <button id="menu-autotrim-btn" class="menu-item hidden"><span>Yards trimmed by</span><span id="menu-autotrim-state" class="mono text-gold">You (Z/C)</span></button>
     <div class="menu-item static-item"><span>Timekeeper</span><span id="menu-chrono-state" class="mono text-gold">Sandglass (Drifts)</span></div>
@@ -391,7 +389,7 @@
     <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
   </div>
 
-  <script type="module" src="js/main.js?v=20261206b"></script>
+  <script type="module" src="js/main.js?v=20261206c"></script>
   <script>
     // If the game scripts fail to load (e.g. a stale browser cache), say so instead of leaving dead buttons
     window.addEventListener('load', () => setTimeout(() => {
