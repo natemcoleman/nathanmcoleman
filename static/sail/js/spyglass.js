@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ISLANDS, RAD2DEG, DEG2RAD, latLonDeltaToMeters } from './world.js?v=20261206e';
+import { ISLANDS, RAD2DEG, DEG2RAD, latLonDeltaToMeters } from './world.js?v=20261206f';
 
 export function createSpyglass({ sfx, earthTheater = null, onMarkBearing }) {
   const overlay = document.getElementById('spyglass-overlay');
@@ -61,6 +61,7 @@ export function createSpyglass({ sfx, earthTheater = null, onMarkBearing }) {
   return {
     isActive: () => active,
     open, close, markBearing,
+    zoom(d) { fov = THREE.MathUtils.clamp(fov + d, 7, 26); },
     getFov: () => fov,
     pan(dYaw, dPitch) {
       lookYaw = (lookYaw + dYaw + Math.PI * 2) % (Math.PI * 2);
@@ -115,7 +116,9 @@ export function createSpyglass({ sfx, earthTheater = null, onMarkBearing }) {
       // Islands: the crosshair only needs to be on the island's outline, not on one exact point.
       // Test the horizontal bearing against the island's width, and accept any pitch from the
       // waterline up to the summit (close in, a tall peak sits well above the horizon).
-      let spottedText = 'Sweep the horizon with mouse drag or A/D · Scroll to zoom';
+      let spottedText = document.body.classList.contains('touch-ui')
+        ? 'Drag to sweep the horizon · − / + to zoom'
+        : 'Sweep the horizon with mouse drag or A/D · Scroll to zoom';
       let best = null;
       for (const isl of ISLANDS) {
         const { dx, dz } = latLonDeltaToMeters(isl.lat, isl.lon, shipState.lat, shipState.lon);

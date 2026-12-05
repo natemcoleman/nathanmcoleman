@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#07111e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Meridian" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/icon-180.png" />
   <title>Meridian — Age of Sail Navigation</title>
 
   <script type="importmap">
@@ -18,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261206e" />
+  <link rel="stylesheet" href="css/game.css?v=20261206f" />
 </head>
 <body>
 
@@ -61,6 +67,7 @@
       <p id="start-save-note" class="hidden save-note"></p>
       <div class="start-actions">
         <button id="start-btn" class="btn-primary">Set Sail</button>
+        <button id="start-fs-btn" class="btn-secondary only-touch">Full Screen</button>
       </div>
     </div>
   </div>
@@ -83,10 +90,10 @@
         <div class="ro"><span class="ro-l">SPEED</span><span id="ro-speed" class="ro-v">0.0 kt</span></div>
         <div class="ro"><span class="ro-l">HDG</span><span id="ro-hdg" class="ro-v">000°</span></div>
         <div class="ro"><span class="ro-l">LOCAL SUN</span><span id="ro-clock" class="ro-v">11:42</span></div>
-        <div class="ro"><span id="ro-gmt-label" class="ro-l">SANDGLASS</span><span id="ro-gmt" class="ro-v text-gold">00:22</span></div>
-        <div class="ro"><span class="ro-l">ALMANAC</span><span id="ro-almanac" class="ro-v text-sky">Oct 7 · 5.7°S</span></div>
+        <div class="ro ro-extra"><span id="ro-gmt-label" class="ro-l">SANDGLASS</span><span id="ro-gmt" class="ro-v text-gold">00:22</span></div>
+        <div class="ro ro-extra"><span class="ro-l">ALMANAC</span><span id="ro-almanac" class="ro-v text-sky">Oct 7 · 5.7°S</span></div>
         <div id="ro-trim-wrap" class="ro hidden"><span class="ro-l">YARDS <span class="muted">Z/C</span></span><span class="trim-gauge"><span id="ro-trim-band" class="trim-band"></span><span id="ro-trim-mark" class="trim-mark"></span></span></div>
-        <div class="ro"><span id="ro-found-label" class="ro-l">CHARTED</span><span id="ro-found" class="ro-v text-sage">1/6</span></div>
+        <div class="ro ro-extra"><span id="ro-found-label" class="ro-l">CHARTED</span><span id="ro-found" class="ro-v text-sage">1/6</span></div>
       </div>
 
       <div id="stores-bar" class="hud-panel readouts-bar stores-bar hidden">
@@ -173,8 +180,8 @@
     </div>
 
     <div id="ui-actions">
+      <button id="act-kedge-btn" class="chip-btn kedge-btn hidden">Kedge Off</button>
       <div class="action-row">
-        <button id="act-kedge-btn" class="chip-btn hidden">Kedge Off</button>
         <button id="act-harbor-btn" class="chip-btn hidden">Port Drydock</button>
         <button id="act-auto-survey-btn" class="chip-btn hidden">Auto-Survey Coast</button>
         <button id="act-auto-sound-btn" class="chip-btn hidden">Auto-Sound Reefs</button>
@@ -189,11 +196,16 @@
         </div>
         <button id="act-noon-btn" class="chip-btn hidden">Warp to Noon</button>
         <button id="act-night-btn" class="chip-btn">Warp to Stars</button>
-        <button id="act-sail-down" class="chip-btn only-touch">Reef -</button>
-        <button id="act-sail-up" class="chip-btn only-touch">Sail +</button>
+        <button id="act-trim-left" class="chip-btn only-touch trim-touch hidden">Yards ◀ (Z)</button>
+        <button id="act-trim-right" class="chip-btn only-touch trim-touch hidden">Yards ▶ (C)</button>
+      </div>
+      <div class="touch-row only-touch">
+        <button id="act-tray-btn" class="chip-btn tray-btn">More<span id="tray-dot" class="tray-dot hidden"></span></button>
+        <button id="act-sail-down" class="chip-btn sail-btn">Sail −</button>
+        <button id="act-sail-up" class="chip-btn sail-btn">Sail +</button>
       </div>
       <div id="warp-strip" class="hud-panel warp-strip">
-        <span class="mono tiny muted">WARP <kbd>1</kbd>–<kbd>4</kbd></span>
+        <span class="mono tiny muted">WARP<span class="only-desktop"> <kbd>1</kbd>–<kbd>4</kbd></span></span>
         <button class="warp-btn on" data-warp="1" title="Key 1">1×</button>
         <button class="warp-btn" data-warp="10" title="Key 2">10×</button>
         <button class="warp-btn" data-warp="60" title="Key 3">60×</button>
@@ -222,6 +234,8 @@
       <span id="spy-bearing" class="text-gold">BEARING: 045°</span>
       <span class="muted">|</span>
       <span id="spy-zoom" class="text-sky">MAG: 4.0×</span>
+      <button id="spy-zoom-out" class="btn-mini only-touch">−</button>
+      <button id="spy-zoom-in" class="btn-mini only-touch">+</button>
     </div>
   </div>
 
@@ -276,7 +290,8 @@
         </div>
         <input id="sex-slider" type="range" min="2" max="89" step="0.1" value="45" class="brass-slider" />
         <div class="sex-row small muted">
-          <span>Scroll / <kbd>W</kbd><kbd>S</kbd> to adjust arm</span>
+          <span class="only-desktop">Scroll / <kbd>W</kbd><kbd>S</kbd> to adjust arm</span>
+          <span class="only-touch">Drag up/down on the lens to move the arm</span>
           <span id="sex-sun-dir" class="mono">BEARING: 000°</span>
         </div>
       </div>
@@ -377,6 +392,16 @@
     </div>
   </div>
 
+  <!-- FULL SCREEN HELP (iPhone Safari has no full-screen API for pages) -->
+  <div id="fs-help" class="overlay-backdrop hidden">
+    <div class="hud-panel start-card" style="max-width:440px">
+      <span class="badge-gold">FULL SCREEN ON IPHONE</span>
+      <p class="start-copy">Safari on iPhone doesn't let web pages go full screen. To play full screen, add Meridian to your Home Screen:</p>
+      <p class="start-copy">1. Tap the <strong class="text-gold">Share</strong> button.<br>2. Choose <strong class="text-gold">Add to Home Screen</strong>.<br>3. Open Meridian from its new icon. It runs full screen, with no browser bars.</p>
+      <div class="start-actions"><button id="fs-help-close" class="btn-primary">Got it</button></div>
+    </div>
+  </div>
+
   <!-- MENU SHEET -->
   <div id="menu-backdrop" class="hidden"></div>
   <div id="menu-sheet" class="hud-panel hidden">
@@ -405,11 +430,12 @@
     <button id="menu-autolog-btn" class="menu-item"><span>Bosun Heaves the Log</span><span id="menu-autolog-state" class="mono text-gold">0 / 2 heaves</span></button>
     <div class="menu-section">Guide</div>
     <button id="menu-tut-btn" class="menu-item"><span>Replay Tutorial</span><span class="mono muted">▸</span></button>
+    <button id="menu-fs-btn" class="menu-item"><span>Full Screen</span><span id="menu-fs-state" class="mono muted">OFF</span></button>
     <button id="menu-touch-btn" class="menu-item"><span>Touch Controls</span><span id="menu-touch-state" class="mono muted">AUTO</span></button>
     <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
   </div>
 
-  <script type="module" src="js/main.js?v=20261206e"></script>
+  <script type="module" src="js/main.js?v=20261206f"></script>
   <script>
     // If the game scripts fail to load (e.g. a stale browser cache), say so instead of leaving dead buttons
     window.addEventListener('load', () => setTimeout(() => {

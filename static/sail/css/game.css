@@ -331,3 +331,129 @@ body.touch-ui #key-hints { display: none !important; }
 /* Tutorial complete card */
 .tut-done-card { max-width: 520px; }
 .tut-done-actions { display: flex; flex-direction: column; gap: 10px; margin: 16px 0 10px; }
+
+/* =====================================================================
+   Phones and tablets (body.touch-ui): same features, far less on screen.
+   ===================================================================== */
+.touch-row { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.tray-btn { position: relative; }
+.tray-dot { position: absolute; top: 4px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
+.kedge-btn { border-color: var(--coral); color: #fecaca; }
+
+body.touch-ui .hud-panel { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); }
+
+/* Top-left: one compact readout strip; tap it for sandglass, almanac and charted */
+body.touch-ui #ui-top-left { top: calc(var(--sa-t) + 6px); left: calc(var(--sa-l) + 6px); gap: 4px; }
+body.touch-ui .status-bar { padding: 2px 9px 2px 4px; gap: 6px; }
+body.touch-ui .pill-tag { font-size: 9px; padding: 2px 7px; }
+body.touch-ui .wind-svg { width: 18px; height: 18px; }
+body.touch-ui #wind-label { font-size: 10.5px; }
+body.touch-ui .readouts-bar { padding: 4px 9px; gap: 9px; border-radius: 10px; flex-wrap: nowrap; }
+body.touch-ui .ro { min-width: 0; }
+body.touch-ui .ro-l { font-size: 8px; }
+body.touch-ui .ro-v { font-size: 12px; }
+body.touch-ui .readouts-bar:not(.expanded) .ro-extra { display: none; }
+body.touch-ui .stores-bar { margin-top: 0; }
+body.touch-ui .autosurvey-pill { padding: 5px 9px; }
+
+/* Top-right: smaller icon buttons */
+body.touch-ui #ui-top-right { top: calc(var(--sa-t) + 6px); right: calc(var(--sa-r) + 6px); gap: 5px; }
+body.touch-ui .ui-round-btn { height: 36px; min-width: 36px; padding: 0 9px; }
+body.touch-ui .ui-round-label { display: none; }
+
+/* Tutorial / orders card: one line until tapped */
+body.touch-ui #mission-slot { top: calc(var(--sa-t) + 48px); right: calc(var(--sa-r) + 6px); left: auto; width: min(300px, calc(100vw - 12px)); }
+body.touch-ui .tut-card { padding: 7px 10px; border-radius: 12px; cursor: pointer; }
+body.touch-ui .tut-title { font-size: 13px; margin-top: 2px; }
+body.touch-ui .tut-title::after { content: '  ▾ tap for steps'; font: 500 10px 'JetBrains Mono', monospace; color: var(--muted); }
+body.touch-ui .tut-card.expanded .tut-title::after { content: '  ▴'; }
+body.touch-ui .tut-card:not(.expanded) .tut-text { display: none; }
+body.touch-ui .tut-card.expanded { max-height: calc(100vh - 150px); overflow-y: auto; }
+
+/* Toasts: small, centred near the top, out of the way of thumbs */
+body.touch-ui #msg-rail { left: 50%; transform: translateX(-50%); bottom: auto; top: calc(var(--sa-t) + 50px); max-width: min(440px, 46vw); align-items: center; pointer-events: none; }
+body.touch-ui .toast { border-radius: 12px; font-size: 11px; padding: 6px 10px; text-align: center; }
+
+/* Bottom-right: Kedge (when stuck), the More tray, two sail buttons and one warp button */
+body.touch-ui #ui-actions { right: calc(var(--sa-r) + 8px); bottom: calc(var(--sa-b) + 8px); gap: 6px; }
+body.touch-ui .sail-btn { min-height: 46px; min-width: 70px; font-size: 14px; font-weight: 700; }
+body.touch-ui .tray-btn { min-height: 46px; min-width: 64px; }
+body.touch-ui #ui-actions:not(.tray-open) .action-row { display: none; }
+body.touch-ui #ui-actions.tray-open .action-row {
+  position: absolute; right: 0; bottom: calc(100% + 6px); flex-direction: column; align-items: stretch;
+  min-width: 190px; padding: 8px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); max-height: calc(100vh - 120px); overflow-y: auto;
+}
+body.touch-ui #ui-actions.tray-open .action-row .chip-btn { min-height: 40px; text-align: left; }
+body.touch-ui .instr-wrap { display: block; }
+body.touch-ui .instr-wrap > .chip-btn { width: 100%; }
+body.touch-ui .instr-menu { position: static; min-width: 0; margin-top: 6px; box-shadow: none; padding: 6px; }
+body.touch-ui .instr-menu > .mono { display: none; }
+body.touch-ui .warp-strip { padding: 3px 4px 3px 10px; }
+body.touch-ui .warp-strip .mono { font-size: 9px; }
+body.touch-ui .warp-strip kbd { display: none; }
+body.touch-ui .warp-btn:not(.on) { display: none; }
+body.touch-ui .warp-btn.on { min-width: 58px; padding: 8px 12px; font-size: 13px; }
+body.touch-ui .warp-btn.on::after { content: ' ▸'; }
+
+/* Steering pad: bottom-left, clear of everything else */
+body.touch-ui #joy-zone { width: min(38vw, 260px); height: min(46vh, 220px); }
+
+/* Start screen fits a phone held sideways */
+body.touch-ui .start-card { max-height: calc(100vh - 24px); overflow-y: auto; padding: 18px 20px; }
+body.touch-ui .start-title { font-size: 28px; margin-top: 8px; }
+body.touch-ui .start-copy { font-size: 13px; line-height: 1.5; }
+body.touch-ui .overlay-backdrop { padding: 10px; }
+body.touch-ui .start-actions .btn-secondary { flex: 0 0 auto; }
+
+/* Sextant and lunar: lens on the left, controls on the right, short top bar */
+body.touch-ui #sextant-overlay, body.touch-ui #lunar-overlay {
+  display: grid; grid-template-columns: 1fr minmax(250px, 340px); grid-template-rows: auto 1fr;
+  gap: 8px; padding: calc(var(--sa-t) + 6px) calc(var(--sa-r) + 8px) calc(var(--sa-b) + 6px) calc(var(--sa-l) + 8px);
+}
+body.touch-ui #sextant-overlay.hidden, body.touch-ui #lunar-overlay.hidden { display: none; }
+body.touch-ui .sex-topbar { grid-column: 1 / -1; width: 100%; padding: 6px 10px; border-radius: 12px; gap: 6px; }
+body.touch-ui .sex-status { font-size: 11.5px; }
+body.touch-ui .sex-viewport { grid-column: 1; grid-row: 2; min-height: 0; pointer-events: auto; }
+body.touch-ui #sex-svg, body.touch-ui #lunar-overlay svg#lun-svg { width: min(calc(100vh - 96px), 100%); height: min(calc(100vh - 96px), 100%); }
+body.touch-ui .sex-controls { grid-column: 2; grid-row: 2; width: 100%; align-self: end; grid-template-columns: 1fr; gap: 8px; padding: 10px 12px; max-height: 100%; overflow-y: auto; }
+body.touch-ui .sex-btn-row .chip-btn, body.touch-ui .sex-btn-row .small-btn { min-height: 44px; }
+body.touch-ui .brass-slider { height: 10px; }
+body.touch-ui .brass-slider::-webkit-slider-thumb { width: 26px; height: 26px; }
+body.touch-ui .lun-help { display: none; }
+
+/* Spyglass: compact bars */
+body.touch-ui #spyglass-overlay { padding: calc(var(--sa-t) + 6px) 8px calc(var(--sa-b) + 6px); }
+body.touch-ui .spy-topbar { padding: 6px 10px; border-radius: 12px; }
+body.touch-ui #spy-target-status { font-size: 11.5px; }
+body.touch-ui .spy-reticle { width: min(70vh, 76vw); height: min(70vh, 76vw); }
+body.touch-ui .spy-bottom { padding: 4px 8px 4px 14px; gap: 10px; }
+body.touch-ui .spy-bottom .btn-mini { min-width: 38px; min-height: 32px; font-size: 16px; }
+
+/* Chart and logbook fill the screen */
+body.touch-ui .chart-shell { width: 100vw; height: 100vh; border-radius: 0; }
+body.touch-ui .log-shell { width: 100vw; max-height: 100vh; height: 100vh; border-radius: 0; }
+body.touch-ui #chart-modal, body.touch-ui #log-modal { padding: 0; }
+body.touch-ui .chart-header { padding: calc(var(--sa-t) + 6px) calc(var(--sa-r) + 10px) 6px calc(var(--sa-l) + 10px); }
+body.touch-ui .chart-title { font-size: 14px; }
+body.touch-ui .chart-tools .chip-btn { min-height: 32px; font-size: 11px; padding: 0 10px; }
+body.touch-ui .chart-footer { font-size: 10px; padding: 4px 10px calc(var(--sa-b) + 4px); }
+body.touch-ui .log-body { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); padding: 10px; }
+
+/* Portrait phones: stack instruments vertically */
+@media (orientation: portrait) {
+  body.touch-ui #sextant-overlay, body.touch-ui #lunar-overlay { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+  body.touch-ui .sex-controls { grid-column: 1; grid-row: 3; }
+  body.touch-ui #sex-svg, body.touch-ui #lunar-overlay svg#lun-svg { height: auto; width: min(100%, 50vh); }
+}
+
+/* While an instrument or chart is up on a phone, hide the HUD behind it */
+body.touch-ui:has(#sextant-overlay:not(.hidden)) #hud-root,
+body.touch-ui:has(#lunar-overlay:not(.hidden)) #hud-root,
+body.touch-ui:has(#spyglass-overlay:not(.hidden)) #mission-slot,
+body.touch-ui:has(#spyglass-overlay:not(.hidden)) #ui-actions,
+body.touch-ui:has(#spyglass-overlay:not(.hidden)) #ui-top-left,
+body.touch-ui:has(#spyglass-overlay:not(.hidden)) #ui-top-right { visibility: hidden; }
+body.touch-ui:has(#sextant-overlay:not(.hidden)) #joy-zone,
+body.touch-ui:has(#lunar-overlay:not(.hidden)) #joy-zone { display: none; }
+body.touch-ui #joy-base { left: 50%; top: 55%; }

@@ -6,9 +6,9 @@ import * as THREE from 'three';
 import {
   getMoonEquatorial, getMoonState, getSolarDeclinationDeg, getLocalSolarHours,
   celestialDir, LUNAR_STARS,
-} from './sky.js?v=20261206e';
-import { DEG2RAD, RAD2DEG, formatLon } from './world.js?v=20261206e';
-import { formatClock } from './sextant.js?v=20261206e';
+} from './sky.js?v=20261206f';
+import { DEG2RAD, RAD2DEG, formatLon } from './world.js?v=20261206f';
+import { formatClock } from './sextant.js?v=20261206f';
 
 function angleBetween(ra1H, dec1, ra2H, dec2) {
   const d1 = dec1 * DEG2RAD, d2 = dec2 * DEG2RAD, dra = (ra1H - ra2H) * 15 * DEG2RAD;
@@ -128,7 +128,7 @@ export function createLunarInstrument({ sfx, onPlotLongitude, onWarp, onOpen, on
         <input id="lun-slider" type="range" min="10" max="130" step="0.01" value="60" class="brass-slider" />
         <div class="sex-row" style="margin-top:6px;">
           <button id="lun-fine-minus" class="chip-btn">− 0.5′</button>
-          <span class="mono tiny muted">W/S coarse · A/D fine (micrometer)</span>
+          <span class="mono tiny muted only-desktop">W/S coarse · A/D fine (micrometer)</span><span class="mono tiny muted only-touch">Drag the lens · ± fine</span>
           <button id="lun-fine-plus" class="chip-btn">+ 0.5′</button>
         </div>
         <p class="lun-help">Swing the reflected image along the arc until its edge just touches the Moon's bright edge.</p>

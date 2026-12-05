@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261206e';
+import { createSoundEngine } from './audio.js?v=20261206f';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG,
-} from './world.js?v=20261206e';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206e';
-import { createEarthTheater } from './earth_theater.js?v=20261206e';
-import { createOcean } from './ocean.js?v=20261206e';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206e';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206e';
-import { createSextant, formatClock } from './sextant.js?v=20261206e';
-import { createSpyglass } from './spyglass.js?v=20261206e';
-import { createChart } from './chart.js?v=20261206e';
-import { createLogbook } from './logbook.js?v=20261206e';
-import { createLunarInstrument } from './lunar.js?v=20261206e';
-import { createLogLine } from './logline.js?v=20261206e';
-import { createExpedition } from './expedition.js?v=20261206e';
-import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206e';
+} from './world.js?v=20261206f';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206f';
+import { createEarthTheater } from './earth_theater.js?v=20261206f';
+import { createOcean } from './ocean.js?v=20261206f';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206f';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206f';
+import { createSextant, formatClock } from './sextant.js?v=20261206f';
+import { createSpyglass } from './spyglass.js?v=20261206f';
+import { createChart } from './chart.js?v=20261206f';
+import { createLogbook } from './logbook.js?v=20261206f';
+import { createLunarInstrument } from './lunar.js?v=20261206f';
+import { createLogLine } from './logline.js?v=20261206f';
+import { createExpedition } from './expedition.js?v=20261206f';
+import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206f';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -636,6 +636,7 @@ function setAdvancedMode(on) {
   document.getElementById('ro-trim-wrap').classList.toggle('hidden', !advancedMode);
   document.getElementById('menu-autotrim-btn').classList.toggle('hidden', !advancedMode);
   document.getElementById('act-lunar-btn').classList.toggle('hidden', !advancedMode);
+  document.querySelectorAll('.trim-touch').forEach((b) => b.classList.toggle('hidden', !advancedMode));
   if (!advancedMode && lunar.isActive()) lunar.close();
   const st = document.getElementById('menu-advanced-state');
   st.textContent = advancedMode ? 'ON' : 'OFF';
@@ -1197,10 +1198,111 @@ function applyTouchMode() {
   document.body.classList.toggle('touch-ui', isTouch);
   joyZone.classList.toggle('hidden', !isTouch);
   document.getElementById('menu-touch-state').textContent = touchPref.toUpperCase();
+  if (started) updateTutorial();
+  if (isTouch) stripKeyHints(document.body);
 }
 
 const WARP_STEPS = [1, 10, 60, 300];
 const warpBtns = [...document.querySelectorAll('.warp-btn')];
+const isTouchUI = () => document.body.classList.contains('touch-ui');
+
+// ---- Touch: drag on an instrument's lens to move its arm (the slider alone was too fiddly) ----
+function attachLensDrag(el, onDelta) {
+  if (!el) return;
+  let id = null, lastY = 0;
+  el.style.touchAction = 'none';
+  el.addEventListener('pointerdown', (e) => { id = e.pointerId; lastY = e.clientY; try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ } e.preventDefault(); });
+  el.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== id) return;
+    const dy = e.clientY - lastY;
+    lastY = e.clientY;
+    if (dy) onDelta(-dy);
+  });
+  const end = (e) => { if (e.pointerId === id) id = null; };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+}
+attachLensDrag(document.getElementById('sex-svg'), (up) => sextant.adjustAngle(up * 0.05));
+attachLensDrag(document.getElementById('lun-svg'), (up) => lunar.adjust(up * 0.006));
+
+// ---- Touch: spyglass zoom buttons ----
+document.getElementById('spy-zoom-in').addEventListener('click', () => spyglass.zoom(-3));
+document.getElementById('spy-zoom-out').addEventListener('click', () => spyglass.zoom(3));
+
+// ---- Touch: the "More" tray holds the less-used actions so the screen stays clear ----
+const uiActions = document.getElementById('ui-actions');
+const trayDot = document.getElementById('tray-dot');
+function setTray(open) { uiActions.classList.toggle('tray-open', open); if (!open) closeInstrMenu(); }
+document.getElementById('act-tray-btn').addEventListener('click', () => setTray(!uiActions.classList.contains('tray-open')));
+uiActions.querySelectorAll('.action-row > .chip-btn').forEach((b) => b.addEventListener('click', () => {
+  if (isTouchUI() && !b.classList.contains('trim-touch')) setTray(false);
+}));
+function refreshTrayDot() {
+  const urgent = ['act-harbor-btn', 'act-auto-survey-btn', 'act-auto-sound-btn']
+    .some((id) => !document.getElementById(id).classList.contains('hidden'));
+  trayDot.classList.toggle('hidden', !urgent);
+}
+setInterval(refreshTrayDot, 700);
+document.getElementById('act-trim-left').addEventListener('click', () => { if (ship.state.autoTrim) { ship.state.autoTrim = false; updateProgressionUI(); } ship.adjustTrim(-0.06); });
+document.getElementById('act-trim-right').addEventListener('click', () => { if (ship.state.autoTrim) { ship.state.autoTrim = false; updateProgressionUI(); } ship.adjustTrim(0.06); });
+
+// ---- Touch: tap the tutorial card to show or hide its full text ----
+document.getElementById('tut-hud').addEventListener('click', (e) => {
+  if (e.target.closest('button')) return;
+  document.getElementById('tut-hud').classList.toggle('expanded');
+});
+// Tap the readouts to show the extra ones (sandglass, almanac, charted)
+document.querySelector('.readouts-bar').addEventListener('click', (e) => e.currentTarget.classList.toggle('expanded'));
+document.querySelector('.readouts-bar').style.pointerEvents = 'auto';
+
+// ---- Full screen: the Fullscreen API where it exists; on iPhone, explain Add to Home Screen ----
+const fsHelp = document.getElementById('fs-help');
+const isStandalone = () => window.matchMedia('(display-mode: fullscreen)').matches
+  || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+function toggleFullscreen() {
+  const root = document.documentElement;
+  const req = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (fsElement()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  if (req && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+    Promise.resolve(req.call(root, { navigationUI: 'hide' })).then(() => {
+      screen.orientation?.lock?.('landscape').catch(() => {});
+    }).catch(() => fsHelp.classList.remove('hidden'));
+  } else if (isStandalone()) {
+    showToast('Meridian is already running full screen.');
+  } else {
+    fsHelp.classList.remove('hidden');
+  }
+}
+function refreshFsState() {
+  const on = !!fsElement() || isStandalone();
+  const st = document.getElementById('menu-fs-state');
+  st.textContent = on ? 'ON' : 'OFF';
+  st.className = `mono ${on ? 'text-sage' : 'muted'}`;
+  document.getElementById('start-fs-btn').classList.toggle('hidden', isStandalone());
+}
+document.addEventListener('fullscreenchange', refreshFsState);
+document.addEventListener('webkitfullscreenchange', refreshFsState);
+document.getElementById('menu-fs-btn').addEventListener('click', () => { closeMenu(); toggleFullscreen(); });
+document.getElementById('start-fs-btn').addEventListener('click', toggleFullscreen);
+document.getElementById('fs-help-close').addEventListener('click', () => fsHelp.classList.add('hidden'));
+refreshFsState();
+
+// On phones, drop keyboard hints like "[Enter]" or "[E]" from button labels (they change at runtime)
+const KEY_HINT = /\s*\[(?:[A-Za-z]|Enter|Space|Tab|Esc)\]/g;
+function stripKeyHints(root) {
+  if (!isTouchUI()) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.parentElement?.closest('button') && KEY_HINT.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(KEY_HINT, '');
+    KEY_HINT.lastIndex = 0;
+  }
+}
+new MutationObserver((muts) => {
+  if (!isTouchUI()) return;
+  for (const m of muts) stripKeyHints(m.target.nodeType === 3 ? m.target.parentElement || document.body : m.target);
+}).observe(document.body, { subtree: true, childList: true, characterData: true });
+stripKeyHints(document.body);
 function setWarp(val) {
   timeWarp = val;
   warpBtns.forEach((b) => b.classList.toggle('on', Number(b.dataset.warp) === val));
@@ -1227,6 +1329,7 @@ function moveInstr(dir) {
 }
 function useInstr(id) {
   closeInstrMenu();
+  document.getElementById('ui-actions').classList.remove('tray-open');
   if (id === 'lead') castLeadLine(false);
   else if (id === 'log') openLogLine();
   else if (id === 'lunar' && advancedMode) openLunar();
@@ -1255,7 +1358,11 @@ kedgeBtn.addEventListener('click', () => {
 // Drop focus after any click so Space/Enter never re-press a button behind the game's own keys
 document.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (b) b.blur(); });
 instrMenu.querySelectorAll('.instr-item').forEach((b) => b.addEventListener('click', () => useInstr(b.dataset.instr)));
-warpBtns.forEach((b) => b.addEventListener('click', () => setWarp(Number(b.dataset.warp))));
+warpBtns.forEach((b) => b.addEventListener('click', () => {
+  // On phones only the current warp shows: tapping it steps to the next speed
+  if (isTouchUI()) setWarp(WARP_STEPS[(WARP_STEPS.indexOf(timeWarp) + 1) % WARP_STEPS.length]);
+  else setWarp(Number(b.dataset.warp));
+}));
 
 document.getElementById('log-btn').addEventListener('click', () => {
   if (chart.isOpen()) chart.close();
@@ -1391,18 +1498,22 @@ function distToIsland(id) {
 const TUT_STEPS = [
   {
     title: 'Make sail',
+    touchText: 'Tap <b>Sail +</b> twice to set full sail, then steer by dragging in the bottom-left corner.',
+    touchWhy: 'Sails are your engine: Sail + sets more canvas, Sail − takes it in. Take them all in to stop.',
     text: 'Press <kbd>W</kbd> twice to set full sail, then steer with <kbd>A</kbd>/<kbd>D</kbd>.',
     why: 'Sails are your engine: W sets more canvas, S takes it in. Furl them (S) to stop.',
     done: () => ship.state.sailIdx === 2 && ship.state.speedKnots > 2,
   },
   {
     title: 'Measure your speed: heave the log',
+    touchText: 'Tap <b>More → Instruments → Log Line</b>. Tap <b>Turn the Glass</b>, then tap <b>Nip!</b> the moment the sand runs out.',
     text: 'Press <kbd>I</kbd> for your instruments and choose <b>Log Line</b>. Turn the glass with <kbd>Space</kbd>, then press <kbd>Enter</kbd> the moment the sand runs out.',
     why: 'Out of sight of land, position comes from speed × time × heading ("dead reckoning"). Your SPEED readout is only a guess (~?) until you measure it, which is where the word "knots" comes from.',
     done: () => tutFlags.has('log'),
   },
   {
     title: 'Find your latitude: the noon sight',
+    touchText: 'Tap the sextant button (top right). Turn on the <b>Sun Shade</b>, drag up or down on the lens until the Sun touches the horizon, hold <b>Brace</b> and tap <b>Mark Sight</b>. Then plot it.',
     text: 'Press <kbd>E</kbd> for the sextant. Flip the sun shade <kbd>F</kbd>, bring the Sun down to touch the horizon with <kbd>W</kbd>/<kbd>S</kbd>, hold <kbd>Space</kbd> to steady yourself, and press <kbd>Enter</kbd>. Then plot it.',
     why: 'At local noon the Sun is at its highest. Its height, with the almanac\'s declination, gives your latitude exactly. Without the shade the Sun would blind you.',
     done: () => tutFlags.has('sight'),
@@ -1410,12 +1521,14 @@ const TUT_STEPS = [
   },
   {
     title: 'See the drift',
+    touchText: 'Open the chart (map button, top right). Compare your dead-reckoning track with the fix you just plotted.',
     text: 'Open the chart with <kbd>Tab</kbd>. Compare your dead-reckoning track with the fix you just plotted.',
     why: 'Hidden ocean currents carry the ship off course, and dead reckoning can\'t see them. Every fix snaps your reckoning back to the truth. That is why navigators took sights every day.',
     done: () => tutFlags.has('chart'),
   },
   {
     title: 'Find your longitude: a lunar distance',
+    touchText: 'Tap <b>More → Instruments → Lunar Distance</b>. Drag on the lens (fine-tune with ±0.5′) until the Sun\'s edge just touches the Moon\'s bright edge, mark it, then Work the Lunar and plot it.',
     advanced: true,
     text: 'Press <kbd>I</kbd> and choose <b>Lunar Distance</b>. Swing the Sun\'s image along the arc (<kbd>W</kbd>/<kbd>S</kbd>, fine with <kbd>A</kbd>/<kbd>D</kbd>) until its edge just touches the Moon\'s bright edge, mark it, then Work the Lunar and plot it.',
     why: 'Latitude is easy, longitude is hard: it needs the time at Greenwich. The Moon moves against the Sun like the hand of a clock, and the almanac tells you what Greenwich time each distance means. 1 hour of difference = 15° of longitude.',
@@ -1423,6 +1536,7 @@ const TUT_STEPS = [
   },
   {
     title: 'Sail to Mount Solitude',
+    touchText: 'Mount Solitude lies at 32.2° S, 172.3° E, to the north-east. Steer about 040° and tap <b>WARP</b> (bottom right) to speed up time. Check the chart on the way.',
     text: 'Mount Solitude lies at 32.2° S, 172.3° E, to the north-east. Steer about 040° and speed up time with <kbd>2</kbd> or <kbd>3</kbd> (<kbd>1</kbd> is normal speed). Check the chart [Tab] on the way.',
     why: 'This is the whole game: knowing where you are and where the island is, and steering between them. The rumoured position is a dotted circle on your chart.',
     done: () => distToIsland('mt-solitude') < 5200,
@@ -1430,6 +1544,7 @@ const TUT_STEPS = [
   },
   {
     title: 'Sound the approach',
+    touchText: 'Tap WARP until it reads 1× and, as you close the island, tap <b>More → Instruments → Lead Line</b> to sound the depth.',
     text: 'Slow down (<kbd>1</kbd> for normal time) and, as you close the island, press <kbd>I</kbd> and choose <b>Lead Line</b> to sound the depth.',
     why: 'Uncharted coasts hide reefs. The lead line measures depth in fathoms (6 ft each). Under about 5 fathoms you are in danger of running aground.',
     done: () => tutFlags.has('sound'),
@@ -1437,18 +1552,21 @@ const TUT_STEPS = [
   },
   {
     title: 'Chart the island',
+    touchText: 'Tap the spyglass button (top right), drag to aim at the peak and tap <b>Mark Bearing</b>. Sail along the coast and take a second bearing from somewhere else.',
     text: 'Press <kbd>Q</kbd> for the spyglass, centre the peak and press <kbd>Enter</kbd> to take a bearing. Sail along the coast and take a second bearing from somewhere else.',
     why: 'Two bearings from two places cross at the peak: that fixes it on the chart. Cook charted whole coastlines this way (a "running survey").',
     done: () => ISLANDS.find((i) => i.id === 'mt-solitude').charted,
   },
   {
     title: 'Board a bigger ship',
+    touchText: 'The bark Endeavour is yours. Open the Logbook (book button, top right): the Fleet tab lists your ships. Take command of her.',
     text: 'The bark Endeavour is yours. Open the Logbook <kbd>J</kbd>: the Fleet tab lists your ships. Take command of her.',
     why: 'Bigger ships are faster, roll less (steadier sextant sights) and have a higher lookout, so you see more of the sea.',
     done: () => ship.getTierIndex() >= 1,
   },
   {
     title: 'A full fix with the chronometer',
+    touchText: 'Charting the island earned you Kendall\'s K1 chronometer. Take another noon sight with the sextant: this time it gives latitude and longitude at once.',
     text: 'Charting the island earned you Kendall\'s K1 chronometer. Take another noon sight [E]: this time it gives latitude and longitude at once.',
     why: 'A clock that keeps Greenwich time at sea turns every noon sight into a full position. It replaced the lunar distance, which took hours of arithmetic.',
     done: () => tutFlags.has('chrono-fix'),
@@ -1456,6 +1574,7 @@ const TUT_STEPS = [
   },
   {
     title: 'Take command of the Resolution',
+    touchText: 'The flagship is ready. Open the Logbook (Fleet tab) and board her, then feel the difference at full sail.',
     text: 'The flagship is ready. Open the Logbook <kbd>J</kbd> (Fleet tab) and board her, then feel the difference at full sail.',
     why: 'You now have every tool Cook had. When she is yours you can sail the real Pacific with Cook or Drake.',
     done: () => ship.getTierIndex() >= 2,
@@ -1506,7 +1625,8 @@ function updateTutorial() {
   const shown = TUT_STEPS.filter((st) => !tutStepSkipped(st));
   document.getElementById('tut-step').textContent = `TUTORIAL · STEP ${shown.indexOf(step) + 1} OF ${shown.length}`;
   document.getElementById('tut-title').textContent = step.title;
-  document.getElementById('tut-text').innerHTML = `${step.text}<span class="tut-why">Why: ${step.why}</span>`;
+  const touch = isTouchUI();
+  document.getElementById('tut-text').innerHTML = `${(touch && step.touchText) || step.text}<span class="tut-why">Why: ${(touch && step.touchWhy) || step.why}</span>`;
 }
 document.getElementById('tut-skip-btn').addEventListener('click', () => { tutStep = TUT_STEPS.length; updateTutorial(); saveProgress(); openTutorialDone(); });
 
@@ -1558,7 +1678,7 @@ document.getElementById('start-btn').addEventListener('click', () => {
   updateTutorial();
   updateProgressionUI();
   logbook.refreshCounts();
-  showToast('Fair winds! Press W to raise sails.');
+  showToast(isTouchUI() ? 'Fair winds! Tap Sail + to raise sails.' : 'Fair winds! Press W to raise sails.');
 });
 
 const roSpeed = document.getElementById('ro-speed');

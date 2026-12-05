@@ -63,7 +63,9 @@ export function createLogLine({ sfx, onMeasured, onOpen, onClose }) {
     drawSand(0);
     countEl.textContent = '0 knots';
     goBtn.textContent = 'Turn the Glass [Space]';
-    statusEl.innerHTML = 'The log-ship is over the stern. Press <kbd>Space</kbd> to turn the glass, then <kbd>Enter</kbd> the moment the last sand runs out ("Nip!").';
+    statusEl.innerHTML = document.body.classList.contains('touch-ui')
+      ? 'The log-ship is over the stern. Tap <b>Turn the Glass</b>, then tap <b>Nip!</b> the moment the last sand runs out.'
+      : 'The log-ship is over the stern. Press <kbd>Space</kbd> to turn the glass, then <kbd>Enter</kbd> the moment the last sand runs out ("Nip!").';
     formulaEl.classList.add('hidden');
     lineEl.style.backgroundPositionX = '0px';
   }
