@@ -3,8 +3,8 @@ import {
   DEG2RAD, METERS_PER_DEG, ISLANDS,
   latLonDeltaToMeters, getWindAt, getCurrentAt,
   loadKenneyModel, onModelsUpdatedListeners, progressContext,
-} from './world.js?v=20261206d';
-import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206d';
+} from './world.js?v=20261206e';
+import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206e';
 
 // `furl` is how much canvas is shown: 1 = fully set, small = rolled up tight under the yard.
 export const SAIL_STATES = [
@@ -238,6 +238,58 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
     root,
     state,
     resetPosition,
+    // Send the boats out with a kedge anchor and warp the ship off into open water.
+    // Moves the ship (and its reckoning, since the crew knows how far they towed her).
+    kedgeOff() {
+      const startLat = state.lat, startLon = state.lon;
+      const cosLat = Math.cos(startLat * DEG2RAD);
+      const toLatLon = (dist, ang) => ({
+        lat: startLat + (Math.cos(ang) * dist) / METERS_PER_DEG,
+        lon: startLon + (Math.sin(ang) * dist) / (METERS_PER_DEG * cosLat),
+      });
+      let target = null;
+      if (earthTheater && earthTheater.isActive()) {
+        const clear = (lat, lon) => {
+          if (earthTheater.isLand(lat, lon)) return false;
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * Math.PI * 2;
+            if (earthTheater.isLand(lat + Math.cos(a) * 450 / METERS_PER_DEG, lon + Math.sin(a) * 450 / (METERS_PER_DEG * cosLat))) return false;
+          }
+          return true;
+        };
+        outer: for (let d = 300; d <= 40000; d += 150) {
+          for (let k = 0; k < 32; k++) {
+            const ang = (k / 32) * Math.PI * 2;
+            const p = toLatLon(d, ang);
+            if (clear(p.lat, p.lon)) { target = { ...p, ang }; break outer; }
+          }
+        }
+      } else {
+        for (const isl of ISLANDS) {
+          const { dx, dz } = latLonDeltaToMeters(startLat, startLon, isl.lat, isl.lon);
+          const dist = Math.hypot(dx, dz);
+          if (dist < isl.radius * 1.24 + 120) {
+            const ang = Math.atan2(dx, -dz);
+            const out = isl.radius * 1.24 + 400;
+            target = {
+              lat: isl.lat + (Math.cos(ang) * out) / METERS_PER_DEG,
+              lon: isl.lon + (Math.sin(ang) * out) / (METERS_PER_DEG * Math.cos(isl.lat * DEG2RAD)),
+              ang,
+            };
+          }
+        }
+      }
+      if (!target) return false;
+      const dLat = target.lat - startLat, dLon = target.lon - startLon;
+      state.lat = target.lat; state.lon = target.lon;
+      state.drLat += dLat; state.drLon += dLon;
+      state.worldOffsetX += dLon * METERS_PER_DEG * cosLat;
+      state.worldOffsetZ -= dLat * METERS_PER_DEG;
+      state.heading = (target.ang + Math.PI * 2) % (Math.PI * 2);
+      state.speedKnots = 0;
+      state.aground = false;
+      return true;
+    },
     getTier: () => SHIP_TIERS[tierIdx],
     getTierIndex: () => tierIdx,
     setTier(idx) {
@@ -382,7 +434,12 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
       const windSide = Math.sin(state.heading - windFrom) >= 0 ? 1 : -1;
 
       const KNOT_TO_MPS = 1.85;
-      const subSteps = dtSim > 0 ? Math.min(12, Math.max(1, Math.ceil(dtSim / 0.4))) : 0;
+      // Keep each sub-step under ~50 m so high warp can never hop across a reef or a thin
+      // isthmus into an enclosed lagoon (map cells are ~200 m), which left the ship trapped.
+      const estMps = state.speedKnots * 1.85 + 4;
+      const subSteps = dtSim > 0
+        ? Math.min(600, Math.max(1, Math.ceil(dtSim / 0.4), Math.ceil((dtSim * estMps) / 50)))
+        : 0;
       const stepDt = subSteps > 0 ? dtSim / subSteps : 0;
       const useRealEarth = earthTheater && earthTheater.isActive();
 
@@ -451,6 +508,7 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
         state.drLon += ((fwdEast * b + leeEast * 0.66) * stepDt) / (METERS_PER_DEG * drCos);
       }
 
+      state.aground = scrapedShoal;
       if (scrapedShoal) {
         state.speedKnots = Math.max(2.5, state.speedKnots * 0.88);
         if (shoalCooldown <= 0 && !autopilotActive) {

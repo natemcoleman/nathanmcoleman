@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261206d';
+import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261206e';
 
 export function formatClock(hours) {
   const norm = ((hours % 24) + 24) % 24;
@@ -176,7 +176,7 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
 
     const isNight = sun.altDeg < -2;
     const targetAlt = isNight ? sun.poleStar.altDeg : (sun.altDeg > 10 ? sun.altDeg : 55);
-    indexAngle = THREE.MathUtils.clamp(targetAlt - 14, 15, 85);
+    indexAngle = THREE.MathUtils.clamp(targetAlt - 14, 2, 89);
     lastTickAngle = indexAngle;
     slider.value = indexAngle.toFixed(1);
 
@@ -204,7 +204,7 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
 
   function adjustAngle(delta) {
     if (!active || !resultCard.classList.contains('hidden')) return;
-    indexAngle = THREE.MathUtils.clamp(indexAngle + delta, 15, 85);
+    indexAngle = THREE.MathUtils.clamp(indexAngle + delta, 2, 89);
     slider.value = indexAngle.toFixed(1);
     if (Math.abs(indexAngle - lastTickAngle) >= 0.45) {
       lastTickAngle = indexAngle;

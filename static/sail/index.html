@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261206d" />
+  <link rel="stylesheet" href="css/game.css?v=20261206e" />
 </head>
 <body>
 
@@ -174,6 +174,7 @@
 
     <div id="ui-actions">
       <div class="action-row">
+        <button id="act-kedge-btn" class="chip-btn hidden">Kedge Off</button>
         <button id="act-harbor-btn" class="chip-btn hidden">Port Drydock</button>
         <button id="act-auto-survey-btn" class="chip-btn hidden">Auto-Survey Coast</button>
         <button id="act-auto-sound-btn" class="chip-btn hidden">Auto-Sound Reefs</button>
@@ -273,7 +274,7 @@
           <span class="mono tiny muted">INDEX ANGLE (H₀)</span>
           <span id="sex-angle-val" class="mono text-gold bold">45.0°</span>
         </div>
-        <input id="sex-slider" type="range" min="15" max="85" step="0.1" value="45" class="brass-slider" />
+        <input id="sex-slider" type="range" min="2" max="89" step="0.1" value="45" class="brass-slider" />
         <div class="sex-row small muted">
           <span>Scroll / <kbd>W</kbd><kbd>S</kbd> to adjust arm</span>
           <span id="sex-sun-dir" class="mono">BEARING: 000°</span>
@@ -408,7 +409,7 @@
     <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
   </div>
 
-  <script type="module" src="js/main.js?v=20261206d"></script>
+  <script type="module" src="js/main.js?v=20261206e"></script>
   <script>
     // If the game scripts fail to load (e.g. a stale browser cache), say so instead of leaving dead buttons
     window.addEventListener('load', () => setTimeout(() => {

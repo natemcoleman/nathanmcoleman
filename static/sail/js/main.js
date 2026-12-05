@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261206d';
+import { createSoundEngine } from './audio.js?v=20261206e';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG,
-} from './world.js?v=20261206d';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206d';
-import { createEarthTheater } from './earth_theater.js?v=20261206d';
-import { createOcean } from './ocean.js?v=20261206d';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206d';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206d';
-import { createSextant, formatClock } from './sextant.js?v=20261206d';
-import { createSpyglass } from './spyglass.js?v=20261206d';
-import { createChart } from './chart.js?v=20261206d';
-import { createLogbook } from './logbook.js?v=20261206d';
-import { createLunarInstrument } from './lunar.js?v=20261206d';
-import { createLogLine } from './logline.js?v=20261206d';
-import { createExpedition } from './expedition.js?v=20261206d';
-import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206d';
+} from './world.js?v=20261206e';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206e';
+import { createEarthTheater } from './earth_theater.js?v=20261206e';
+import { createOcean } from './ocean.js?v=20261206e';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206e';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206e';
+import { createSextant, formatClock } from './sextant.js?v=20261206e';
+import { createSpyglass } from './spyglass.js?v=20261206e';
+import { createChart } from './chart.js?v=20261206e';
+import { createLogbook } from './logbook.js?v=20261206e';
+import { createLunarInstrument } from './lunar.js?v=20261206e';
+import { createLogLine } from './logline.js?v=20261206e';
+import { createExpedition } from './expedition.js?v=20261206e';
+import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206e';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -48,7 +48,7 @@ const ship = createShip(scene, {
   earthTheater,
   onShoalContact() {
     if (timeWarp > 1) setWarp(1);
-    showToast('Shoals! Cast Lead Line [L] to check fathoms.');
+    showToast('Shoals! Sound with the lead line (Instruments [I]). If she is stuck fast, use "Kedge Off".');
   },
 });
 
@@ -283,6 +283,13 @@ function setTheaterLabels(title) {
   document.getElementById('menu-theater-state').textContent = title.length > 20 ? `${title.slice(0, 19)}…` : title;
 }
 
+// Ships are earned separately in each voyage: never sail a ship this theater hasn't unlocked yet
+function clampTierToUnlocked() {
+  let idx = ship.getTierIndex();
+  while (idx > 0 && !SHIP_TIERS[idx].isUnlocked(ISLANDS)) idx--;
+  if (idx !== ship.getTierIndex()) ship.setTier(idx);
+}
+
 async function activateTheaterById(id, { restore = true } = {}) {
   stopAutoTask();
   chart.clearAll();
@@ -296,6 +303,9 @@ async function activateTheaterById(id, { restore = true } = {}) {
     setTheaterLabels('Tutorial · South Pacific');
     document.getElementById('menu-theater-state').textContent = 'Tutorial';
     if (restore) loadSave();
+    syncProgressContext();
+    if (tutStep >= 10) progressContext.tutorialTier = 2;
+    clampTierToUnlocked();
   } else if (missionForTheater(id)) {
     const mission = missionForTheater(id);
     const T = mission.theater;
@@ -320,8 +330,10 @@ async function activateTheaterById(id, { restore = true } = {}) {
     dayOfYear = T.startDayOfYear;
     gmtHours = (((9.0 - T.startLon / 15) % 24) + 24) % 24;
     setTheaterLabels(T.title);
+    ship.setTier(0);
     if (restore) loadPacificSave();
     syncProgressContext();
+    clampTierToUnlocked();
     showToast(voyage.found.size
       ? `Resuming ${T.title}: ${voyage.found.size}/${LF().length} landfalls.`
       : mission.id === 'drake'
@@ -1220,6 +1232,26 @@ function useInstr(id) {
   else if (id === 'lunar' && advancedMode) openLunar();
 }
 document.getElementById('act-instr-btn').addEventListener('click', openInstrMenu);
+
+// Stuck against land: offer to kedge off (boats carry an anchor out and the crew warps her free)
+let groundedTime = 0;
+const kedgeBtn = document.getElementById('act-kedge-btn');
+function updateGrounded(dtReal, paused) {
+  if (paused) return;
+  if (ship.state.aground) groundedTime += dtReal; else groundedTime = Math.max(0, groundedTime - dtReal * 0.5);
+  kedgeBtn.classList.toggle('hidden', groundedTime < 2.5);
+}
+kedgeBtn.addEventListener('click', () => {
+  stopAutoTask();
+  setWarp(1);
+  if (ship.kedgeOff()) {
+    groundedTime = 0;
+    kedgeBtn.classList.add('hidden');
+    showToast('The boats carried the kedge anchor out and the crew warped her off into open water.');
+  } else {
+    showToast('No open water found nearby to kedge into.');
+  }
+});
 // Drop focus after any click so Space/Enter never re-press a button behind the game's own keys
 document.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (b) b.blur(); });
 instrMenu.querySelectorAll('.instr-item').forEach((b) => b.addEventListener('click', () => useInstr(b.dataset.instr)));
@@ -1594,13 +1626,17 @@ function animate(now) {
     sandglassDriftHours = (sandglassDriftHours + dtSim * 0.00018) % 24;
   }
 
+  // Instruments read the keys first; steering only gets them when no instrument is up.
+  // (The sextant used to be skipped while an autopilot task was running, so W/S did nothing.)
   let steer = joySteer;
+  const instrumentUp = sextant.isActive() || spyglass.isActive() || lunar.isActive();
   if (autoTask && !paused) {
     steer = autoSteerFn();
-  } else if (!paused && !sextant.isActive() && !spyglass.isActive()) {
+  } else if (!paused && !instrumentUp) {
     if (keys['a'] || keys['arrowleft']) steer -= 1;
     if (keys['d'] || keys['arrowright']) steer += 1;
-  } else if (sextant.isActive()) {
+  }
+  if (sextant.isActive()) {
     if (keys['w'] || keys['arrowup']) sextant.adjustAngle(dtReal * 10);
     if (keys['s'] || keys['arrowdown']) sextant.adjustAngle(-dtReal * 10);
   } else if (spyglass.isActive()) {
@@ -1624,6 +1660,7 @@ function animate(now) {
   );
 
   if (autoTask && !paused && !sextant.isActive() && !spyglass.isActive()) tickAutoTask(dtSim);
+  updateGrounded(dtReal, paused);
 
   logLine.update(paused ? 0 : dtReal);
   if (lunar.isActive()) {
