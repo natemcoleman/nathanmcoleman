@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261206c" />
+  <link rel="stylesheet" href="css/game.css?v=20261206d" />
 </head>
 <body>
 
@@ -48,7 +48,6 @@
           <option value="pacific-cook">Captain Cook's Pacific Voyages, 1769–1779 (whole Pacific, real map)</option>
           <option value="pacific-drake">Francis Drake: Coast of South America, 1578–1579 (real map)</option>
         </select>
-        <button id="load-theater-btn" class="btn-mini" title="Load a folder with theater.json + heightmap_16bit.png">Load Map…</button>
       </div>
       <label class="advanced-row">
         <input id="advanced-toggle" type="checkbox" />
@@ -56,7 +55,7 @@
       </label>
 
       <p class="start-hint">
-        <span class="only-desktop"><kbd>W</kbd>/<kbd>S</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd> spyglass · <kbd>E</kbd> sextant · <kbd>L</kbd> lead line · <kbd>K</kbd> log line · <kbd>M</kbd> lunar · <kbd>Tab</kbd> chart · <kbd>J</kbd> log</span>
+        <span class="only-desktop"><kbd>W</kbd>/<kbd>S</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd> spyglass · <kbd>E</kbd> sextant · <kbd>I</kbd> instruments · <kbd>Tab</kbd> chart · <kbd>J</kbd> log · <kbd>1</kbd>–<kbd>4</kbd> time warp<br><kbd>Space</kbd> steadies or starts an instrument, <kbd>Enter</kbd> takes the reading</span>
         <span class="only-touch">Left thumb steers, right buttons control sails, instruments, and warp.</span>
       </p>
       <p id="start-save-note" class="hidden save-note"></p>
@@ -162,11 +161,10 @@
         <span><kbd>A</kbd>/<kbd>D</kbd> Helm</span>
         <span><kbd>Q</kbd> Spyglass</span>
         <span><kbd>E</kbd> Sextant</span>
-        <span><kbd>L</kbd> Lead Line</span>
-        <span><kbd>K</kbd> Log</span>
-        <span><kbd>M</kbd> Lunar</span>
+        <span><kbd>I</kbd> Instruments</span>
         <span><kbd>Tab</kbd> Chart</span>
-        <span><kbd>J</kbd> Log</span>
+        <span><kbd>J</kbd> Logbook</span>
+        <span><kbd>1</kbd>–<kbd>4</kbd> Warp</span>
       </div>
     </div>
 
@@ -179,20 +177,26 @@
         <button id="act-harbor-btn" class="chip-btn hidden">Port Drydock</button>
         <button id="act-auto-survey-btn" class="chip-btn hidden">Auto-Survey Coast</button>
         <button id="act-auto-sound-btn" class="chip-btn hidden">Auto-Sound Reefs</button>
-        <button id="act-lead-btn" class="chip-btn">Lead Line [L]</button>
-        <button id="act-log-btn" class="chip-btn">Heave Log [K]</button>
-        <button id="act-lunar-btn" class="chip-btn">Lunar [M]</button>
+        <div class="instr-wrap">
+          <button id="act-instr-btn" class="chip-btn">Instruments [I]</button>
+          <div id="instr-menu" class="hud-panel instr-menu hidden">
+            <div class="mono tiny text-gold">INSTRUMENTS · <kbd>W</kbd>/<kbd>S</kbd> choose · <kbd>Enter</kbd> use</div>
+            <button id="act-lead-btn" class="instr-item" data-instr="lead"><span>Lead Line</span><span class="muted small">sound the depth</span></button>
+            <button id="act-log-btn" class="instr-item" data-instr="log"><span>Log Line</span><span class="muted small">measure your speed</span></button>
+            <button id="act-lunar-btn" class="instr-item hidden" data-instr="lunar"><span>Lunar Distance</span><span class="muted small">find Greenwich time</span></button>
+          </div>
+        </div>
         <button id="act-noon-btn" class="chip-btn hidden">Warp to Noon</button>
         <button id="act-night-btn" class="chip-btn">Warp to Stars</button>
         <button id="act-sail-down" class="chip-btn only-touch">Reef -</button>
         <button id="act-sail-up" class="chip-btn only-touch">Sail +</button>
       </div>
       <div id="warp-strip" class="hud-panel warp-strip">
-        <span class="mono tiny muted">WARP</span>
-        <button class="warp-btn on" data-warp="1">1×</button>
-        <button class="warp-btn" data-warp="10">10×</button>
-        <button class="warp-btn" data-warp="60">60×</button>
-        <button class="warp-btn" data-warp="300">300×</button>
+        <span class="mono tiny muted">WARP <kbd>1</kbd>–<kbd>4</kbd></span>
+        <button class="warp-btn on" data-warp="1" title="Key 1">1×</button>
+        <button class="warp-btn" data-warp="10" title="Key 2">10×</button>
+        <button class="warp-btn" data-warp="60" title="Key 3">60×</button>
+        <button class="warp-btn" data-warp="300" title="Key 4">300×</button>
       </div>
     </div>
   </div>
@@ -321,7 +325,7 @@
         </div>
         <div class="chart-tools">
           <button id="chart-soundings-btn" class="chip-btn on">Soundings &amp; Reefs: ON</button>
-          <button id="chart-overlay-btn" class="chip-btn">Winds &amp; Currents: OFF</button>
+          <button id="chart-overlay-btn" class="chip-btn">Show Winds &amp; Currents</button>
           <button id="chart-center-btn" class="chip-btn">Center Ship</button>
           <button id="chart-close-btn" class="btn-mini">CLOSE [Tab]</button>
         </div>
@@ -349,11 +353,26 @@
         <button id="log-close-btn" class="btn-mini">CLOSE [J]</button>
       </div>
       <div class="log-tabs">
-        <button id="log-tab-islands" class="chip-btn on">Charted Islands (1/6)</button>
-        <button id="log-tab-fleet" class="chip-btn">Fleet &amp; Vessels (1/3)</button>
+        <button id="log-tab-fleet" class="chip-btn on">Fleet &amp; Vessels (1/3)</button>
+        <button id="log-tab-islands" class="chip-btn">Charted Islands (1/6)</button>
         <button id="log-tab-principles" class="chip-btn">Navigation Principles (1/9)</button>
       </div>
       <div id="log-body" class="log-body"></div>
+    </div>
+  </div>
+
+  <!-- TUTORIAL COMPLETE -->
+  <div id="tut-done" class="overlay-backdrop hidden">
+    <div class="hud-panel start-card tut-done-card">
+      <span class="badge-gold"><span class="dot-sage"></span>TUTORIAL COMPLETE</span>
+      <h2 class="start-title" style="font-size:2rem">You can navigate.</h2>
+      <p class="start-copy">You have measured your speed, fixed your latitude, corrected for drift, sounded a reef and charted an unknown island. Now take what you learned to the real Pacific.</p>
+      <div class="tut-done-actions">
+        <button class="btn-primary" data-mission-theater="pacific-cook">Captain Cook's Pacific Voyages, 1769–1779</button>
+        <button class="btn-primary" data-mission-theater="pacific-drake">Francis Drake: Coast of South America, 1578–1579</button>
+        <button id="tut-done-stay" class="chip-btn">Keep exploring these islands</button>
+      </div>
+      <p class="small muted">You can switch voyages any time from Menu → Theater.</p>
     </div>
   </div>
 
@@ -389,7 +408,7 @@
     <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
   </div>
 
-  <script type="module" src="js/main.js?v=20261206c"></script>
+  <script type="module" src="js/main.js?v=20261206d"></script>
   <script>
     // If the game scripts fail to load (e.g. a stale browser cache), say so instead of leaving dead buttons
     window.addEventListener('load', () => setTimeout(() => {

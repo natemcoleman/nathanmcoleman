@@ -1,5 +1,5 @@
-import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261206c';
-import { SHIP_TIERS } from './ship.js?v=20261206c';
+import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261206d';
+import { SHIP_TIERS } from './ship.js?v=20261206d';
 
 const PRINCIPLES = [
   {
@@ -105,7 +105,7 @@ export function createLogbook({ getVoyage = null, getActiveTierIndex, onSelectSh
   const badgeBtnCount = document.getElementById('log-btn-count');
 
   let openState = false;
-  let activeTab = 'islands';
+  let activeTab = 'fleet';
 
   function unlockPrinciple(id) {
     const p = PRINCIPLES.find((x) => x.id === id);

@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261206c';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261206d';
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;
@@ -266,7 +266,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
 
   overlayBtn.addEventListener('click', () => {
     showVectors = !showVectors;
-    overlayBtn.textContent = `Winds & Currents: ${showVectors ? 'ON' : 'OFF'}`;
+    overlayBtn.textContent = `${showVectors ? 'Hide' : 'Show'} Winds & Currents`;
     overlayBtn.classList.toggle('on', showVectors);
   });
   soundingsBtn.addEventListener('click', () => {

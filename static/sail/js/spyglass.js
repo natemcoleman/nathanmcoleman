@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ISLANDS, RAD2DEG, latLonDeltaToMeters } from './world.js?v=20261206c';
+import { ISLANDS, RAD2DEG, DEG2RAD, latLonDeltaToMeters } from './world.js?v=20261206d';
 
 export function createSpyglass({ sfx, earthTheater = null, onMarkBearing }) {
   const overlay = document.getElementById('spyglass-overlay');
@@ -93,7 +93,15 @@ export function createSpyglass({ sfx, earthTheater = null, onMarkBearing }) {
       lockedTarget = null;
 
       if (earthTheater && earthTheater.isActive()) {
-        const hit = earthTheater.raycastLandAlongBearing(shipState.lat, shipState.lon, lookYaw, maxRangeMeters);
+        // Sweep a narrow fan around the crosshair so thin headlands and islets are not missed,
+        // and reach as far as the terrain is drawn (about 14 km) so visible peaks can be marked.
+        const reach = Math.max(maxRangeMeters, 14000);
+        const tolRad = Math.max(0.5, fov * 0.05) * DEG2RAD;
+        let hit = null;
+        for (const off of [0, -0.5, 0.5, -1, 1]) {
+          const h = earthTheater.raycastLandAlongBearing(shipState.lat, shipState.lon, lookYaw + off * tolRad, reach, 150);
+          if (h && (!hit || h.distMeters < hit.distMeters)) hit = h;
+        }
         if (hit) {
           lockedTarget = { landHit: hit };
           const nm = (hit.distMeters / 1852).toFixed(1);
@@ -104,22 +112,32 @@ export function createSpyglass({ sfx, earthTheater = null, onMarkBearing }) {
         return;
       }
 
+      // Islands: the crosshair only needs to be on the island's outline, not on one exact point.
+      // Test the horizontal bearing against the island's width, and accept any pitch from the
+      // waterline up to the summit (close in, a tall peak sits well above the horizon).
       let spottedText = 'Sweep the horizon with mouse drag or A/D · Scroll to zoom';
+      let best = null;
       for (const isl of ISLANDS) {
         const { dx, dz } = latLonDeltaToMeters(isl.lat, isl.lon, shipState.lat, shipState.lon);
         const dist = Math.hypot(dx, dz);
         if (dist > maxRangeMeters) continue;
-        const toIsl = new THREE.Vector3(dx, 25, dz).normalize();
-        const angErr = Math.acos(THREE.MathUtils.clamp(lookDir.dot(toIsl), -1, 1)) * RAD2DEG;
-        // Must be near the crosshair: tolerance shrinks as you zoom in
-        if (angErr < Math.max(1.2, fov * 0.12)) {
-          lockedTarget = { island: isl };
-          const nm = (dist / 1852).toFixed(1);
-          spottedText = isl.charted
-            ? `CHARTED: ${isl.name} (${nm} nm · bearing ${String(brgDeg).padStart(3, '0')}°)`
-            : `TARGET LOCKED: ${isl.name} (${nm} nm) — Press Mark Bearing [Enter] to plot Line of Position!`;
-          break;
-        }
+        const brgToIsl = Math.atan2(dx, -dz);
+        const dYaw = Math.abs(Math.atan2(Math.sin(lookYaw - brgToIsl), Math.cos(lookYaw - brgToIsl)));
+        const halfWidth = Math.atan2(isl.radius * 0.9, Math.max(dist, 1));
+        const tol = Math.max(halfWidth, Math.max(1.2, fov * 0.12) * DEG2RAD);
+        if (dYaw > tol) continue;
+        const topPitch = Math.atan2(isl.height * 1.4 + 30, Math.max(dist - isl.radius * 0.5, 1));
+        if (lookPitch < -0.12 || lookPitch > topPitch + 0.08) continue;
+        const score = dYaw / tol;
+        if (!best || score < best.score) best = { isl, dist, score };
+      }
+      if (best) {
+        const isl = best.isl;
+        lockedTarget = { island: isl };
+        const nm = (best.dist / 1852).toFixed(1);
+        spottedText = isl.charted
+          ? `CHARTED: ${isl.name} (${nm} nm · bearing ${String(brgDeg).padStart(3, '0')}°)`
+          : `TARGET LOCKED: ${isl.name} (${nm} nm) — Press Mark Bearing [Enter] to plot Line of Position!`;
       }
       statusEl.textContent = spottedText;
     },

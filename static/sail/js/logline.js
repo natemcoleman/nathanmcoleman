@@ -25,11 +25,11 @@ export function createLogLine({ sfx, onMeasured, onOpen, onClose }) {
         </svg>
       </div>
       <div class="ll-reel"><div id="ll-line" class="ll-line"></div></div>
-      <p id="ll-status" class="sex-status">The log-ship is over the stern. Press <kbd>Enter</kbd> to turn the glass, then press it again the moment the last sand runs out ("Nip!").</p>
+      <p id="ll-status" class="sex-status">The log-ship is over the stern. Press <kbd>Space</kbd> to turn the glass, then <kbd>Enter</kbd> the moment the last sand runs out ("Nip!").</p>
       <div id="ll-formula" class="sex-formula mono hidden"></div>
       <div class="sex-result-actions">
-        <button id="ll-close-btn" class="chip-btn">Close [K]</button>
-        <button id="ll-go-btn" class="btn-primary small-btn">Turn the Glass [Enter]</button>
+        <button id="ll-close-btn" class="chip-btn">Close [Esc]</button>
+        <button id="ll-go-btn" class="btn-primary small-btn">Turn the Glass [Space]</button>
       </div>
     </div>`;
   document.body.appendChild(root);
@@ -62,7 +62,8 @@ export function createLogLine({ sfx, onMeasured, onOpen, onClose }) {
     result = null;
     drawSand(0);
     countEl.textContent = '0 knots';
-    goBtn.textContent = 'Turn the Glass [Enter]';
+    goBtn.textContent = 'Turn the Glass [Space]';
+    statusEl.innerHTML = 'The log-ship is over the stern. Press <kbd>Space</kbd> to turn the glass, then <kbd>Enter</kbd> the moment the last sand runs out ("Nip!").';
     formulaEl.classList.add('hidden');
     lineEl.style.backgroundPositionX = '0px';
   }
@@ -81,9 +82,11 @@ export function createLogLine({ sfx, onMeasured, onOpen, onClose }) {
     onClose?.();
   }
 
-  function press() {
+  // kind: 'start' (Space) turns the glass, 'mark' (Enter) nips the line; a click does whichever is next.
+  function press(kind = null) {
     if (!active) return;
     if (phase === 'ready') {
+      if (kind === 'mark') { statusEl.innerHTML = 'First turn the glass with <kbd>Space</kbd>, then press <kbd>Enter</kbd> when the sand runs out.'; return; }
       phase = 'running';
       goBtn.textContent = 'Nip! [Enter]';
       statusEl.textContent = 'Turn! The line is running out. Count the knots, and nip the line when the glass empties.';
@@ -91,6 +94,7 @@ export function createLogLine({ sfx, onMeasured, onOpen, onClose }) {
       return;
     }
     if (phase === 'running') {
+      if (kind === 'start') return;
       phase = 'done';
       const trueKnots = getSpeed();
       // Half-knot marks were the finest division on the line
@@ -104,15 +108,16 @@ export function createLogLine({ sfx, onMeasured, onOpen, onClose }) {
         `14.4 m ÷ 28 s = 0.514 m/s = 1 nautical mile per hour = 1 knot.\n` +
         `You nipped the line ${Math.abs(timingErr) < 0.6 ? 'right as the glass emptied' : `${Math.abs(timingErr).toFixed(1)} s ${timingErr > 0 ? 'late' : 'early'}`}: ${measured.toFixed(1)} knots logged.`;
       statusEl.textContent = 'Dead reckoning will now use this speed until the wind or your sails change.';
-      goBtn.textContent = 'Heave Again';
+      goBtn.textContent = 'Heave Again [Space]';
       sfx.playShipBell(false);
       onMeasured?.(result);
       return;
     }
+    if (kind === 'mark') return;
     reset();
   }
 
-  goBtn.addEventListener('click', press);
+  goBtn.addEventListener('click', () => press());
   $('ll-close-btn').addEventListener('click', close);
 
   return {
@@ -133,7 +138,7 @@ export function createLogLine({ sfx, onMeasured, onOpen, onClose }) {
       drawSand(THREE.MathUtils.clamp(t / GLASS_SECONDS, 0, 1));
       if (t > GLASS_SECONDS + 6) {
         // Missed it: the line ran on. Auto-nip so the player sees why timing matters.
-        press();
+        press('mark');
       }
     },
   };

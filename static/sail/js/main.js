@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261206c';
+import { createSoundEngine } from './audio.js?v=20261206d';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG,
-} from './world.js?v=20261206c';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206c';
-import { createEarthTheater } from './earth_theater.js?v=20261206c';
-import { createOcean } from './ocean.js?v=20261206c';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206c';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206c';
-import { createSextant, formatClock } from './sextant.js?v=20261206c';
-import { createSpyglass } from './spyglass.js?v=20261206c';
-import { createChart } from './chart.js?v=20261206c';
-import { createLogbook } from './logbook.js?v=20261206c';
-import { createLunarInstrument } from './lunar.js?v=20261206c';
-import { createLogLine } from './logline.js?v=20261206c';
-import { createExpedition } from './expedition.js?v=20261206c';
-import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206c';
+} from './world.js?v=20261206d';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206d';
+import { createEarthTheater } from './earth_theater.js?v=20261206d';
+import { createOcean } from './ocean.js?v=20261206d';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206d';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206d';
+import { createSextant, formatClock } from './sextant.js?v=20261206d';
+import { createSpyglass } from './spyglass.js?v=20261206d';
+import { createChart } from './chart.js?v=20261206d';
+import { createLogbook } from './logbook.js?v=20261206d';
+import { createLunarInstrument } from './lunar.js?v=20261206d';
+import { createLogLine } from './logline.js?v=20261206d';
+import { createExpedition } from './expedition.js?v=20261206d';
+import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206d';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -351,7 +351,6 @@ async function activateTheaterById(id, { restore = true } = {}) {
 }
 
 theaterSelect.addEventListener('change', () => activateTheaterById(theaterSelect.value));
-document.getElementById('load-theater-btn').addEventListener('click', () => theaterFolderInput.click());
 theaterFolderInput.addEventListener('change', async () => {
   const ok = await earthTheater.loadFromFiles(theaterFolderInput.files);
   if (!ok) {
@@ -540,7 +539,10 @@ function handleMarkBearing({ island, landHit = null, bearingRad, bearingDeg, aut
     logbook.refreshCounts();
     updateProgressionUI();
   } else {
-    showToast(`Bearing ${String(bearingDeg).padStart(3, '0')}° logged — sail along the coast and take a second cross-bearing!`);
+    const tooClose = priorRays.some((r) => Math.abs(Math.atan2(Math.sin(r.bearingRad - bearingRad), Math.cos(r.bearingRad - bearingRad))) < 11 * DEG2RAD);
+    showToast(tooClose
+      ? `Bearing ${String(bearingDeg).padStart(3, '0')}° logged, but it's almost parallel to your last one. Sail further along the coast until the bearing has changed by at least 15°, then mark again.`
+      : `Bearing ${String(bearingDeg).padStart(3, '0')}° logged — sail along the coast and take a second cross-bearing!`);
   }
   saveProgress();
 }
@@ -621,9 +623,12 @@ function setAdvancedMode(on) {
   document.getElementById('stores-bar').classList.toggle('hidden', !advancedMode);
   document.getElementById('ro-trim-wrap').classList.toggle('hidden', !advancedMode);
   document.getElementById('menu-autotrim-btn').classList.toggle('hidden', !advancedMode);
+  document.getElementById('act-lunar-btn').classList.toggle('hidden', !advancedMode);
+  if (!advancedMode && lunar.isActive()) lunar.close();
   const st = document.getElementById('menu-advanced-state');
   st.textContent = advancedMode ? 'ON' : 'OFF';
   st.className = `mono ${advancedMode ? 'text-sage' : 'muted'}`;
+  if (started) { checkTutorial(); updateTutorial(); }
   if (advancedMode) { logbook.unlockPrinciple('leeway'); logbook.unlockPrinciple('scurvy'); logbook.refreshCounts(); }
 }
 
@@ -1053,7 +1058,27 @@ window.addEventListener('keydown', (e) => {
     if (logbook.isOpen()) logbook.close(); else logbook.open();
     return;
   }
-  if (k === 'm') { openLunar(); return; }
+  if (instrMenuOpen) {
+    e.preventDefault();
+    if (k === 'w' || k === 'arrowup') moveInstr(-1);
+    else if (k === 's' || k === 'arrowdown') moveInstr(1);
+    else if (k === 'enter' || k === ' ') useInstr(instrItems()[instrSel]?.dataset.instr);
+    else if (k === 'escape' || k === 'i') closeInstrMenu();
+    return;
+  }
+  if (k === 'i') {
+    if (lunar.isActive() || logLine.isActive()) return;
+    if (chart.isOpen() || logbook.isOpen() || sextant.isActive() || spyglass.isActive()) return;
+    openInstrMenu();
+    return;
+  }
+  // Number keys (top row or number pad) pick the time warp: 1 normal, 2 = 10×, 3 = 60×, 4 = 300×
+  if (/^[1-9]$/.test(e.key) && !lunar.isActive() && !logLine.isActive()) {
+    const idx = Number(e.key) - 1;
+    if (idx < WARP_STEPS.length) setWarp(WARP_STEPS[idx]);
+    return;
+  }
+  if (k === 'm' && advancedMode) { openLunar(); return; }
   if (lunar.isActive()) {
     if (k === ' ') { e.preventDefault(); lunar.setBracing(true); }
     if (k === 'enter') lunar.mark();
@@ -1062,7 +1087,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'k') { openLogLine(); return; }
   if (logLine.isActive()) {
-    if (k === 'enter') { e.preventDefault(); logLine.press(); }
+    if (k === ' ') { e.preventDefault(); logLine.press('start'); }
+    if (k === 'enter') { e.preventDefault(); logLine.press('mark'); }
     if (k === 'escape') logLine.close();
     return;
   }
@@ -1114,8 +1140,6 @@ window.addEventListener('keydown', (e) => {
   if (k === 'w' || k === 'arrowup') { stopAutoTask(); ship.stepSail(1); }
   if (k === 's' || k === 'arrowdown') { stopAutoTask(); ship.stepSail(-1); }
   if (k === 'a' || k === 'd' || k === 'arrowleft' || k === 'arrowright') stopAutoTask();
-  if (k === '.') stepWarp(1);
-  if (k === ',') stepWarp(-1);
 });
 
 window.addEventListener('keyup', (e) => {
@@ -1169,10 +1193,36 @@ function setWarp(val) {
   timeWarp = val;
   warpBtns.forEach((b) => b.classList.toggle('on', Number(b.dataset.warp) === val));
 }
-function stepWarp(dir) {
-  const idx = WARP_STEPS.indexOf(timeWarp);
-  setWarp(WARP_STEPS[THREE.MathUtils.clamp(idx + dir, 0, WARP_STEPS.length - 1)]);
+
+// ---- Instruments menu: lead line, log line and (Advanced Mode) lunar distance under one key ----
+const instrMenu = document.getElementById('instr-menu');
+let instrMenuOpen = false;
+let instrSel = 0;
+const instrItems = () => [...instrMenu.querySelectorAll('.instr-item:not(.hidden)')];
+function paintInstr() { instrItems().forEach((b, i) => b.classList.toggle('sel', i === instrSel)); }
+function openInstrMenu() {
+  if (instrMenuOpen) { closeInstrMenu(); return; }
+  instrMenuOpen = true;
+  instrSel = Math.min(instrSel, instrItems().length - 1);
+  instrMenu.classList.remove('hidden');
+  paintInstr();
 }
+function closeInstrMenu() { instrMenuOpen = false; instrMenu.classList.add('hidden'); }
+function moveInstr(dir) {
+  const n = instrItems().length;
+  instrSel = (instrSel + dir + n) % n;
+  paintInstr();
+}
+function useInstr(id) {
+  closeInstrMenu();
+  if (id === 'lead') castLeadLine(false);
+  else if (id === 'log') openLogLine();
+  else if (id === 'lunar' && advancedMode) openLunar();
+}
+document.getElementById('act-instr-btn').addEventListener('click', openInstrMenu);
+// Drop focus after any click so Space/Enter never re-press a button behind the game's own keys
+document.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (b) b.blur(); });
+instrMenu.querySelectorAll('.instr-item').forEach((b) => b.addEventListener('click', () => useInstr(b.dataset.instr)));
 warpBtns.forEach((b) => b.addEventListener('click', () => setWarp(Number(b.dataset.warp))));
 
 document.getElementById('log-btn').addEventListener('click', () => {
@@ -1204,9 +1254,6 @@ document.getElementById('sextant-btn').addEventListener('click', () => {
   }
 });
 document.getElementById('act-harbor-btn').addEventListener('click', () => logbook.open('fleet'));
-document.getElementById('act-lead-btn').addEventListener('click', () => castLeadLine(false));
-document.getElementById('act-log-btn').addEventListener('click', openLogLine);
-document.getElementById('act-lunar-btn').addEventListener('click', openLunar);
 document.getElementById('advanced-toggle').addEventListener('change', (e) => setAdvancedMode(e.target.checked));
 document.getElementById('menu-advanced-btn').addEventListener('click', () => {
   setAdvancedMode(!advancedMode);
@@ -1318,7 +1365,7 @@ const TUT_STEPS = [
   },
   {
     title: 'Measure your speed: heave the log',
-    text: 'Press <kbd>K</kbd>, turn the glass with <kbd>Enter</kbd>, and press <kbd>Enter</kbd> again the moment the sand runs out.',
+    text: 'Press <kbd>I</kbd> for your instruments and choose <b>Log Line</b>. Turn the glass with <kbd>Space</kbd>, then press <kbd>Enter</kbd> the moment the sand runs out.',
     why: 'Out of sight of land, position comes from speed × time × heading ("dead reckoning"). Your SPEED readout is only a guess (~?) until you measure it, which is where the word "knots" comes from.',
     done: () => tutFlags.has('log'),
   },
@@ -1337,20 +1384,21 @@ const TUT_STEPS = [
   },
   {
     title: 'Find your longitude: a lunar distance',
-    text: 'Press <kbd>M</kbd>. Swing the Sun\'s image along the arc (<kbd>W</kbd>/<kbd>S</kbd>, fine with <kbd>A</kbd>/<kbd>D</kbd>) until its edge just touches the Moon\'s bright edge, mark it, then Work the Lunar and plot it.',
+    advanced: true,
+    text: 'Press <kbd>I</kbd> and choose <b>Lunar Distance</b>. Swing the Sun\'s image along the arc (<kbd>W</kbd>/<kbd>S</kbd>, fine with <kbd>A</kbd>/<kbd>D</kbd>) until its edge just touches the Moon\'s bright edge, mark it, then Work the Lunar and plot it.',
     why: 'Latitude is easy, longitude is hard: it needs the time at Greenwich. The Moon moves against the Sun like the hand of a clock, and the almanac tells you what Greenwich time each distance means. 1 hour of difference = 15° of longitude.',
     done: () => tutFlags.has('lunar'),
   },
   {
     title: 'Sail to Mount Solitude',
-    text: 'Mount Solitude lies at 32.2° S, 172.3° E, to the north-east. Steer about 040° and use warp (<kbd>.</kbd>) to get there. Check the chart [Tab] on the way.',
+    text: 'Mount Solitude lies at 32.2° S, 172.3° E, to the north-east. Steer about 040° and speed up time with <kbd>2</kbd> or <kbd>3</kbd> (<kbd>1</kbd> is normal speed). Check the chart [Tab] on the way.',
     why: 'This is the whole game: knowing where you are and where the island is, and steering between them. The rumoured position is a dotted circle on your chart.',
     done: () => distToIsland('mt-solitude') < 5200,
     enter: () => { if (timeWarp < 10) setWarp(10); },
   },
   {
     title: 'Sound the approach',
-    text: 'Slow down and cast the lead line with <kbd>L</kbd> as you close the island.',
+    text: 'Slow down (<kbd>1</kbd> for normal time) and, as you close the island, press <kbd>I</kbd> and choose <b>Lead Line</b> to sound the depth.',
     why: 'Uncharted coasts hide reefs. The lead line measures depth in fathoms (6 ft each). Under about 5 fathoms you are in danger of running aground.',
     done: () => tutFlags.has('sound'),
     enter: () => setWarp(1),
@@ -1363,7 +1411,7 @@ const TUT_STEPS = [
   },
   {
     title: 'Board a bigger ship',
-    text: 'The bark Endeavour is yours. Open the Log <kbd>J</kbd> → Fleet and take command.',
+    text: 'The bark Endeavour is yours. Open the Logbook <kbd>J</kbd>: the Fleet tab lists your ships. Take command of her.',
     why: 'Bigger ships are faster, roll less (steadier sextant sights) and have a higher lookout, so you see more of the sea.',
     done: () => ship.getTierIndex() >= 1,
   },
@@ -1376,23 +1424,23 @@ const TUT_STEPS = [
   },
   {
     title: 'Take command of the Resolution',
-    text: 'The flagship is ready. Open the Log <kbd>J</kbd> → Fleet and board her, then feel the difference at full sail.',
-    why: 'You now have every tool Cook had. Start "Captain Cook\'s Pacific Voyages" from the menu to sail the real Pacific.',
+    text: 'The flagship is ready. Open the Logbook <kbd>J</kbd> (Fleet tab) and board her, then feel the difference at full sail.',
+    why: 'You now have every tool Cook had. When she is yours you can sail the real Pacific with Cook or Drake.',
     done: () => ship.getTierIndex() >= 2,
   },
 ];
 let tutEnteredStep = -1;
+// The lunar-distance lesson only runs in Advanced Mode
+const tutStepSkipped = (st) => st.advanced && !advancedMode;
 function isTutorialActive() { return !earthTheater.isActive() && tutStep < TUT_STEPS.length; }
 function checkTutorial() {
   if (!started || !isTutorialActive()) return;
   let advanced = false;
-  while (tutStep < TUT_STEPS.length && TUT_STEPS[tutStep].done()) { tutStep++; advanced = true; }
+  while (tutStep < TUT_STEPS.length && (tutStepSkipped(TUT_STEPS[tutStep]) || TUT_STEPS[tutStep].done())) { tutStep++; advanced = true; }
   progressContext.tutorialTier = tutFlags.has('chrono-fix') || tutStep >= 10 ? 2 : 0;
   if (advanced) {
     sfx.playShipBell(tutStep >= TUT_STEPS.length);
-    if (tutStep >= TUT_STEPS.length) {
-      showToast('Tutorial complete! You navigated like Cook. Try "Captain Cook\'s Pacific Voyages" from the start screen or menu.');
-    }
+    if (tutStep >= TUT_STEPS.length) openTutorialDone();
     updateTutorial();
     saveProgress();
   }
@@ -1423,11 +1471,27 @@ function updateTutorial() {
   hud.classList.remove('hidden');
   const step = TUT_STEPS[tutStep];
   if (tutEnteredStep !== tutStep) { tutEnteredStep = tutStep; if (started) step.enter?.(); }
-  document.getElementById('tut-step').textContent = `TUTORIAL · STEP ${tutStep + 1} OF ${TUT_STEPS.length}`;
+  const shown = TUT_STEPS.filter((st) => !tutStepSkipped(st));
+  document.getElementById('tut-step').textContent = `TUTORIAL · STEP ${shown.indexOf(step) + 1} OF ${shown.length}`;
   document.getElementById('tut-title').textContent = step.title;
   document.getElementById('tut-text').innerHTML = `${step.text}<span class="tut-why">Why: ${step.why}</span>`;
 }
-document.getElementById('tut-skip-btn').addEventListener('click', () => { tutStep = TUT_STEPS.length; updateTutorial(); saveProgress(); });
+document.getElementById('tut-skip-btn').addEventListener('click', () => { tutStep = TUT_STEPS.length; updateTutorial(); saveProgress(); openTutorialDone(); });
+
+// End of the tutorial: say so plainly and offer the real voyages
+const tutDoneEl = document.getElementById('tut-done');
+function openTutorialDone() {
+  setWarp(1);
+  tutDoneEl.classList.remove('hidden');
+}
+function closeTutorialDone() { tutDoneEl.classList.add('hidden'); }
+tutDoneEl.querySelectorAll('[data-mission-theater]').forEach((b) => b.addEventListener('click', async () => {
+  closeTutorialDone();
+  saveProgress();
+  theaterSelect.value = b.dataset.missionTheater;
+  await activateTheaterById(b.dataset.missionTheater);
+}));
+document.getElementById('tut-done-stay').addEventListener('click', closeTutorialDone);
 
 function isAutoSurveyUnlocked() {
   if (earthTheater.isActive()) return manualBearingsDone >= 2;
@@ -1752,5 +1816,5 @@ window.addEventListener('resize', () => {
 
 requestAnimationFrame(animate);
 // Small hook for automated testing in a headless browser
-window.__meridian = { ship, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
+window.__meridian = { ship, spyglass, getWarp: () => timeWarp, getTutStep: () => tutStep, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
 window.__meridianReady = true;
