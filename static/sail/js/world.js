@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261206a';
+import { MeshoptDecoder } from '../vendor/meshopt/meshopt_decoder.module.js';
+import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261206b';
 
 export const METERS_PER_DEG = 3180;
 export const DEG2RAD = Math.PI / 180;
@@ -195,6 +196,7 @@ loadingManager.setURLModifier((url) => {
 });
 
 const gltfLoader = new GLTFLoader(loadingManager);
+gltfLoader.setMeshoptDecoder(MeshoptDecoder); // the detailed ship models are meshopt-compressed
 const texLoader = new THREE.TextureLoader();
 const modelCache = new Map();
 export const onModelsUpdatedListeners = [];
@@ -248,7 +250,7 @@ function fixKenneyMaterials(root) {
   });
 }
 
-export async function loadKenneyModel(name, targetHeight = null) {
+export async function loadKenneyModel(name, targetHeight = null, { detailed = false } = {}) {
   const lowerKey = `${name.toLowerCase()}.glb`;
   const customUrl = uploadedBlobUrls.get(lowerKey);
   if (!customUrl && location.protocol === 'file:') return null;
@@ -256,14 +258,18 @@ export async function loadKenneyModel(name, targetHeight = null) {
 
   if (!modelCache.has(name)) {
     const promise = new Promise((resolve) => {
-      gltfLoader.load(url, (gltf) => { fixKenneyMaterials(gltf.scene); resolve(gltf.scene); }, undefined, () => resolve(null));
+      gltfLoader.load(url, (gltf) => {
+        if (detailed) gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        else fixKenneyMaterials(gltf.scene);
+        resolve(gltf.scene);
+      }, undefined, () => resolve(null));
     });
     modelCache.set(name, promise);
   }
   const base = await modelCache.get(name);
   if (!base) return null;
   const clone = base.clone(true);
-  fixKenneyMaterials(clone);
+  if (!detailed) fixKenneyMaterials(clone);
   if (targetHeight) {
     const box = new THREE.Box3().setFromObject(clone);
     const h = Math.max(0.01, box.max.y - box.min.y);

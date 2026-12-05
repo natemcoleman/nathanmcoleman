@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261206a';
+import { createSoundEngine } from './audio.js?v=20261206b';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG,
-} from './world.js?v=20261206a';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206a';
-import { createEarthTheater } from './earth_theater.js?v=20261206a';
-import { createOcean } from './ocean.js?v=20261206a';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206a';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206a';
-import { createSextant, formatClock } from './sextant.js?v=20261206a';
-import { createSpyglass } from './spyglass.js?v=20261206a';
-import { createChart } from './chart.js?v=20261206a';
-import { createLogbook } from './logbook.js?v=20261206a';
-import { createLunarInstrument } from './lunar.js?v=20261206a';
-import { createLogLine } from './logline.js?v=20261206a';
-import { createExpedition } from './expedition.js?v=20261206a';
-import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206a';
+} from './world.js?v=20261206b';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206b';
+import { createEarthTheater } from './earth_theater.js?v=20261206b';
+import { createOcean } from './ocean.js?v=20261206b';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206b';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206b';
+import { createSextant, formatClock } from './sextant.js?v=20261206b';
+import { createSpyglass } from './spyglass.js?v=20261206b';
+import { createChart } from './chart.js?v=20261206b';
+import { createLogbook } from './logbook.js?v=20261206b';
+import { createLunarInstrument } from './lunar.js?v=20261206b';
+import { createLogLine } from './logline.js?v=20261206b';
+import { createExpedition } from './expedition.js?v=20261206b';
+import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206b';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -1214,6 +1214,15 @@ document.getElementById('menu-advanced-btn').addEventListener('click', () => {
     ? 'Advanced Mode: trim the yards with Z/C, you cannot sail closer than about 67° to the wind, and the crew needs supplies.'
     : 'Advanced Mode off.');
   saveProgress();
+});
+function refreshModelsLabel() {
+  document.getElementById('menu-models-state').textContent = ship.getModelStyle() === 'detailed' ? 'Detailed' : 'Simple';
+}
+refreshModelsLabel();
+document.getElementById('menu-models-btn').addEventListener('click', () => {
+  ship.setModelStyle(ship.getModelStyle() === 'detailed' ? 'simple' : 'detailed');
+  refreshModelsLabel();
+  showToast(ship.getModelStyle() === 'detailed' ? 'Detailed museum ship models.' : 'Simple low-poly ship models.');
 });
 document.getElementById('menu-autotrim-btn').addEventListener('click', () => {
   ship.state.autoTrim = !ship.state.autoTrim;
