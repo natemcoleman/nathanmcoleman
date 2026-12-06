@@ -3,8 +3,8 @@ import {
   DEG2RAD, METERS_PER_DEG, ISLANDS,
   latLonDeltaToMeters, getWindAt, getCurrentAt,
   loadKenneyModel, onModelsUpdatedListeners, progressContext,
-} from './world.js?v=20261206j';
-import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206j';
+} from './world.js?v=20261206l';
+import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206l';
 
 // `furl` is how much canvas is shown: 1 = fully set, small = rolled up tight under the yard.
 export const SAIL_STATES = [
@@ -222,6 +222,8 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
 
   return {
     root,
+    hullGroup,
+    getHullMesh: () => currentHullMesh,
     state,
     resetPosition,
     // Send the boats out with a kedge anchor and warp the ship off into open water.

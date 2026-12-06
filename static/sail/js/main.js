@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261206j';
+import { createSoundEngine } from './audio.js?v=20261206l';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
-} from './world.js?v=20261206j';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206j';
-import { createEarthTheater } from './earth_theater.js?v=20261206j';
-import { createOcean } from './ocean.js?v=20261206j';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206j';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206j';
-import { createSextant, formatClock } from './sextant.js?v=20261206j';
-import { createSpyglass } from './spyglass.js?v=20261206j';
-import { createChart } from './chart.js?v=20261206j';
-import { createLogbook } from './logbook.js?v=20261206j';
-import { createLunarInstrument } from './lunar.js?v=20261206j';
-import { createExpedition } from './expedition.js?v=20261206j';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261206j';
-import { createGunnery } from './guns.js?v=20261206j';
+} from './world.js?v=20261206l';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206l';
+import { createEarthTheater } from './earth_theater.js?v=20261206l';
+import { createOcean } from './ocean.js?v=20261206l';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206l';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206l';
+import { createSextant, formatClock } from './sextant.js?v=20261206l';
+import { createSpyglass } from './spyglass.js?v=20261206l';
+import { createChart } from './chart.js?v=20261206l';
+import { createLogbook } from './logbook.js?v=20261206l';
+import { createLunarInstrument } from './lunar.js?v=20261206l';
+import { createExpedition } from './expedition.js?v=20261206l';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261206l';
+import { createGunnery } from './guns.js?v=20261206l';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -308,6 +308,12 @@ function nearbySettlementForGun() {
 function fireGun() {
   if (!started) return;
   const result = guns.fire({ nearVillage: nearbySettlementForGun() });
+  // Swing the view round so the shot can be seen flying out over the side
+  if (result && !dragCam) {
+    if (!gunCam) gunCam = { back: camYaw };
+    gunCam.target = -guns.getLastFireSide() * 1.4;
+    gunCam.until = performance.now() + 4200;
+  }
   if (result === 'village') tradeBanUntil = simClock + 2880 * 2;
   if (result) { logbook.unlockPrinciple('signal-guns'); logbook.refreshCounts(); }
   updateHullUI();
@@ -1093,10 +1099,12 @@ function saveProgress() {
 }
 
 let camYaw = 0.25, camPitch = 0.26, camDist = 36, dragCam = false, camPtr = { x: 0, y: 0 };
+let gunCam = null; // { target, back, until }: a short look over the side when the guns fire
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (!started || sextant.isActive() || chart.isOpen() || logbook.isOpen()) return;
   dragCam = true;
+  gunCam = null;
   camPtr = { x: e.clientX, y: e.clientY };
 });
 window.addEventListener('pointermove', (e) => {
@@ -1928,6 +1936,12 @@ function animate(now) {
   } else if (spyglass.isActive()) {
     spyglass.update(camera, ship.state, lastSky.sun, tier.spyglassRange);
   } else {
+    if (gunCam) {
+      const goal = performance.now() < gunCam.until ? gunCam.target : gunCam.back;
+      const d = Math.atan2(Math.sin(goal - camYaw), Math.cos(goal - camYaw));
+      camYaw += d * Math.min(1, dtReal * 3.5);
+      if (performance.now() >= gunCam.until && Math.abs(d) < 0.01) { camYaw = gunCam.back; gunCam = null; }
+    }
     const totalYaw = -ship.state.heading + camYaw;
     const cx = Math.sin(totalYaw) * Math.cos(camPitch) * camDist;
     const cy = Math.sin(camPitch) * camDist + 4;
@@ -2026,5 +2040,5 @@ window.addEventListener('resize', () => {
 
 requestAnimationFrame(animate);
 // Small hook for automated testing in a headless browser
-window.__meridian = { ship, guns, spyglass, getWarp: () => timeWarp, getTutStep: () => tutStep, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
+window.__meridian = { ship, guns, getCamYaw: () => camYaw, setCamYaw(v) { camYaw = v; gunCam = null; }, spyglass, getWarp: () => timeWarp, getTutStep: () => tutStep, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
 window.__meridianReady = true;

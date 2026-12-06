@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261206j';
+import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261206l';
 
 export function formatClock(hours) {
   const norm = ((hours % 24) + 24) % 24;
