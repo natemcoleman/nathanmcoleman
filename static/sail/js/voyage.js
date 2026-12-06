@@ -2,11 +2,24 @@
 // Longitudes are continuous degrees East (0–360), so 210° E = 150° W. This keeps the
 // 180° meridian from splitting the map and matches the sextant's chronometer longitude.
 
-// One real-world map shared by every mission: the whole Pacific plus South America's Atlantic coast.
+// One real-world map shared by every mission: the whole Pacific, the Americas and the Atlantic
+// east to Europe and Africa (365° E = 5° E, just past Greenwich).
 export const PACIFIC_MAP = {
   minLat: -58.0, maxLat: 60.0,
-  minLon: 110.0, maxLon: 325.0,
+  minLon: 110.0, maxLon: 365.0,
   fogCellDeg: 0.25,
+  // Small islands the coarse elevation image misses entirely (low coral islands and islets).
+  // Each is drawn as a low cone: r is its radius in degrees, h its summit height in metres.
+  islets: [
+    { lat: 24.05, lon: 285.47, r: 0.09, h: 40 },   // Guanahani (San Salvador)
+    { lat: 23.67, lon: 285.15, r: 0.07, h: 30 },   // Rum Cay
+    { lat: 23.25, lon: 284.95, r: 0.08, h: 45 },   // Long Island (Fernandina)
+    { lat: 22.75, lon: 285.80, r: 0.09, h: 45 },   // Crooked Island (Isabela)
+    { lat: 24.55, lon: 284.70, r: 0.08, h: 35 },   // Eleuthera-Cat Island area
+    { lat: -21.15, lon: 184.80, r: 0.10, h: 65 },  // Tongatapu
+    { lat: -29.03, lon: 167.95, r: 0.06, h: 300 }, // Norfolk Island
+    { lat: -10.73, lon: 142.40, r: 0.05, h: 120 }, // Possession Island
+  ],
 };
 
 export const PACIFIC_THEATER = {
@@ -148,9 +161,113 @@ export const DRAKE_REGIONS = [
   { id: 'new-albion', name: 'New Albion (California)', minLat: 35.5, maxLat: 40.5, minLon: 235.5, maxLon: 239.5, need: 0.45 },
 ];
 
+// Christopher Columbus's first voyage (1492–1493): Spain to the Bahamas, Cuba and Hispaniola, and home.
+export const COLUMBUS_THEATER = {
+  ...PACIFIC_MAP,
+  id: 'atlantic-columbus',
+  missionId: 'columbus',
+  title: 'Christopher Columbus: First Voyage (1492–1493)',
+  // Just out of Palos de la Frontera, bound for the Canaries
+  startLat: 36.75, startLon: 352.55,
+  startHeading: 3.93, // ≈ 225°, southwest
+  startDayOfYear: 215, // 3 August 1492
+};
+
+export const COLUMBUS_LANDFALLS = [
+  { id: 'la-gomera', name: 'San Sebastián, La Gomera', lat: 28.09, lon: 342.89, voyage: 1, year: 1492,
+    clue: 'Run southwest to the Canary Islands (~28° N, 17° W) to repair the Pinta\'s rudder and take on water.',
+    notes: 'Columbus refitted at La Gomera for a month. On 6 September 1492 he sailed due west along 28° N, trusting the trade winds to carry him to Asia.' },
+  { id: 'guanahani', name: 'Guanahani (San Salvador)', lat: 24.05, lon: 285.47, voyage: 1, year: 1492,
+    clue: 'Sail west along your latitude. After 33 days at sea, land was sighted near 24° N, 74.5° W.',
+    notes: 'At 2 a.m. on 12 October 1492 Rodrigo de Triana on the Pinta cried "¡Tierra!". The Lucayan Taíno called the island Guanahani.' },
+  { id: 'rum-cay', name: 'Santa María de la Concepción', lat: 23.67, lon: 285.15, voyage: 1, year: 1492,
+    clue: 'Taíno guides point to more islands to the southwest. Find the next one near 23.7° N.',
+    notes: 'Columbus named each island for a saint or a monarch as he worked through the Bahamas, asking everywhere for gold.' },
+  { id: 'cuba', name: 'Bariay Bay, Cuba', lat: 21.08, lon: 284.03, voyage: 1, year: 1492,
+    clue: 'The Taíno speak of a great land called "Colba" to the south (~21° N, 76° W).',
+    notes: 'Columbus reached Cuba on 28 October 1492 and believed it was part of the Asian mainland, perhaps Cathay.' },
+  { id: 'mole-st-nicolas', name: 'Môle Saint-Nicolas, Hispaniola', lat: 19.80, lon: 286.62, voyage: 1, year: 1492,
+    clue: 'Cross the Windward Passage east from Cuba to a large mountainous island (~19.8° N, 73.4° W).',
+    notes: 'Columbus named the island La Española, "the Spanish Island", on 6 December 1492.' },
+  { id: 'la-navidad', name: 'La Navidad', lat: 19.74, lon: 287.88, voyage: 1, year: 1492,
+    clue: 'Follow the north coast of Hispaniola east. Beware the reefs near 19.7° N, 72.1° W on Christmas Eve.',
+    notes: 'The Santa María ran aground on Christmas night 1492. Her timbers built La Navidad, where 39 men stayed behind; none survived.' },
+  { id: 'samana', name: 'Samaná Bay', lat: 19.20, lon: 290.60, voyage: 1, year: 1493,
+    clue: 'Sail to the eastern end of Hispaniola (~19.2° N, 69.4° W) before turning for home.',
+    notes: 'The only armed clash of the voyage happened here with the Ciguayo people. Columbus called it the Gulf of Arrows.' },
+  { id: 'azores', name: 'Santa Maria, Azores', lat: 36.95, lon: 334.90, voyage: 1, year: 1493,
+    clue: 'Head north to the westerlies, then run east for home. A storm drives you to the Azores (~37° N, 25° W).',
+    notes: 'After a terrible February storm the crew went ashore barefoot to give thanks, and the Portuguese governor briefly arrested them.' },
+  { id: 'lisbon', name: 'Lisbon', lat: 38.69, lon: 350.79, voyage: 1, year: 1493,
+    clue: 'Another storm forces you into the mouth of the Tagus, near 38.7° N, 9.2° W.',
+    notes: 'Columbus met King João II of Portugal, then sailed on to Palos, arriving on 15 March 1493 to a hero\'s welcome.' },
+];
+
+export const COLUMBUS_REGIONS = [
+  { id: 'canaries', name: 'Canary Islands', minLat: 27.5, maxLat: 29.5, minLon: 341.5, maxLon: 346.5, need: 0.45 },
+  { id: 'bahamas', name: 'The Bahamas', minLat: 22.5, maxLat: 25.6, minLon: 283.5, maxLon: 287.0, need: 0.35 },
+  { id: 'cuba-north', name: 'North Coast of Cuba', minLat: 20.5, maxLat: 23.3, minLon: 279.0, maxLon: 285.5, need: 0.35 },
+  { id: 'hispaniola', name: 'North Coast of Hispaniola', minLat: 19.1, maxLat: 20.2, minLon: 286.0, maxLon: 291.5, need: 0.4 },
+];
+
+// HMS Wager (1740–1742): part of Anson's squadron, wrecked off Patagonia after rounding Cape Horn.
+// The survivors split up; this route follows Bulkeley's longboat back through the Strait of Magellan.
+export const WAGER_THEATER = {
+  ...PACIFIC_MAP,
+  id: 'atlantic-wager',
+  missionId: 'wager',
+  title: 'HMS Wager: Anson\'s Squadron (1740–1742)',
+  // In the Channel off the Isle of Wight, as Anson's squadron sailed from St Helens
+  startLat: 50.45, startLon: 358.75,
+  startHeading: 4.1, // ≈ 235°, down-Channel
+  startDayOfYear: 261, // 18 September 1740
+};
+
+export const WAGER_LANDFALLS = [
+  { id: 'madeira', name: 'Funchal, Madeira', lat: 32.64, lon: 343.09, voyage: 1, year: 1740,
+    clue: 'Clear the Channel and run south to Madeira (~32.6° N, 16.9° W) for wine and water.',
+    notes: 'Anson\'s six warships and two supply ships reached Madeira after a slow 40-day passage. The Wager was a converted merchantman, crammed with stores and invalid soldiers.' },
+  { id: 'st-catherine', name: 'St Catherine\'s Island, Brazil', lat: -27.60, lon: 311.50, voyage: 1, year: 1740,
+    clue: 'Cross the equator and find the Portuguese island of Santa Catarina off Brazil (~27.6° S, 48.5° W).',
+    notes: 'The squadron rested here for a month. Fever and scurvy had already begun to kill the crews.' },
+  { id: 'wager-san-julian', name: 'Port San Julián, Patagonia', lat: -49.30, lon: 292.30, voyage: 1, year: 1741,
+    clue: 'Run south down the coast of Patagonia to the bay Magellan and Drake used (~49.3° S).',
+    notes: 'The last anchorage before the Horn. Anson ordered his captains to rendezvous in the Pacific if the squadron was scattered.' },
+  { id: 'le-maire', name: 'Strait of Le Maire', lat: -54.80, lon: 295.10, voyage: 1, year: 1741,
+    clue: 'Pass between Tierra del Fuego and Staten Island (~54.8° S, 64.9° W) to reach the Horn.',
+    notes: 'The squadron shot through the strait on 7 March 1741 in fine weather. It was the last calm they would see for weeks.' },
+  { id: 'wager-horn', name: 'Cape Horn', lat: -55.98, lon: 292.73, voyage: 1, year: 1741,
+    clue: 'Fight west around Cape Horn (~56° S, 67.3° W) against the westerlies and the current.',
+    notes: 'For two months the ships beat against gales and mountainous seas. Dead reckoning failed: Anson turned north believing he was clear of land, and nearly hit it.' },
+  { id: 'wager-island', name: 'Wager Island (the wreck)', lat: -47.68, lon: 285.05, voyage: 1, year: 1741,
+    clue: 'Separated from the squadron, Captain Cheap heads north for the rendezvous. Land is closer than he thinks (~47.7° S, 75° W).',
+    notes: 'On 14 May 1741 the Wager struck rocks in the Gulf of Penas. The castaways fought hunger and each other; the crew mutinied against Captain Cheap.' },
+  { id: 'wager-pilar', name: 'Cape Pilar (Strait of Magellan)', lat: -52.72, lon: 285.32, voyage: 1, year: 1741,
+    clue: 'Gunner Bulkeley takes the longboat Speedwell south to the western mouth of the Strait of Magellan (~52.7° S).',
+    notes: 'Eighty-one men crammed into a 36-foot boat to sail home the long way round. Byron and Cheap stayed behind and reached Chiloé.' },
+  { id: 'wager-virgins', name: 'Cape Virgins', lat: -52.33, lon: 291.65, voyage: 1, year: 1741,
+    clue: 'Work east through the Strait and out into the Atlantic at Cape Virgins (~52.3° S, 68.4° W).',
+    notes: 'Starving men were left ashore along the way when the boat could no longer carry them.' },
+  { id: 'rio-grande', name: 'Rio Grande, Brazil', lat: -31.85, lon: 307.60, voyage: 1, year: 1742,
+    clue: 'Run north up the coast to a Portuguese settlement near 32° S, 52.4° W.',
+    notes: 'On 28 January 1742 thirty survivors reached Rio Grande after 3,000 miles in an open boat, one of the great feats of seamanship. Back in England, the court martial that followed changed naval law.' },
+];
+
+export const WAGER_REGIONS = [
+  { id: 'brazil', name: 'Coast of Brazil', minLat: -30.0, maxLat: -22.0, minLon: 310.0, maxLon: 316.0, need: 0.35 },
+  { id: 'wager-patagonia', name: 'Patagonian Coast', minLat: -52.0, maxLat: -40.0, minLon: 291.0, maxLon: 298.5, need: 0.4 },
+  { id: 'fuego', name: 'Tierra del Fuego & Cape Horn', minLat: -56.2, maxLat: -53.5, minLon: 290.0, maxLon: 297.0, need: 0.3 },
+  { id: 'penas', name: 'Gulf of Penas', minLat: -49.5, maxLat: -45.5, minLon: 284.0, maxLon: 286.6, need: 0.3 },
+];
+
 export const MISSIONS = {
   cook: { id: 'cook', theater: PACIFIC_THEATER, landfalls: null, regions: null, label: "COOK'S VOYAGES", saveKey: 'meridian_sail_pacific_v2' },
-  drake: { id: 'drake', theater: DRAKE_THEATER, landfalls: DRAKE_LANDFALLS, regions: DRAKE_REGIONS, label: "DRAKE'S RAID", saveKey: 'meridian_sail_drake_v1' },
+  drake: { id: 'drake', theater: DRAKE_THEATER, landfalls: DRAKE_LANDFALLS, regions: DRAKE_REGIONS, label: "DRAKE'S RAID", saveKey: 'meridian_sail_drake_v1',
+    intro: 'June 1578: the Golden Hind sails for Patagonia. Open the Chart for your orders.' },
+  columbus: { id: 'columbus', theater: COLUMBUS_THEATER, landfalls: COLUMBUS_LANDFALLS, regions: COLUMBUS_REGIONS, label: 'COLUMBUS 1492', saveKey: 'meridian_sail_columbus_v1',
+    intro: 'August 1492: the Santa María, Pinta and Niña leave Palos for the Indies. Open the Chart for your orders.' },
+  wager: { id: 'wager', theater: WAGER_THEATER, landfalls: WAGER_LANDFALLS, regions: WAGER_REGIONS, label: 'HMS WAGER', saveKey: 'meridian_sail_wager_v1',
+    intro: 'September 1740: Anson\'s squadron sails to raid Spain\'s Pacific empire, and the Wager is its weakest ship. Open the Chart for your orders.' },
 };
 
 // Rumoured islands for free exploration on the real-world map, shared by every mission.
@@ -193,6 +310,18 @@ export const RUMORS = [
   { id: 'falklands', name: 'Falkland Islands', lat: -51.70, lon: 300.50, rumorLat: -51.0, rumorLon: 301.8,
     rumor: 'Windswept islands lie off Patagonia, east of the Strait of Magellan.',
     notes: 'Sighted by English and Dutch navigators in the 1590s; later disputed between Britain, France and Spain.' },
+  { id: 'bermuda', name: 'Bermuda', lat: 32.32, lon: 295.24, rumorLat: 33.0, rumorLon: 296.4,
+    rumor: 'The "Isle of Devils": a reef-ringed island far out in the western Atlantic.',
+    notes: 'Shipwrecked colonists bound for Virginia were stranded here in 1609, a tale that inspired Shakespeare\'s The Tempest.' },
+  { id: 'cape-verde', name: 'Cape Verde Islands', lat: 15.00, lon: 336.40, rumorLat: 15.8, rumorLon: 335.4,
+    rumor: 'Portuguese islands off Africa where ships bound south take on water and goats.',
+    notes: 'Columbus sailed from here on his third voyage in 1498. The islands were a stop on every Portuguese route to India.' },
+  { id: 'noronha', name: 'Fernando de Noronha', lat: -3.85, lon: 327.58, rumorLat: -3.2, rumorLon: 328.6,
+    rumor: 'A small island with a tall rock spire lies off the shoulder of Brazil.',
+    notes: 'Darwin visited in 1832 on the Beagle. Its peak was a landmark for ships crossing the equator.' },
+  { id: 'tristan', name: 'Tristan da Cunha', lat: -37.10, lon: 347.70, rumorLat: -36.4, rumorLon: 346.6,
+    rumor: 'A volcanic island in the empty South Atlantic, far from any coast.',
+    notes: 'The most remote inhabited island in the world, sighted by the Portuguese in 1506.' },
 ];
 
 // Piecewise wind bands for the Pacific: vectors are where the wind blows TO, in knots.
@@ -251,7 +380,12 @@ export function getPacificCurrent(lat, lon) {
   uEast += 0.55 * band(-58, -38, 5);    // West Wind Drift (east)
   uEast += 0.4 * band(38, 50);          // North Pacific Drift (east)
   if (lon < 157 && lat > -38 && lat < -14) vNorth -= 0.9;  // East Australian Current
-  if (lon > 228 && lat > 18 && lat < 48) vNorth -= 0.5;    // California Current
+  if (lon > 228 && lon < 250 && lat > 18 && lat < 48) vNorth -= 0.5;    // California Current
+  // Atlantic
+  if (lon > 278 && lon < 292 && lat > 24 && lat < 38) { uEast += 0.5; vNorth += 0.9; } // Gulf Stream
+  if (lon > 335 && lat > 14 && lat < 40) vNorth -= 0.5;                                 // Canary Current
+  if (lon > 310 && lon < 322 && lat > -36 && lat < -10) vNorth -= 0.5;                  // Brazil Current
+  if (lon > 292 && lon < 302 && lat > -52 && lat < -38) vNorth += 0.4;                  // Falklands Current
   return { uEast: uEast * 1.35, vNorth: vNorth * 1.35 };
 }
 

@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261206f';
+import { createSoundEngine } from './audio.js?v=20261206g';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG,
-} from './world.js?v=20261206f';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206f';
-import { createEarthTheater } from './earth_theater.js?v=20261206f';
-import { createOcean } from './ocean.js?v=20261206f';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206f';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206f';
-import { createSextant, formatClock } from './sextant.js?v=20261206f';
-import { createSpyglass } from './spyglass.js?v=20261206f';
-import { createChart } from './chart.js?v=20261206f';
-import { createLogbook } from './logbook.js?v=20261206f';
-import { createLunarInstrument } from './lunar.js?v=20261206f';
-import { createLogLine } from './logline.js?v=20261206f';
-import { createExpedition } from './expedition.js?v=20261206f';
-import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206f';
+} from './world.js?v=20261206g';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206g';
+import { createEarthTheater } from './earth_theater.js?v=20261206g';
+import { createOcean } from './ocean.js?v=20261206g';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206g';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206g';
+import { createSextant, formatClock } from './sextant.js?v=20261206g';
+import { createSpyglass } from './spyglass.js?v=20261206g';
+import { createChart } from './chart.js?v=20261206g';
+import { createLogbook } from './logbook.js?v=20261206g';
+import { createLunarInstrument } from './lunar.js?v=20261206g';
+import { createLogLine } from './logline.js?v=20261206g';
+import { createExpedition } from './expedition.js?v=20261206g';
+import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206g';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -336,9 +336,7 @@ async function activateTheaterById(id, { restore = true } = {}) {
     clampTierToUnlocked();
     showToast(voyage.found.size
       ? `Resuming ${T.title}: ${voyage.found.size}/${LF().length} landfalls.`
-      : mission.id === 'drake'
-        ? 'June 1578: the Golden Hind sails for Patagonia. Open the Chart [Tab] for your orders.'
-        : 'Cook\'s Pacific voyage begins off Tahiti, April 1769. Open the Chart [Tab] for your orders.');
+      : mission.intro || 'Cook\'s Pacific voyage begins off Tahiti, April 1769. Open the Chart for your orders.');
   } else {
     const ok = await earthTheater.loadFromUrl(`./assets/theaters/${id}`);
     if (!ok) {
@@ -1576,7 +1574,7 @@ const TUT_STEPS = [
     title: 'Take command of the Resolution',
     touchText: 'The flagship is ready. Open the Logbook (Fleet tab) and board her, then feel the difference at full sail.',
     text: 'The flagship is ready. Open the Logbook <kbd>J</kbd> (Fleet tab) and board her, then feel the difference at full sail.',
-    why: 'You now have every tool Cook had. When she is yours you can sail the real Pacific with Cook or Drake.',
+    why: 'You now have every tool Cook had. When she is yours you can sail the real oceans with Cook, Drake, Columbus or the Wager.',
     done: () => ship.getTierIndex() >= 2,
   },
 ];

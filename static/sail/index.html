@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261206f" />
+  <link rel="stylesheet" href="css/game.css?v=20261206g" />
 </head>
 <body>
 
@@ -53,6 +53,8 @@
           <option value="fictional">Tutorial: Learn the Instruments (about 5–10 minutes)</option>
           <option value="pacific-cook">Captain Cook's Pacific Voyages, 1769–1779 (whole Pacific, real map)</option>
           <option value="pacific-drake">Francis Drake: Coast of South America, 1578–1579 (real map)</option>
+          <option value="atlantic-columbus">Christopher Columbus: First Voyage to the Americas, 1492–1493 (real map)</option>
+          <option value="atlantic-wager">HMS Wager: Cape Horn and the Wreck, 1740–1742 (real map)</option>
         </select>
       </div>
       <label class="advanced-row">
@@ -382,10 +384,12 @@
     <div class="hud-panel start-card tut-done-card">
       <span class="badge-gold"><span class="dot-sage"></span>TUTORIAL COMPLETE</span>
       <h2 class="start-title" style="font-size:2rem">You can navigate.</h2>
-      <p class="start-copy">You have measured your speed, fixed your latitude, corrected for drift, sounded a reef and charted an unknown island. Now take what you learned to the real Pacific.</p>
+      <p class="start-copy">You have measured your speed, fixed your latitude, corrected for drift, sounded a reef and charted an unknown island. Now take what you learned to the real oceans.</p>
       <div class="tut-done-actions">
         <button class="btn-primary" data-mission-theater="pacific-cook">Captain Cook's Pacific Voyages, 1769–1779</button>
         <button class="btn-primary" data-mission-theater="pacific-drake">Francis Drake: Coast of South America, 1578–1579</button>
+        <button class="btn-primary" data-mission-theater="atlantic-columbus">Christopher Columbus: First Voyage, 1492–1493</button>
+        <button class="btn-primary" data-mission-theater="atlantic-wager">HMS Wager: Cape Horn and the Wreck, 1740–1742</button>
         <button id="tut-done-stay" class="chip-btn">Keep exploring these islands</button>
       </div>
       <p class="small muted">You can switch voyages any time from Menu → Theater.</p>
@@ -435,7 +439,7 @@
     <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
   </div>
 
-  <script type="module" src="js/main.js?v=20261206f"></script>
+  <script type="module" src="js/main.js?v=20261206g"></script>
   <script>
     // If the game scripts fail to load (e.g. a stale browser cache), say so instead of leaving dead buttons
     window.addEventListener('load', () => setTimeout(() => {

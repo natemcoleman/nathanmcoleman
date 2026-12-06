@@ -2,7 +2,7 @@
 // Cook and Drake found it. All procedural (no extra downloads), built from simple shapes at a scale
 // that reads well through the spyglass.
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261206f';
+import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261206g';
 
 const M = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...opts });
 const MAT = {
@@ -179,6 +179,8 @@ const CULTURES = {
   miwok: { huts: () => coneHut(MAT.tule, 2.4, 4), count: 6, canoes: [] },
   mapuche: { huts: () => coneHut(MAT.thatchDark, 3, 4.5), count: 5, canoes: ['dugout'] },
   spanish: { huts: () => adobe(false), count: 7, canoes: ['dugout'], monument: () => adobe(true) },
+  taino: { huts: () => coneHut(MAT.thatch, 2.6, 4), count: 7, canoes: ['dugout', 'dugout', 'dugout'] },
+  kawesqar: { huts: () => coneHut(MAT.bark, 1.6, 2.2), count: 3, canoes: ['bark', 'bark'] },
 };
 
 // Which people lived at each historical landfall (none for uninhabited capes, reefs and islets).
@@ -192,6 +194,10 @@ export const LANDFALL_CULTURE = {
   nootka: 'nootka', guam: 'spanish',
   mocha: 'mapuche', valparaiso: 'spanish', arica: 'spanish', callao: 'spanish', guatulco: 'spanish',
   'new-albion': 'miwok',
+  'la-gomera': 'spanish', guanahani: 'taino', 'rum-cay': 'taino', cuba: 'taino', 'mole-st-nicolas': 'taino',
+  'la-navidad': 'taino', samana: 'taino', azores: 'spanish', lisbon: 'spanish',
+  madeira: 'spanish', 'st-catherine': 'spanish', 'wager-island': 'kawesqar', 'rio-grande': 'spanish',
+  'cape-verde': 'spanish',
 };
 
 // Fictional tutorial islands

@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261206f';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261206g';
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261206f';
+import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261206g';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -62,11 +62,23 @@ export function createEarthTheater(scene) {
       const u = (wLon + 180) / 360;
       const v = (90 - lat) / 180;
       const val = sampleRawBilinear(u, v);
-      if (val > 2.0) {
-        return Math.max(1.5, (val / 255) * manifest.maxElevM);
+      let elev = val > 2.0
+        ? Math.max(1.5, (val / 255) * manifest.maxElevM)
+        // Smooth coastal shelf apron (val 0..2 from bilinear bleed near shore)
+        : -220.0 + (val / 2.0) * 212.0;
+      // Islets the image is too coarse to show: a cone with a shallow shelf around it
+      if (manifest.islets) {
+        for (const it of manifest.islets) {
+          const dLat = lat - it.lat;
+          if (dLat > it.r * 2 || dLat < -it.r * 2) continue;
+          const dLon = (wrapLon180(lon - it.lon)) * Math.cos(it.lat * DEG2RAD);
+          const d = Math.hypot(dLat, dLon) / it.r;
+          if (d >= 2) continue;
+          const e = d < 1 ? Math.max(1.5, it.h * Math.pow(1 - d, 1.2)) : -8 - (d - 1) * 180;
+          if (e > elev) elev = e;
+        }
       }
-      // Smooth coastal shelf apron (val 0..2 from bilinear bleed near shore)
-      return -220.0 + (val / 2.0) * 212.0;
+      return elev;
     }
 
     const u = (lon - manifest.minLon) / (manifest.maxLon - manifest.minLon);

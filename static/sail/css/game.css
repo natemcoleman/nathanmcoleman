@@ -457,3 +457,6 @@ body.touch-ui:has(#spyglass-overlay:not(.hidden)) #ui-top-right { visibility: hi
 body.touch-ui:has(#sextant-overlay:not(.hidden)) #joy-zone,
 body.touch-ui:has(#lunar-overlay:not(.hidden)) #joy-zone { display: none; }
 body.touch-ui #joy-base { left: 50%; top: 55%; }
+.tut-done-actions { display: grid; grid-template-columns: 1fr 1fr; }
+.tut-done-actions .btn-primary { font-size: 13px; padding: 12px 14px; min-width: 0; }
+.tut-done-actions #tut-done-stay { grid-column: 1 / -1; }
