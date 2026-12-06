@@ -1,5 +1,5 @@
-import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261206h';
-import { SHIP_TIERS } from './ship.js?v=20261206h';
+import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261206i';
+import { SHIP_TIERS } from './ship.js?v=20261206i';
 
 const PRINCIPLES = [
   {
@@ -52,11 +52,11 @@ const PRINCIPLES = [
     summary: 'Unlike pendulum clocks ruined by rolling waves, Larcum Kendall’s K1 chronometer carried by Captain Cook kept Greenwich time across months at sea, turning every noon sight into a true 2D latitude-and-longitude fix.',
   },
   {
-    id: 'log-line',
-    title: 'The Chip Log & Knots',
-    tag: 'MEASURING SPEED',
+    id: 'signal-guns',
+    title: 'Signal Guns & Echoes',
+    tag: 'GUNS AT SEA',
     unlocked: false,
-    summary: 'A wooden board on a line knotted every 47 ft 3 in (14.4 m) was thrown astern while a 28-second sandglass ran. The number of knots that ran out was the speed in nautical miles per hour, which is why ship speed is still measured in knots. Without it, dead reckoning is only a guess.',
+    summary: 'Ships fired guns to salute a fort, to call boats back, and to keep company in fog. A navigator could even judge the distance to unseen cliffs from the echo: sound travels about 343 m a second, so an echo after 6 seconds means the shore is about 1 km away. Near a village the same roar was a threat, and it could end any chance of trade.',
   },
   {
     id: 'lunar-distance',

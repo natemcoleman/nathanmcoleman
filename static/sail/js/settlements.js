@@ -2,7 +2,7 @@
 // Cook and Drake found it. All procedural (no extra downloads), built from simple shapes at a scale
 // that reads well through the spyglass.
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261206h';
+import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261206i';
 
 const M = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...opts });
 const MAT = {
@@ -372,6 +372,16 @@ export function createRealSettlements(scene, earthTheater) {
 
   return {
     setLandfalls,
+    // The inhabited landfall nearest a position, with its people (for the signal guns)
+    nearest(lat, lon) {
+      let best = null;
+      for (const site of sites) {
+        const { dx, dz } = latLonDeltaToMeters(site.lat, site.lon, lat, lon);
+        const d = Math.hypot(dx, dz);
+        if (!best || d < best.dist) best = { id: site.id, name: site.name, culture: LANDFALL_CULTURE[site.id], dist: d };
+      }
+      return best;
+    },
     _debug: () => [...built.entries()].filter(([, b]) => b.group).map(([id, b]) => ({ id, lat: b.lat, lon: b.lon, kids: b.group.children.map((c) => ({ x: Math.round(c.position.x), y: +c.position.y.toFixed(1), z: Math.round(c.position.z), land: !!c.userData.land })) })),
     update(shipLat, shipLon, viewRange) {
       if (!earthTheater.isActive()) { root.visible = false; return; }

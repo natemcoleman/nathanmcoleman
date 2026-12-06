@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261206h" />
+  <link rel="stylesheet" href="css/game.css?v=20261206i" />
 </head>
 <body>
 
@@ -63,7 +63,7 @@
       </label>
 
       <p class="start-hint">
-        <span class="only-desktop"><kbd>W</kbd>/<kbd>S</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd> spyglass · <kbd>E</kbd> sextant · <kbd>I</kbd> instruments · <kbd>Tab</kbd> chart · <kbd>J</kbd> log · <kbd>1</kbd>–<kbd>4</kbd> time warp<br><kbd>Space</kbd> steadies or starts an instrument, <kbd>Enter</kbd> takes the reading</span>
+        <span class="only-desktop"><kbd>W</kbd>/<kbd>S</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd> spyglass · <kbd>E</kbd> sextant · <kbd>L</kbd> lead line · <kbd>G</kbd> signal gun · <kbd>Tab</kbd> chart · <kbd>J</kbd> log · <kbd>1</kbd>–<kbd>4</kbd> time warp<br><kbd>Space</kbd> steadies or starts an instrument, <kbd>Enter</kbd> takes the reading</span>
         <span class="only-touch">Left thumb steers, right buttons control sails, instruments, and warp.</span>
       </p>
       <p id="start-save-note" class="hidden save-note"></p>
@@ -95,6 +95,7 @@
         <div class="ro ro-extra"><span id="ro-gmt-label" class="ro-l">SANDGLASS</span><span id="ro-gmt" class="ro-v text-gold">00:22</span></div>
         <div class="ro ro-extra"><span class="ro-l">ALMANAC</span><span id="ro-almanac" class="ro-v text-sky">Oct 7 · 5.7°S</span></div>
         <div id="ro-trim-wrap" class="ro hidden"><span class="ro-l">YARDS <span class="muted">Z/C</span></span><span class="trim-gauge"><span id="ro-trim-band" class="trim-band"></span><span id="ro-trim-mark" class="trim-mark"></span></span></div>
+        <div id="ro-hull-wrap" class="ro hidden"><span class="ro-l">HULL</span><span id="ro-hull" class="ro-v text-sage">100%</span></div>
         <div class="ro ro-extra"><span id="ro-found-label" class="ro-l">CHARTED</span><span id="ro-found" class="ro-v text-sage">1/6</span></div>
       </div>
 
@@ -170,7 +171,8 @@
         <span><kbd>A</kbd>/<kbd>D</kbd> Helm</span>
         <span><kbd>Q</kbd> Spyglass</span>
         <span><kbd>E</kbd> Sextant</span>
-        <span><kbd>I</kbd> Instruments</span>
+        <span><kbd>L</kbd> Lead Line</span>
+        <span><kbd>G</kbd> Gun</span>
         <span><kbd>Tab</kbd> Chart</span>
         <span><kbd>J</kbd> Logbook</span>
         <span><kbd>1</kbd>–<kbd>4</kbd> Warp</span>
@@ -183,19 +185,13 @@
 
     <div id="ui-actions">
       <button id="act-kedge-btn" class="chip-btn kedge-btn hidden">Kedge Off</button>
+      <button id="act-gun-btn" class="chip-btn gun-btn">Fire Gun [G]</button>
       <div class="action-row">
         <button id="act-harbor-btn" class="chip-btn hidden">Port Drydock</button>
         <button id="act-auto-survey-btn" class="chip-btn hidden">Auto-Survey Coast</button>
         <button id="act-auto-sound-btn" class="chip-btn hidden">Auto-Sound Reefs</button>
-        <div class="instr-wrap">
-          <button id="act-instr-btn" class="chip-btn">Instruments [I]</button>
-          <div id="instr-menu" class="hud-panel instr-menu hidden">
-            <div class="mono tiny text-gold">INSTRUMENTS · <kbd>W</kbd>/<kbd>S</kbd> choose · <kbd>Enter</kbd> use</div>
-            <button id="act-lead-btn" class="instr-item" data-instr="lead"><span>Lead Line</span><span class="muted small">sound the depth</span></button>
-            <button id="act-log-btn" class="instr-item" data-instr="log"><span>Log Line</span><span class="muted small">measure your speed</span></button>
-            <button id="act-lunar-btn" class="instr-item hidden" data-instr="lunar"><span>Lunar Distance</span><span class="muted small">find Greenwich time</span></button>
-          </div>
-        </div>
+        <button id="act-lead-btn" class="chip-btn">Lead Line [L]</button>
+        <button id="act-lunar-btn" class="chip-btn hidden">Lunar [M]</button>
         <button id="act-noon-btn" class="chip-btn hidden">Warp to Noon</button>
         <button id="act-night-btn" class="chip-btn">Warp to Stars</button>
         <button id="act-trim-left" class="chip-btn only-touch trim-touch hidden">Yards ◀ (Z)</button>
@@ -431,7 +427,6 @@
     <div class="menu-item static-item"><span>Sextant Auto-Plot</span><span id="menu-autoplot-state" class="mono text-gold">0 / 2 plots</span></div>
     <div class="menu-item static-item"><span>Auto-Survey Coast</span><span id="menu-autosurvey-state" class="mono text-gold">Chart 1 isle</span></div>
     <div class="menu-item static-item"><span>Auto-Sound Reefs</span><span id="menu-autosound-state" class="mono text-gold">0 / 3 soundings</span></div>
-    <button id="menu-autolog-btn" class="menu-item"><span>Bosun Heaves the Log</span><span id="menu-autolog-state" class="mono text-gold">0 / 2 heaves</span></button>
     <div class="menu-section">Guide</div>
     <button id="menu-tut-btn" class="menu-item"><span>Replay Tutorial</span><span class="mono muted">▸</span></button>
     <button id="menu-fs-btn" class="menu-item"><span>Full Screen</span><span id="menu-fs-state" class="mono muted">OFF</span></button>
@@ -439,7 +434,7 @@
     <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
   </div>
 
-  <script type="module" src="js/main.js?v=20261206h"></script>
+  <script type="module" src="js/main.js?v=20261206i"></script>
   <script>
     // If the game scripts fail to load (e.g. a stale browser cache), say so instead of leaving dead buttons
     window.addEventListener('load', () => setTimeout(() => {

@@ -263,11 +263,14 @@ export const WAGER_REGIONS = [
 export const MISSIONS = {
   cook: { id: 'cook', theater: PACIFIC_THEATER, landfalls: null, regions: null, label: "COOK'S VOYAGES", saveKey: 'meridian_sail_pacific_v2' },
   drake: { id: 'drake', theater: DRAKE_THEATER, landfalls: DRAKE_LANDFALLS, regions: DRAKE_REGIONS, label: "DRAKE'S RAID", saveKey: 'meridian_sail_drake_v1',
-    intro: 'June 1578: the Golden Hind sails for Patagonia. Open the Chart for your orders.' },
+    intro: 'June 1578: the Golden Hind sails for Patagonia. Open the Chart for your orders.',
+    threats: { ship: 'Spanish warship', model: 'ship-pirate-large', height: 23, knots: 8.6, rate: 0.35 } },
   columbus: { id: 'columbus', theater: COLUMBUS_THEATER, landfalls: COLUMBUS_LANDFALLS, regions: COLUMBUS_REGIONS, label: 'COLUMBUS 1492', saveKey: 'meridian_sail_columbus_v1',
-    intro: 'August 1492: the Santa María, Pinta and Niña leave Palos for the Indies. Open the Chart for your orders.' },
+    intro: 'August 1492: the Santa María, Pinta and Niña leave Palos for the Indies. Open the Chart for your orders.',
+    threats: { ship: 'Portuguese caravel', model: 'ship-pirate-small', height: 15, knots: 8.0, rate: 0.12 } },
   wager: { id: 'wager', theater: WAGER_THEATER, landfalls: WAGER_LANDFALLS, regions: WAGER_REGIONS, label: 'HMS WAGER', saveKey: 'meridian_sail_wager_v1',
-    intro: 'September 1740: Anson\'s squadron sails to raid Spain\'s Pacific empire, and the Wager is its weakest ship. Open the Chart for your orders.' },
+    intro: 'September 1740: Anson\'s squadron sails to raid Spain\'s Pacific empire, and the Wager is its weakest ship. Open the Chart for your orders.',
+    threats: { ship: 'Spanish warship', model: 'ship-pirate-large', height: 23, knots: 8.4, rate: 0.3 } },
 };
 
 // Rumoured islands for free exploration on the real-world map, shared by every mission.

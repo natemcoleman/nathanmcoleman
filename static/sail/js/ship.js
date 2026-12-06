@@ -3,8 +3,8 @@ import {
   DEG2RAD, METERS_PER_DEG, ISLANDS,
   latLonDeltaToMeters, getWindAt, getCurrentAt,
   loadKenneyModel, onModelsUpdatedListeners, progressContext,
-} from './world.js?v=20261206h';
-import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206h';
+} from './world.js?v=20261206i';
+import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206i';
 
 // `furl` is how much canvas is shown: 1 = fully set, small = rolled up tight under the yard.
 export const SAIL_STATES = [
@@ -181,26 +181,14 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
     drLat: -34.28, drLon: 170.05,
     drTrack: [{ lat: -34.28, lon: 170.05 }],
     drUncertaintyDeg: 0.04, drSampleAccum: 0,
-    // Speed the navigator believes the ship is making, as a fraction of the true speed through the
-    // water. Heaving the log sets it close to 1; otherwise it is the officer's guess.
-    log: { bias: 1.06, valid: false, sailIdx: 0, windKnots: 0, heading: 0, age: 0, auto: false },
+    // Dead reckoning uses the ship's true speed through the water (the log line was removed);
+    // currents and leeway are still invisible to it.
+    log: { bias: 1, valid: true },
     // Advanced Mode: yard trim (0 = square, 0.75 rad = braced sharp up), crew strength from supplies
     advanced: false, yardTrim: 0.3, autoTrim: false, crewEff: 1, inIrons: false,
     trimOptimal: 0.3, overpressed: false, leewayDeg: 0,
   };
 
-  function guessBias() {
-    const spread = state.advanced ? 0.16 : 0.09;
-    const r = (Math.random() * 2 - 1) * spread;
-    return 1 + (Math.abs(r) < spread * 0.4 ? Math.sign(r || 1) * spread * 0.4 : r);
-  }
-  state.log.bias = guessBias();
-
-  function invalidateLog() {
-    if (!state.log.valid && state.log.age > 0) return;
-    state.log.valid = false;
-    state.log.bias = guessBias();
-  }
 
   function resetPosition(lat, lon, heading = 0.0) {
     // If requested spawn is on dry land in a real theater, nudge outward in rings to open water
@@ -230,8 +218,6 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
     state.speedKnots = 0;
     state.drTrack = [{ lat: safeLat, lon: safeLon }];
     state.drUncertaintyDeg = 0.04;
-    state.log.valid = false;
-    state.log.bias = guessBias();
   }
 
   return {
@@ -304,19 +290,6 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
       const prev = state.sailIdx;
       state.sailIdx = THREE.MathUtils.clamp(state.sailIdx + delta, 0, SAIL_STATES.length - 1);
       if (state.sailIdx !== prev) sfx.playSailTrim(state.sailIdx > prev);
-    },
-
-    // The log was hove and read `measuredKnots`. DR now uses that speed (as a ratio of true speed,
-    // so it stays right while the ship keeps the same sails, wind and point of sail).
-    recordLog(measuredKnots, { automated = false } = {}) {
-      const v = Math.max(0.3, state.speedKnots);
-      state.log.bias = THREE.MathUtils.clamp(measuredKnots / v, 0.5, 1.6);
-      state.log.valid = true;
-      state.log.age = 0;
-      state.log.sailIdx = state.sailIdx;
-      state.log.heading = state.heading;
-      state.log.windKnots = state.lastWindKnots || 10;
-      if (automated) state.log.bias = 1 + (Math.random() * 2 - 1) * 0.03;
     },
 
     setAdvanced(on) { state.advanced = !!on; },
@@ -421,15 +394,6 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
       state.speedKnots += (targetKnots - state.speedKnots) * Math.min(1, dtReal * (adv ? (targetKnots < state.speedKnots ? 0.35 : 0.9) : 2.5));
 
       state.lastWindKnots = wind.knots;
-      // Log validity: a new sail setting, a big wind change, a new point of sail, or time makes it stale.
-      state.log.age += dtSim;
-      if (state.log.valid) {
-        const hdgChange = Math.abs(Math.atan2(Math.sin(state.heading - state.log.heading), Math.cos(state.heading - state.log.heading)));
-        if (state.sailIdx !== state.log.sailIdx || hdgChange > 0.7 || state.log.age > 720
-          || Math.abs(wind.knots - state.log.windKnots) > state.log.windKnots * 0.3) {
-          invalidateLog();
-        }
-      }
       // Leeward direction (perpendicular to the heading, away from the wind)
       const windSide = Math.sin(state.heading - windFrom) >= 0 ? 1 : -1;
 

@@ -110,8 +110,42 @@ export function createSoundEngine() {
     src.start(now);
   }
 
+  // A gun: a low thump plus a noisy crack. `delay` (s) and `gain` let the same sound play as a
+  // distant gun or as an echo coming back off cliffs.
+  function playCannon(delay = 0, gain = 1, distant = false) {
+    if (!ctx || !sfxOn) return;
+    const t0 = ctx.currentTime + delay;
+    const dur = distant ? 1.6 : 1.2;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(distant ? 700 : 2400, t0);
+    lp.frequency.exponentialRampToValueAtTime(90, t0 + dur);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.linearRampToValueAtTime(0.9 * gain, t0 + 0.012);
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(lp); lp.connect(env); env.connect(sfxGain);
+    src.start(t0);
+    const osc = ctx.createOscillator(), oenv = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(distant ? 60 : 80, t0);
+    osc.frequency.exponentialRampToValueAtTime(32, t0 + 0.6);
+    oenv.gain.setValueAtTime(0.0001, t0);
+    oenv.gain.linearRampToValueAtTime(0.8 * gain, t0 + 0.01);
+    oenv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.7);
+    osc.connect(oenv); oenv.connect(sfxGain);
+    osc.start(t0); osc.stop(t0 + 0.75);
+  }
+
   return {
     init,
+    playCannon,
     isSfxOn: () => sfxOn,
     isMusicOn: () => musicOn,
     setSfxOn(v) { sfxOn = v; if (sfxGain && ctx) sfxGain.gain.setTargetAtTime(v ? 1.0 : 0.0, ctx.currentTime, 0.05); },
