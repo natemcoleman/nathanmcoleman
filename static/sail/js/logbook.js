@@ -1,5 +1,5 @@
-import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261206i';
-import { SHIP_TIERS } from './ship.js?v=20261206i';
+import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261206j';
+import { SHIP_TIERS } from './ship.js?v=20261206j';
 
 const PRINCIPLES = [
   {
@@ -141,7 +141,7 @@ export function createLogbook({ getVoyage = null, getActiveTierIndex, onSelectSh
     }
     tabFleetBtn.textContent = `Fleet & Vessels (${fleetCount}/${SHIP_TIERS.length})`;
     tabPrinciplesBtn.textContent = `Navigation Principles (${priCount}/${PRINCIPLES.length})`;
-    if (badgeBtnCount) badgeBtnCount.textContent = `Log ${priCount}/${PRINCIPLES.length}`;
+    if (badgeBtnCount) badgeBtnCount.textContent = 'Logbook';
   }
 
   function render() {

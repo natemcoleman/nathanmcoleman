@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261206i';
+import { createSoundEngine } from './audio.js?v=20261206j';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
-} from './world.js?v=20261206i';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206i';
-import { createEarthTheater } from './earth_theater.js?v=20261206i';
-import { createOcean } from './ocean.js?v=20261206i';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206i';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206i';
-import { createSextant, formatClock } from './sextant.js?v=20261206i';
-import { createSpyglass } from './spyglass.js?v=20261206i';
-import { createChart } from './chart.js?v=20261206i';
-import { createLogbook } from './logbook.js?v=20261206i';
-import { createLunarInstrument } from './lunar.js?v=20261206i';
-import { createExpedition } from './expedition.js?v=20261206i';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261206i';
-import { createGunnery } from './guns.js?v=20261206i';
+} from './world.js?v=20261206j';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206j';
+import { createEarthTheater } from './earth_theater.js?v=20261206j';
+import { createOcean } from './ocean.js?v=20261206j';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206j';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206j';
+import { createSextant, formatClock } from './sextant.js?v=20261206j';
+import { createSpyglass } from './spyglass.js?v=20261206j';
+import { createChart } from './chart.js?v=20261206j';
+import { createLogbook } from './logbook.js?v=20261206j';
+import { createLunarInstrument } from './lunar.js?v=20261206j';
+import { createExpedition } from './expedition.js?v=20261206j';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261206j';
+import { createGunnery } from './guns.js?v=20261206j';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -78,6 +78,7 @@ let ashore = false;
 let hullUiAccum = 0;
 const ADVANCED_KEY = 'meridian_sail_advanced';
 let advancedMode = false;
+let missionIntroPending = false; // voyage opening card waiting for Set Sail
 try { advancedMode = localStorage.getItem(ADVANCED_KEY) === '1'; } catch { /* ignore */ }
 const expedition = createExpedition();
 
@@ -118,6 +119,7 @@ function getVoyageView() {
 
 function syncProgressContext() {
   progressContext.mode = isPacific() ? 'pacific' : 'fictional';
+  progressContext.missionId = isPacific() ? voyage.mission.id : null;
   progressContext.landfallsFound = voyage.found.size;
   progressContext.regionsCharted = voyage.charted.size;
 }
@@ -351,10 +353,34 @@ function clampTierToUnlocked() {
   if (idx !== ship.getTierIndex()) ship.setTier(idx);
 }
 
+// Opening card for a voyage: who you are, and one clear first goal
+const missionIntroEl = document.getElementById('mission-intro');
+function openMissionIntro(mission) {
+  const first = mission.landfalls?.[0];
+  const card = mission.introCard || {
+    tag: mission.label,
+    title: mission.theater.title,
+    body: (mission.intro || '').replace(/\s*Open the Chart for your orders\.?/, ''),
+    goal: first ? `Your first goal: ${first.name}. ${first.clue} Set sail and steer for it; your orders stay in the card at the top right.` : '',
+  };
+  document.getElementById('mi-tag').innerHTML = `<span class="dot-sage"></span>${card.tag}`;
+  document.getElementById('mi-title').textContent = card.title;
+  document.getElementById('mi-body').textContent = card.body;
+  const keys = isTouchUI() ? ' (Sail + sets sail; drag in the bottom-left corner to steer)' : ' (W sets sail; A and D steer)';
+  document.getElementById('mi-goal').textContent = card.goal + keys;
+  setWarp(1);
+  // Picked on the start screen: show it once the player presses Set Sail
+  if (started) missionIntroEl.classList.remove('hidden'); else missionIntroPending = true;
+}
+const isMissionIntroOpen = () => !missionIntroEl.classList.contains('hidden');
+document.getElementById('mi-go').addEventListener('click', () => missionIntroEl.classList.add('hidden'));
+document.getElementById('mi-chart').addEventListener('click', () => { missionIntroEl.classList.add('hidden'); chart.open(ship.state); });
+
 async function activateTheaterById(id, { restore = true } = {}) {
   stopAutoTask();
   chart.clearAll();
   voyage.active = false;
+  missionIntroPending = false;
   if (id === 'fictional') {
     guns.setThreat(null);
     earthTheater.clear();
@@ -397,9 +423,10 @@ async function activateTheaterById(id, { restore = true } = {}) {
     if (restore) loadPacificSave();
     syncProgressContext();
     clampTierToUnlocked();
-    showToast(voyage.found.size
-      ? `Resuming ${T.title}: ${voyage.found.size}/${LF().length} landfalls.`
-      : mission.intro || 'Cook\'s Pacific voyage begins off Tahiti, April 1769. Open the Chart for your orders.');
+    // Cook sailed the Endeavour from the start
+    if (mission.startTier && ship.getTierIndex() < mission.startTier) ship.setTier(mission.startTier);
+    if (voyage.found.size) showToast(`Resuming ${T.title}: ${voyage.found.size}/${LF().length} landfalls.`);
+    else openMissionIntro(mission);
   } else {
     const ok = await earthTheater.loadFromUrl(`./assets/theaters/${id}`);
     if (!ok) {
@@ -672,6 +699,7 @@ function setAdvancedMode(on) {
   ship.setAdvanced(advancedMode);
   try { localStorage.setItem(ADVANCED_KEY, advancedMode ? '1' : '0'); } catch { /* ignore */ }
   document.getElementById('advanced-toggle').checked = advancedMode;
+  if (advancedMode) document.querySelector('.advanced-details')?.setAttribute('open', '');
   document.getElementById('stores-bar').classList.toggle('hidden', !advancedMode);
   document.getElementById('ro-trim-wrap').classList.toggle('hidden', !advancedMode);
   document.getElementById('menu-autotrim-btn').classList.toggle('hidden', !advancedMode);
@@ -1488,7 +1516,9 @@ function distToIsland(id) {
 }
 const TUT_STEPS = [
   {
+    key: 'sail',
     title: 'Make sail',
+    holdNoon: true,
     touchText: 'Tap <b>Sail +</b> twice to set full sail, then steer by dragging in the bottom-left corner.',
     touchWhy: 'Sails are your engine: Sail + sets more canvas, Sail − takes it in. Take them all in to stop.',
     text: 'Press <kbd>W</kbd> twice to set full sail, then steer with <kbd>A</kbd>/<kbd>D</kbd>.',
@@ -1496,21 +1526,25 @@ const TUT_STEPS = [
     done: () => ship.state.sailIdx === 2 && ship.state.speedKnots > 2,
   },
   {
+    key: 'noon',
     title: 'Find your latitude: the noon sight',
     touchText: 'Tap the sextant button (top right), then follow the steps at the top of the screen: <b>1</b> tap <b>Sun Shade</b>, <b>2</b> drag up or down on the lens until the Sun\'s lower edge touches the horizon line, <b>3</b> hold <b>Brace</b> and tap <b>Mark Sight</b>. Then plot it on the chart.',
     text: 'Press <kbd>E</kbd> for the sextant, then follow the steps at the top of the screen: <b>1</b> flip down the Sun Shade (<kbd>F</kbd>), <b>2</b> move the arm with <kbd>W</kbd>/<kbd>S</kbd> until the Sun\'s lower edge touches the horizon line, <b>3</b> hold <kbd>Space</kbd> to steady yourself and press <kbd>Enter</kbd>. Then plot it on the chart.',
     why: 'At local noon the Sun is at its highest. Its height, with the almanac\'s declination, gives your latitude exactly. Without the shade the Sun would blind you.',
     done: () => tutFlags.has('sight'),
+    holdNoon: true,
     enter: () => { if (Math.abs(getLocalSolarHours(gmtHours, ship.state.lon) - 12) > 0.6) warpToLocalNoon(); },
   },
   {
+    key: 'drift',
     title: 'See the drift',
-    touchText: 'Open the chart (map button, top right). Compare your dead-reckoning track with the fix you just plotted.',
-    text: 'Open the chart with <kbd>Tab</kbd>. Compare your dead-reckoning track with the fix you just plotted.',
+    touchText: 'Open the chart (map button, top right). Compare "your best guess" (the dashed track) with the gold line you just plotted.',
+    text: 'Open the chart with <kbd>Tab</kbd>. Compare "your best guess" (the dashed track) with the gold line you just plotted.',
     why: 'Hidden ocean currents carry the ship off course, and dead reckoning can\'t see them. Every fix snaps your reckoning back to the truth. That is why navigators took sights every day.',
     done: () => tutFlags.has('chart'),
   },
   {
+    key: 'lunar',
     title: 'Find your longitude: a lunar distance',
     touchText: 'Tap <b>More → Lunar</b>. Drag on the lens (fine-tune with ±0.5′) until the Sun\'s edge just touches the Moon\'s bright edge, mark it, then Work the Lunar and plot it.',
     advanced: true,
@@ -1519,6 +1553,7 @@ const TUT_STEPS = [
     done: () => tutFlags.has('lunar'),
   },
   {
+    key: 'voyage',
     title: 'Sail to Mount Solitude',
     touchText: 'Mount Solitude lies at 32.2° S, 172.3° E, to the north-east. Steer about 040° and tap <b>WARP</b> (bottom right) to speed up time. Check the chart on the way.',
     text: 'Mount Solitude lies at 32.2° S, 172.3° E, to the north-east. Steer about 040° and speed up time with <kbd>2</kbd> or <kbd>3</kbd> (<kbd>1</kbd> is normal speed). Check the chart [Tab] on the way.',
@@ -1527,6 +1562,7 @@ const TUT_STEPS = [
     enter: () => { if (timeWarp < 10) setWarp(10); },
   },
   {
+    key: 'sound',
     title: 'Sound the approach',
     touchText: 'Tap WARP until it reads 1× and, as you close the island, tap <b>More → Lead Line</b> to sound the depth.',
     text: 'Slow down (<kbd>1</kbd> for normal time) and, as you close the island, cast the lead line with <kbd>L</kbd> to sound the depth.',
@@ -1535,6 +1571,7 @@ const TUT_STEPS = [
     enter: () => setWarp(1),
   },
   {
+    key: 'survey',
     title: 'Chart the island',
     touchText: 'Tap the spyglass button (top right), drag to aim at the peak and tap <b>Mark Bearing</b>. Sail along the coast and take a second bearing from somewhere else.',
     text: 'Press <kbd>Q</kbd> for the spyglass, centre the peak and press <kbd>Enter</kbd> to take a bearing. Sail along the coast and take a second bearing from somewhere else.',
@@ -1542,6 +1579,7 @@ const TUT_STEPS = [
     done: () => ISLANDS.find((i) => i.id === 'mt-solitude').charted,
   },
   {
+    key: 'board',
     title: 'Board a bigger ship',
     touchText: 'The bark Endeavour is yours. Open the Logbook (book button, top right): the Fleet tab lists your ships. Take command of her.',
     text: 'The bark Endeavour is yours. Open the Logbook <kbd>J</kbd>: the Fleet tab lists your ships. Take command of her.',
@@ -1549,14 +1587,17 @@ const TUT_STEPS = [
     done: () => ship.getTierIndex() >= 1,
   },
   {
+    key: 'chrono',
     title: 'A full fix with the chronometer',
     touchText: 'Charting the island earned you Kendall\'s K1 chronometer. Take another noon sight with the sextant: this time it gives latitude and longitude at once.',
     text: 'Charting the island earned you Kendall\'s K1 chronometer. Take another noon sight [E]: this time it gives latitude and longitude at once.',
     why: 'A clock that keeps Greenwich time at sea turns every noon sight into a full position. It replaced the lunar distance, which took hours of arithmetic.',
     done: () => tutFlags.has('chrono-fix'),
+    holdNoon: true,
     enter: () => { if (Math.abs(getLocalSolarHours(gmtHours, ship.state.lon) - 12) > 0.6) showToast('Press "Warp to Noon" (or wait) for the next noon sight.'); },
   },
   {
+    key: 'flagship',
     title: 'Take command of the Resolution',
     touchText: 'The flagship is ready. Open the Logbook (Fleet tab) and board her, then feel the difference at full sail.',
     text: 'The flagship is ready. Open the Logbook <kbd>J</kbd> (Fleet tab) and board her, then feel the difference at full sail.',
@@ -1580,7 +1621,17 @@ function checkTutorial() {
     saveProgress();
   }
 }
+// Tutorial: each control appears only once a lesson introduces it (data-tut-from="<step key>")
+function applyTutorialReveal() {
+  const inTut = isTutorialActive();
+  document.querySelectorAll('[data-tut-from]').forEach((el) => {
+    const k = el.dataset.tutFrom;
+    const idx = k === 'never' ? Infinity : TUT_STEPS.findIndex((st) => st.key === k);
+    el.classList.toggle('tut-locked', inTut && tutStep < idx);
+  });
+}
 function updateTutorial() {
+  applyTutorialReveal();
   const hud = document.getElementById('tut-hud');
   const pips = hud.querySelectorAll('.tut-pip');
   if (isPacific()) {
@@ -1595,8 +1646,8 @@ function updateTutorial() {
       ? `${label} · LANDFALL ${voyage.found.size + 1}/${total}${voyage.mission.id === 'cook' ? ` · VOYAGE ${next.voyage}` : ` · ${next.year}`}`
       : `${label} · ALL ${total} LANDFALLS`;
     document.getElementById('tut-title').textContent = next ? next.name : 'Mission complete';
-    document.getElementById('tut-text').textContent = next
-      ? next.clue
+    document.getElementById('tut-text').innerHTML = next
+      ? `${next.clue}<span class="tut-why">Sail close to it to make landfall. ${isTouchUI() ? 'The Chart' : 'The Chart (<kbd>Tab</kbd>)'} shows where you are.</span>`
       : 'Every landfall is on your chart. Chase the rumoured islands (dotted circles on the chart) and keep surveying coastlines.';
     return;
   }
@@ -1605,7 +1656,7 @@ function updateTutorial() {
   if (!isTutorialActive()) { hud.classList.add('hidden'); return; }
   hud.classList.remove('hidden');
   const step = TUT_STEPS[tutStep];
-  if (tutEnteredStep !== tutStep) { tutEnteredStep = tutStep; if (started) step.enter?.(); }
+  if (tutEnteredStep !== tutStep) { tutEnteredStep = tutStep; hud.classList.add('expanded'); if (started) step.enter?.(); }
   const shown = TUT_STEPS.filter((st) => !tutStepSkipped(st));
   document.getElementById('tut-step').textContent = `TUTORIAL · STEP ${shown.indexOf(step) + 1} OF ${shown.length}`;
   document.getElementById('tut-title').textContent = step.title;
@@ -1638,8 +1689,8 @@ function isAutoSoundUnlocked() { return manualSoundingsDone >= 3; }
 function updateProgressionUI() {
   const chrono = isChronometerUnlocked();
   const alm = formatAlmanacDate(dayOfYear);
-  document.getElementById('ro-gmt-label').textContent = chrono ? 'CHRONO GMT' : 'SANDGLASS';
-  document.getElementById('ro-almanac').textContent = alm.shortLabel;
+  document.getElementById('ro-gmt-label').textContent = chrono ? 'GREENWICH' : 'GREENWICH ≈';
+  document.getElementById('ro-almanac').textContent = alm.dateStr;
   document.getElementById('menu-season-state').textContent = `${alm.dateStr} (${alm.decStr})`;
   document.getElementById('menu-chrono-state').textContent = chrono ? 'K1 Chronometer' : 'Sandglass (Drifts)';
   document.getElementById('menu-vessel-state').textContent = ship.getTier().name;
@@ -1660,7 +1711,12 @@ document.getElementById('start-btn').addEventListener('click', () => {
   updateTutorial();
   updateProgressionUI();
   logbook.refreshCounts();
-  showToast(isTouchUI() ? 'Fair winds! Tap Sail + to raise sails.' : 'Fair winds! Press W to raise sails.');
+  if (missionIntroPending && isPacific() && !voyage.found.size) {
+    missionIntroPending = false;
+    missionIntroEl.classList.remove('hidden');
+  } else {
+    showToast(isTouchUI() ? 'Fair winds! Tap Sail + to raise sails.' : 'Fair winds! Press W to raise sails.');
+  }
 });
 
 const roSpeed = document.getElementById('ro-speed');
@@ -1711,13 +1767,20 @@ function animate(now) {
   const dtReal = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
-  const paused = !started || chart.isOpen() || logbook.isOpen();
+  const paused = !started || chart.isOpen() || logbook.isOpen() || isMissionIntroOpen();
   const sextantClockMult = sextant.getNoonTrackMultiplier(lastSky.sun);
   const simMult = paused ? 0 : (sextant.isActive() ? sextantClockMult : lunar.isActive() ? 1 : timeWarp);
   const dtSim = dtReal * simMult;
 
   waveTime += dtReal * (timeWarp > 1 && !paused ? 1.8 : 1.0);
   gmtHours += dtSim / 120;
+  // Tutorial noon sights: the Sun waits at its peak until the learner has taken the sight
+  const holdNoon = started && isTutorialActive() && !!TUT_STEPS[tutStep]?.holdNoon;
+  if (holdNoon) {
+    const local = getLocalSolarHours(gmtHours, ship.state.lon);
+    if (local > 11.98 && local < 13) gmtHours -= local - 11.98;
+  }
+  sextant.setNoonHeld(holdNoon);
   if (gmtHours >= 24) {
     gmtHours -= 24;
     dayOfYear = (dayOfYear % 365) + 1;
@@ -1908,7 +1971,7 @@ function animate(now) {
       roFoundLabel.textContent = 'SURVEYED';
       roFound.textContent = `${getFogPercent(fogGrid)}%`;
     } else {
-      roFoundLabel.textContent = 'CHARTED';
+      roFoundLabel.textContent = 'ISLANDS CHARTED';
       const chartedCount = ISLANDS.filter((i) => i.charted).length;
       roFound.textContent = `${chartedCount}/${ISLANDS.length}`;
     }
@@ -1927,12 +1990,12 @@ function animate(now) {
       : advancedMode && ashore
         ? 'AT ANCHOR · BOATS ASHORE'
       : nearNoon
-        ? 'NOON SIGHT READY'
+        ? 'NOON: TIME FOR A SUN SIGHT'
         : isNight
-          ? 'STAR SIGHT READY'
+          ? 'NIGHT: TIME FOR A STAR SIGHT'
           : timeWarp > 1 ? `WARP ×${timeWarp}` : tier.name.toUpperCase();
 
-    actHarborBtn.classList.toggle('hidden', !isNearPortEndeavour() || inFirstPersonOptic || chart.isOpen() || !!autoTask);
+    actHarborBtn.classList.toggle('hidden', !isNearPortEndeavour() || !SHIP_TIERS.some((t, i) => i > ship.getTierIndex() && t.isUnlocked(ISLANDS)) || inFirstPersonOptic || chart.isOpen() || !!autoTask);
     actNoonBtn.classList.toggle('hidden', nearNoon || inFirstPersonOptic || chart.isOpen() || !!autoTask);
     actNightBtn.classList.toggle('hidden', isNight || inFirstPersonOptic || chart.isOpen() || !!autoTask);
 

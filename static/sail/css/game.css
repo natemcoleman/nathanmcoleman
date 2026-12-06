@@ -359,7 +359,7 @@ body.touch-ui .autosurvey-pill { padding: 5px 9px; }
 /* Top-right: smaller icon buttons */
 body.touch-ui #ui-top-right { top: calc(var(--sa-t) + 6px); right: calc(var(--sa-r) + 6px); gap: 5px; }
 body.touch-ui .ui-round-btn { height: 36px; min-width: 36px; padding: 0 9px; }
-body.touch-ui .ui-round-label { display: none; }
+body.touch-ui .ui-round-label { display: inline; font-size: 10.5px; }
 
 /* Tutorial / orders card: one line until tapped */
 body.touch-ui #mission-slot { top: calc(var(--sa-t) + 48px); right: calc(var(--sa-r) + 6px); left: auto; width: min(300px, calc(100vw - 12px)); }
@@ -465,3 +465,25 @@ body.touch-ui #joy-base { left: 50%; top: 55%; }
 .sex-status kbd { font-size: 10px; }
 @keyframes nudge-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(244, 213, 141, 0); } 40% { box-shadow: 0 0 0 6px rgba(244, 213, 141, 0.55); } }
 .nudge { animation: nudge-pulse 0.5s ease-out 3; border-color: var(--gold) !important; }
+.advanced-details { margin: 8px 0 4px; }
+.advanced-details summary { cursor: pointer; font-size: 12.5px; color: #94a3b8; }
+.advanced-details[open] summary { color: #cbd5e1; }
+
+/* Tutorial: controls appear only once a lesson has introduced them */
+.tut-locked { display: none !important; }
+
+.sex-plain { margin: 8px 0 6px; font-size: 14px; line-height: 1.5; color: #e2e8f0; }
+.sex-how { margin: 4px 0 6px; }
+.sex-how summary { cursor: pointer; font-size: 12.5px; color: #94a3b8; margin-bottom: 6px; }
+/* While an instrument is up, its own panel gives the steps: hide the lesson card and unrelated buttons */
+body:has(#sextant-overlay:not(.hidden)) #mission-slot,
+body:has(#lunar-overlay:not(.hidden)) #mission-slot,
+body:has(#spyglass-overlay:not(.hidden)) #mission-slot,
+body:has(#sextant-overlay:not(.hidden)) #key-hints,
+body:has(#lunar-overlay:not(.hidden)) #key-hints,
+body:has(#sextant-overlay:not(.hidden)) #act-gun-btn,
+body:has(#lunar-overlay:not(.hidden)) #act-gun-btn,
+body:has(#spyglass-overlay:not(.hidden)) #act-gun-btn,
+body:has(#sextant-overlay:not(.hidden)) .action-row,
+body:has(#lunar-overlay:not(.hidden)) .action-row { visibility: hidden; }
+.mi-goal { border-left: 3px solid #f4d58d; padding-left: 10px; color: #f1f5f9; }

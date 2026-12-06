@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261206i" />
+  <link rel="stylesheet" href="css/game.css?v=20261206j" />
 </head>
 <body>
 
@@ -36,36 +36,32 @@
   <div id="start-overlay" class="overlay-backdrop">
     <div class="hud-panel start-card">
       <div class="start-top">
-        <span class="badge-gold"><span class="dot-sage"></span>ROYAL SOCIETY EXPEDITION · 1769</span>
-        <span id="asset-badge" class="mono muted small">Procedural Cutter</span>
+        <span class="badge-gold"><span class="dot-sage"></span>THE AGE OF SAIL · 1492–1779</span>
       </div>
       <h1 class="start-title">Meridian</h1>
       <p class="start-copy">
-        Navigate the South Pacific using an 18th-century mariner's instruments.
-        Account for <strong class="text-gold">seasonal solar declination</strong> with your Brass Sextant,
-        solve longitude with the <strong class="text-sky">Marine Chronometer</strong>, triangulate coastlines,
-        and sail real-world NASA topography theaters.
+        Sail with Captain Cook and the great explorers, and find your way across the ocean
+        the way their navigators did: by the Sun, the stars and a good clock.
       </p>
 
       <div class="theater-picker-row">
-        <label for="theater-select" class="mono tiny text-sage">THEATER</label>
+        <label for="theater-select" class="mono tiny text-sage">VOYAGE</label>
         <select id="theater-select" class="theater-select">
-          <option value="fictional">Tutorial: Learn the Instruments (about 5–10 minutes)</option>
-          <option value="pacific-cook">Captain Cook's Pacific Voyages, 1769–1779 (whole Pacific, real map)</option>
-          <option value="pacific-drake">Francis Drake: Coast of South America, 1578–1579 (real map)</option>
-          <option value="atlantic-columbus">Christopher Columbus: First Voyage to the Americas, 1492–1493 (real map)</option>
-          <option value="atlantic-wager">HMS Wager: Cape Horn and the Wreck, 1740–1742 (real map)</option>
+          <option value="fictional">Start here: learn to navigate (about 10 minutes)</option>
+          <option value="pacific-cook">Captain Cook's Pacific Voyages, 1769–1779</option>
+          <option value="pacific-drake">Francis Drake: Coast of South America, 1578–1579</option>
+          <option value="atlantic-columbus">Christopher Columbus: First Voyage to the Americas, 1492–1493</option>
+          <option value="atlantic-wager">HMS Wager: Cape Horn and the Wreck, 1740–1742</option>
         </select>
       </div>
-      <label class="advanced-row">
-        <input id="advanced-toggle" type="checkbox" />
-        <span><strong class="text-gold">Advanced Mode</strong> · trim the yards, tack through the wind, allow for leeway, and keep the crew supplied with water, food and fresh fruit.</span>
-      </label>
-
-      <p class="start-hint">
-        <span class="only-desktop"><kbd>W</kbd>/<kbd>S</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd> spyglass · <kbd>E</kbd> sextant · <kbd>L</kbd> lead line · <kbd>G</kbd> signal gun · <kbd>Tab</kbd> chart · <kbd>J</kbd> log · <kbd>1</kbd>–<kbd>4</kbd> time warp<br><kbd>Space</kbd> steadies or starts an instrument, <kbd>Enter</kbd> takes the reading</span>
-        <span class="only-touch">Left thumb steers, right buttons control sails, instruments, and warp.</span>
-      </p>
+      <details class="advanced-details">
+        <summary>More options</summary>
+        <label class="advanced-row">
+          <input id="advanced-toggle" type="checkbox" />
+          <span><strong class="text-gold">Advanced Mode</strong> · for experienced players: trim the yards, tack through the wind, allow for leeway, and keep the crew supplied with water, food and fresh fruit.</span>
+        </label>
+      </details>
+      <p class="start-hint only-touch">Left thumb steers, right buttons control sails, instruments, and warp.</p>
       <p id="start-save-note" class="hidden save-note"></p>
       <div class="start-actions">
         <button id="start-btn" class="btn-primary">Set Sail</button>
@@ -90,13 +86,13 @@
 
       <div class="hud-panel readouts-bar">
         <div class="ro"><span class="ro-l">SPEED</span><span id="ro-speed" class="ro-v">0.0 kt</span></div>
-        <div class="ro"><span class="ro-l">HDG</span><span id="ro-hdg" class="ro-v">000°</span></div>
-        <div class="ro"><span class="ro-l">LOCAL SUN</span><span id="ro-clock" class="ro-v">11:42</span></div>
-        <div class="ro ro-extra"><span id="ro-gmt-label" class="ro-l">SANDGLASS</span><span id="ro-gmt" class="ro-v text-gold">00:22</span></div>
-        <div class="ro ro-extra"><span class="ro-l">ALMANAC</span><span id="ro-almanac" class="ro-v text-sky">Oct 7 · 5.7°S</span></div>
+        <div class="ro"><span class="ro-l">HEADING</span><span id="ro-hdg" class="ro-v">000°</span></div>
+        <div class="ro"><span class="ro-l">SUN TIME</span><span id="ro-clock" class="ro-v">11:42</span></div>
+        <div class="ro ro-extra" data-tut-from="chrono" title="Greenwich time, which you need for longitude. The sandglass drifts; the chronometer keeps true time."><span id="ro-gmt-label" class="ro-l">GREENWICH ≈</span><span id="ro-gmt" class="ro-v text-gold">00:22</span></div>
+        <div class="ro ro-extra" data-tut-from="chrono"><span class="ro-l">DATE</span><span id="ro-almanac" class="ro-v text-sky">Oct 7 · 5.7°S</span></div>
         <div id="ro-trim-wrap" class="ro hidden"><span class="ro-l">YARDS <span class="muted">Z/C</span></span><span class="trim-gauge"><span id="ro-trim-band" class="trim-band"></span><span id="ro-trim-mark" class="trim-mark"></span></span></div>
         <div id="ro-hull-wrap" class="ro hidden"><span class="ro-l">HULL</span><span id="ro-hull" class="ro-v text-sage">100%</span></div>
-        <div class="ro ro-extra"><span id="ro-found-label" class="ro-l">CHARTED</span><span id="ro-found" class="ro-v text-sage">1/6</span></div>
+        <div class="ro ro-extra" data-tut-from="survey"><span id="ro-found-label" class="ro-l">ISLANDS CHARTED</span><span id="ro-found" class="ro-v text-sage">1/6</span></div>
       </div>
 
       <div id="stores-bar" class="hud-panel readouts-bar stores-bar hidden">
@@ -133,25 +129,25 @@
     </div>
 
     <div id="ui-top-right">
-      <button id="log-btn" class="hud-panel ui-round-btn" title="Captain's Log [J]">
+      <button id="log-btn" data-tut-from="board" class="hud-panel ui-round-btn" title="Captain's Log [J]">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
           <path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 016.5 18H20v3H6.5A2.5 2.5 0 014 20.5z"/>
         </svg>
         <span id="log-btn-count" class="ui-round-label text-sage">Log</span>
       </button>
-      <button id="spyglass-btn" class="hud-panel ui-round-btn accent-sky" title="Spyglass [Q]">
+      <button id="spyglass-btn" data-tut-from="survey" class="hud-panel ui-round-btn accent-sky" title="Spyglass [Q]">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
           <circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/>
         </svg>
         <span class="ui-round-label">Spyglass</span>
       </button>
-      <button id="chart-btn" class="hud-panel ui-round-btn" title="Chart Table [Tab]">
+      <button id="chart-btn" data-tut-from="noon" class="hud-panel ui-round-btn" title="Chart Table [Tab]">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
           <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z"/><path d="M9 4v14M15 6v14"/>
         </svg>
         <span class="ui-round-label">Chart</span>
       </button>
-      <button id="sextant-btn" class="hud-panel ui-round-btn accent-gold" title="Raise Sextant [E]">
+      <button id="sextant-btn" data-tut-from="noon" class="hud-panel ui-round-btn accent-gold" title="Raise Sextant [E]">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
           <path d="M5 19L19 5M12 5a12 12 0 0 1 7 14"/><circle cx="12" cy="12" r="2"/>
         </svg>
@@ -169,13 +165,13 @@
       <div id="key-hints" class="hud-panel key-hints">
         <span><kbd>W</kbd>/<kbd>S</kbd> Sails (<span id="hint-sail">FURLED</span>)</span>
         <span><kbd>A</kbd>/<kbd>D</kbd> Helm</span>
-        <span><kbd>Q</kbd> Spyglass</span>
-        <span><kbd>E</kbd> Sextant</span>
-        <span><kbd>L</kbd> Lead Line</span>
-        <span><kbd>G</kbd> Gun</span>
-        <span><kbd>Tab</kbd> Chart</span>
-        <span><kbd>J</kbd> Logbook</span>
-        <span><kbd>1</kbd>–<kbd>4</kbd> Warp</span>
+        <span data-tut-from="survey"><kbd>Q</kbd> Spyglass</span>
+        <span data-tut-from="noon"><kbd>E</kbd> Sextant</span>
+        <span data-tut-from="sound"><kbd>L</kbd> Lead Line</span>
+        <span data-tut-from="never"><kbd>G</kbd> Gun</span>
+        <span data-tut-from="noon"><kbd>Tab</kbd> Chart</span>
+        <span data-tut-from="board"><kbd>J</kbd> Logbook</span>
+        <span data-tut-from="voyage"><kbd>1</kbd>–<kbd>4</kbd> Warp</span>
       </div>
     </div>
 
@@ -185,15 +181,15 @@
 
     <div id="ui-actions">
       <button id="act-kedge-btn" class="chip-btn kedge-btn hidden">Kedge Off</button>
-      <button id="act-gun-btn" class="chip-btn gun-btn">Fire Gun [G]</button>
+      <button id="act-gun-btn" data-tut-from="never" class="chip-btn gun-btn">Fire Gun [G]</button>
       <div class="action-row">
-        <button id="act-harbor-btn" class="chip-btn hidden">Port Drydock</button>
+        <button id="act-harbor-btn" data-tut-from="board" class="chip-btn hidden">New Ship Ready: Board Her</button>
         <button id="act-auto-survey-btn" class="chip-btn hidden">Auto-Survey Coast</button>
         <button id="act-auto-sound-btn" class="chip-btn hidden">Auto-Sound Reefs</button>
-        <button id="act-lead-btn" class="chip-btn">Lead Line [L]</button>
+        <button id="act-lead-btn" data-tut-from="sound" class="chip-btn">Lead Line [L]</button>
         <button id="act-lunar-btn" class="chip-btn hidden">Lunar [M]</button>
-        <button id="act-noon-btn" class="chip-btn hidden">Warp to Noon</button>
-        <button id="act-night-btn" class="chip-btn">Warp to Stars</button>
+        <button id="act-noon-btn" data-tut-from="chrono" class="chip-btn hidden">Warp to Noon</button>
+        <button id="act-night-btn" data-tut-from="chrono" class="chip-btn">Warp to Stars</button>
         <button id="act-trim-left" class="chip-btn only-touch trim-touch hidden">Yards ◀ (Z)</button>
         <button id="act-trim-right" class="chip-btn only-touch trim-touch hidden">Yards ▶ (C)</button>
       </div>
@@ -202,7 +198,7 @@
         <button id="act-sail-down" class="chip-btn sail-btn">Sail −</button>
         <button id="act-sail-up" class="chip-btn sail-btn">Sail +</button>
       </div>
-      <div id="warp-strip" class="hud-panel warp-strip">
+      <div id="warp-strip" data-tut-from="voyage" class="hud-panel warp-strip">
         <span class="mono tiny muted">WARP<span class="only-desktop"> <kbd>1</kbd>–<kbd>4</kbd></span></span>
         <button class="warp-btn on" data-warp="1" title="Key 1">1×</button>
         <button class="warp-btn" data-warp="10" title="Key 2">10×</button>
@@ -283,7 +279,7 @@
     <div class="sex-controls hud-panel">
       <div class="sex-meter-col">
         <div class="sex-row">
-          <span class="mono tiny muted">INDEX ANGLE (H₀)</span>
+          <span class="mono tiny muted">SEXTANT ARM</span>
           <span id="sex-angle-val" class="mono text-gold bold">45.0°</span>
         </div>
         <input id="sex-slider" type="range" min="2" max="89" step="0.1" value="45" class="brass-slider" />
@@ -296,7 +292,7 @@
 
       <div class="sex-brace-col">
         <div class="sex-row">
-          <span class="mono tiny muted">STANCE STEADINESS</span>
+          <span class="mono tiny muted">STEADINESS</span>
           <span id="sex-sway-label" class="mono tiny text-sage">HOLD SPACE</span>
         </div>
         <div class="bar-track"><div id="sex-brace-bar" class="bar-fill-sage" style="width:100%"></div></div>
@@ -313,18 +309,22 @@
           <span id="sex-result-badge" class="mono tiny text-sage">NOON SIGHT CAPTURED</span>
           <h3 id="sex-result-lat" class="sex-result-title">34.5° S · 170.0° E</h3>
         </div>
-        <span id="sex-zenith-pill" class="badge-gold">ZENITH DIST: 28.8°</span>
+        <span id="sex-zenith-pill" class="badge-gold hidden">ZENITH DIST: 28.8°</span>
       </div>
-      <div class="diagram-box">
-        <svg id="earth-diagram-svg" viewBox="0 0 360 155" width="100%" height="145"></svg>
-        <div id="diagram-caption" class="diagram-caption"></div>
-      </div>
-      <div id="sex-formula" class="sex-formula mono"></div>
+      <p id="sex-plain" class="sex-plain"></p>
+      <details class="sex-how">
+        <summary>How this works</summary>
+        <div class="diagram-box">
+          <svg id="earth-diagram-svg" viewBox="0 0 360 155" width="100%" height="145"></svg>
+          <div id="diagram-caption" class="diagram-caption"></div>
+        </div>
+        <div id="sex-formula" class="sex-formula mono"></div>
+      </details>
       <p id="sex-quality-note" class="sex-quality"></p>
       <div class="sex-result-actions">
         <button id="sex-retake-btn" class="chip-btn">Retake</button>
         <button id="sex-plot-manual-btn" class="btn-primary small-btn">Step Off with Dividers</button>
-        <button id="sex-plot-auto-btn" class="btn-sage small-btn hidden">Auto-Plot Fix</button>
+        <button id="sex-plot-auto-btn" class="btn-sage small-btn hidden">Plot It for Me</button>
       </div>
     </div>
   </div>
@@ -334,7 +334,7 @@
     <div class="hud-panel chart-shell">
       <div class="chart-header">
         <div>
-          <span id="chart-theater-tag" class="mono tiny text-gold">NAUTICAL CHART · SOUTH PACIFIC THEATER</span>
+          <span id="chart-theater-tag" class="mono tiny text-gold">NAUTICAL CHART · SOUTH PACIFIC</span>
           <h2 class="chart-title">Captain's Chart Table</h2>
         </div>
         <div class="chart-tools">
@@ -350,7 +350,7 @@
       </div>
       <div class="chart-canvas-wrap"><canvas id="chart-canvas"></canvas></div>
       <div id="chart-status-bar" class="chart-footer mono small">
-        <span>Gold lines = Celestial Fixes · Blue rays = Spyglass Bearings · Numbers = Fathom soundings</span>
+        <span>Gold lines = positions from the Sun and stars · Blue lines = spyglass bearings · Numbers = depth in fathoms</span>
         <span id="chart-cursor-coords" class="text-gold">--</span>
       </div>
     </div>
@@ -380,7 +380,7 @@
     <div class="hud-panel start-card tut-done-card">
       <span class="badge-gold"><span class="dot-sage"></span>TUTORIAL COMPLETE</span>
       <h2 class="start-title" style="font-size:2rem">You can navigate.</h2>
-      <p class="start-copy">You have measured your speed, fixed your latitude, corrected for drift, sounded a reef and charted an unknown island. Now take what you learned to the real oceans.</p>
+      <p class="start-copy">You have found your latitude by the Sun, seen how currents push you off course, sounded a reef, charted an unknown island and fixed your longitude with a chronometer. Now take what you learned to the real oceans.</p>
       <div class="tut-done-actions">
         <button class="btn-primary" data-mission-theater="pacific-cook">Captain Cook's Pacific Voyages, 1769–1779</button>
         <button class="btn-primary" data-mission-theater="pacific-drake">Francis Drake: Coast of South America, 1578–1579</button>
@@ -388,7 +388,21 @@
         <button class="btn-primary" data-mission-theater="atlantic-wager">HMS Wager: Cape Horn and the Wreck, 1740–1742</button>
         <button id="tut-done-stay" class="chip-btn">Keep exploring these islands</button>
       </div>
-      <p class="small muted">You can switch voyages any time from Menu → Theater.</p>
+      <p class="small muted">You can switch voyages any time from the Menu (☰, top right).</p>
+    </div>
+  </div>
+
+  <!-- VOYAGE OPENING: one clear first goal -->
+  <div id="mission-intro" class="overlay-backdrop hidden">
+    <div class="hud-panel start-card" style="max-width:520px">
+      <span id="mi-tag" class="badge-gold"><span class="dot-sage"></span>A NEW VOYAGE</span>
+      <h2 id="mi-title" class="start-title" style="font-size:1.7rem"></h2>
+      <p id="mi-body" class="start-copy"></p>
+      <p id="mi-goal" class="start-copy mi-goal"></p>
+      <div class="start-actions">
+        <button id="mi-go" class="btn-primary">Make Sail</button>
+        <button id="mi-chart" class="btn-secondary">Open the Chart</button>
+      </div>
     </div>
   </div>
 
@@ -407,13 +421,12 @@
   <div id="menu-sheet" class="hud-panel hidden">
     <div class="menu-head">
       <div>
-        <div class="mono tiny text-gold">MERIDIAN · REAL THEATERS</div>
-        <div class="small muted">Almanac, Chronometer &amp; NASA Maps</div>
+        <div class="mono tiny text-gold">MERIDIAN · MENU</div>
       </div>
       <button id="menu-close-btn" class="btn-mini">✕</button>
     </div>
-    <div class="menu-section">Theater &amp; Almanac</div>
-    <button id="menu-theater-btn" class="menu-item"><span>Theater</span><span id="menu-theater-state" class="mono text-sky">South Pacific</span></button>
+    <div class="menu-section">Voyage</div>
+    <button id="menu-theater-btn" class="menu-item"><span>Change Voyage</span><span id="menu-theater-state" class="mono text-sky">South Pacific</span></button>
     <button id="menu-season-btn" class="menu-item"><span>Advance Season (+30d)</span><span id="menu-season-state" class="mono text-gold">Oct 7 (5.7°S)</span></button>
     <div class="menu-section">Vessel &amp; Instruments</div>
     <button id="menu-fleet-btn" class="menu-item"><span>Active Vessel</span><span id="menu-vessel-state" class="mono text-sky">Survey Cutter</span></button>
@@ -434,7 +447,7 @@
     <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
   </div>
 
-  <script type="module" src="js/main.js?v=20261206i"></script>
+  <script type="module" src="js/main.js?v=20261206j"></script>
   <script>
     // If the game scripts fail to load (e.g. a stale browser cache), say so instead of leaving dead buttons
     window.addEventListener('load', () => setTimeout(() => {

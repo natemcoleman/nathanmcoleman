@@ -3,8 +3,8 @@ import {
   DEG2RAD, METERS_PER_DEG, ISLANDS,
   latLonDeltaToMeters, getWindAt, getCurrentAt,
   loadKenneyModel, onModelsUpdatedListeners, progressContext,
-} from './world.js?v=20261206i';
-import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206i';
+} from './world.js?v=20261206j';
+import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206j';
 
 // `furl` is how much canvas is shown: 1 = fully set, small = rolled up tight under the yard.
 export const SAIL_STATES = [
@@ -38,9 +38,9 @@ export const SHIP_TIERS = [
     swayMult: 0.70,
     fogRadiusDeg: 0.85,
     spyglassRange: 14500,
-    unlockText: 'Chart 2 islands (1 new landfall) · Pacific: make 3 landfalls',
+    unlockText: 'Chart 2 islands (1 new landfall) · Cook: yours from the start · other voyages: make 3 landfalls',
     isUnlocked: (islands) => (progressContext.mode === 'pacific'
-      ? progressContext.landfallsFound >= 3
+      ? progressContext.missionId === 'cook' || progressContext.landfallsFound >= 3
       : islands.filter((i) => i.charted).length >= 2),
     desc: 'Sturdy flat-floored bark modeled on HMS Endeavour. Carries more canvas on broad reaches and cuts sextant deck sway by 30%.',
   },

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261206i';
+import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261206j';
 
 export function formatClock(hours) {
   const norm = ((hours % 24) + 24) % 24;
@@ -87,6 +87,8 @@ function renderCurvedEarthDiagram(svgEl, captionEl, sight) {
 }
 
 export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpToNoon, onClose }) {
+  let noonHeld = false;
+  const plainEl = document.getElementById('sex-plain');
   const overlay = document.getElementById('sextant-overlay');
   const whiteoutEl = document.getElementById('whiteout-overlay');
   const modeTag = document.getElementById('sex-mode-tag');
@@ -200,11 +202,13 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
     sunDisk.classList.toggle('hidden', isNight);
     starDisk.classList.toggle('hidden', !isNight);
     modeTag.textContent = isNight
-      ? `BRASS SEXTANT · NIGHT STAR SIGHT (${sun.poleStar.name.toUpperCase()})`
+      ? `SEXTANT · STAR SIGHT (${sun.poleStar.name.toUpperCase()})`
       : hasChronometer
-        ? 'BRASS SEXTANT + CHRONOMETER · FULL 2D MERIDIAN FIX'
-        : 'BRASS SEXTANT · NOON MERIDIAN SIGHT (LATITUDE ONLY)';
+        ? 'SEXTANT + CHRONOMETER · NOON SIGHT FOR A FULL POSITION'
+        : 'SEXTANT · NOON SIGHT FOR LATITUDE';
 
+    const slip = document.getElementById('sex-almanac-slip');
+    if (slip) slip.textContent = isNight ? '' : `ALMANAC: today the Sun stands overhead at ${formatLat(sun.decDeg ?? 0)}`;
     applyShadeVisuals(isNight);
     resultCard.classList.add('hidden');
     overlay.classList.remove('hidden');
@@ -287,28 +291,30 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
         `Latitude = δ ${northSun ? '−' : '+'} z = ${formatLat(measuredLat)}`;
 
       if (hasChronometer) {
-        resultBadge.textContent = 'CHRONOMETER + SEXTANT 2D FIX';
+        resultBadge.textContent = 'YOUR POSITION FROM THE NOON SUN AND THE CHRONOMETER';
         resultLat.textContent = `${formatLat(measuredLat)} · ${formatLon(measuredLon)}`;
+        plainEl.innerHTML = `The Sun's height at noon gives your latitude (how far south or north you are). The chronometer says it is ${formatClock(lastGmtHours)} at Greenwich while it is noon here, and that time difference gives your longitude. Together they put you on the chart.`;
         zenithPill.textContent = `GMT ${formatClock(lastGmtHours)} → ${formatLon(measuredLon)}`;
         formulaEl.textContent =
           `${latLine}\n` +
           `Chronometer GMT ${formatClock(lastGmtHours)} vs Local Sun ${formatClock(lastSun.localHours)}: ` +
           `${deltaHours.toFixed(2)} h × 15°/h = ${measuredLon.toFixed(1)}° E of Greenwich (${formatLon(measuredLon)})`;
       } else {
-        resultBadge.textContent = 'SOLAR MERIDIAN SIGHT (LATITUDE)';
-        resultLat.textContent = formatLat(measuredLat);
+        resultBadge.textContent = 'YOUR LATITUDE FROM THE NOON SUN';
+        resultLat.textContent = `You are at ${formatLat(measuredLat).replace(/S$/, 'South').replace(/N$/, 'North')}`;
+        plainEl.innerHTML = `The higher the noon Sun, the closer you are to where it stands overhead today. That tells you how far ${measuredLat < 0 ? 'south' : 'north'} you are, but not how far east or west: for that you need a clock that keeps Greenwich time.`;
         zenithPill.textContent = `z = ${zenithDist.toFixed(1)}° · δ = ${decStr}`;
         formulaEl.textContent =
           `${latLine}\n` +
           `Longitude: needs the Marine Chronometer`;
       }
 
-      if (absErr < 0.35) qualityEl.textContent = 'Crisp shaded horizon kiss! Accurate within ±0.3°.';
-      else if (absErr < 1.1) qualityEl.textContent = 'Fair sight — slight swell drift. Hold Space to steady the deck.';
-      else qualityEl.textContent = 'Rough sight — Sun limb was off the horizon line. You can plot or retake.';
+      if (absErr < 0.35) qualityEl.textContent = 'A good, sharp sight.';
+      else if (absErr < 1.1) qualityEl.textContent = 'A fair sight: the deck was moving a little. Holding Space steadies you.';
+      else qualityEl.textContent = 'A rough sight: the Sun was not quite on the horizon line. You can plot it anyway or take it again.';
       const minsFromNoon = Math.round(Math.abs(lastSun.localHours - 12) * 60);
       if (minsFromNoon > 12) {
-        qualityEl.textContent += ` Taken ${minsFromNoon} min from local noon: the Sun was below its peak, so this latitude may be off. Retake closer to 12:00 for a true meridian altitude.`;
+        qualityEl.textContent += ` It was ${minsFromNoon} minutes from noon, so the Sun was lower than its peak and this latitude may be a little off.`;
       }
     } else {
       const pole = lastSun.poleStar;
@@ -329,8 +335,9 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
         isStarSight: true,
         hasChronometer: false,
       };
-      resultBadge.textContent = 'NIGHT POLE STAR SIGHT';
-      resultLat.textContent = `${latMag.toFixed(1)}° ${pole.isSouth ? 'S' : 'N'}`;
+      resultBadge.textContent = 'YOUR LATITUDE FROM THE STARS';
+      resultLat.textContent = `You are at ${latMag.toFixed(1)}° ${pole.isSouth ? 'South' : 'North'}`;
+      plainEl.innerHTML = `The height of the celestial pole above the horizon equals your latitude, so a star sight tells you how far ${pole.isSouth ? 'south' : 'north'} you are.`;
       zenithPill.textContent = `POLE ALT: ${measuredAlt.toFixed(1)}°`;
       formulaEl.textContent =
         `Target: ${pole.name} (South Celestial Pole)\n` +
@@ -338,8 +345,8 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
         `Pole Altitude = Latitude → ${latMag.toFixed(1)}° ${pole.isSouth ? 'South' : 'North'}`;
 
       qualityEl.textContent = absErr < 0.45
-        ? 'Clean star sight! Night fixes work any hour the sky is clear.'
-        : 'Slight swell wobble on the star — hold Space to steady your stance.';
+        ? 'A good, sharp sight.'
+        : 'A fair sight: the deck was moving a little. Holding Space steadies you.';
     }
 
     sfx.playShipBell(false);
@@ -347,8 +354,8 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
 
     autoBtn.classList.toggle('hidden', manualPlotsDone < 2);
     manualBtn.textContent = manualPlotsDone < 2
-      ? `Step Off with Dividers (${manualPlotsDone}/2 to unlock Auto)`
-      : 'Plot with Dividers';
+      ? 'Plot It on the Chart'
+      : 'Plot It Myself';
     resultCard.classList.remove('hidden');
   }
 
@@ -391,6 +398,8 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
   return {
     isActive: () => active,
     open, close, adjustAngle, markSight, setBracing: setBrace, toggleShade,
+
+    setNoonHeld(v) { noonHeld = !!v; },
 
     getNoonTrackMultiplier(sun) {
       if (!active || !resultCard.classList.contains('hidden')) return 1;
@@ -455,6 +464,8 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
             say(`<b>Step 2:</b> it is ${formatClock(sun.localHours)} local time. A latitude sight is taken at noon: tap <b>Warp to 11:45</b>.`);
           } else if (Math.abs(offDeg) > 0.6) {
             say(`<b>Step 3:</b> the Sun is ${Math.abs(offDeg).toFixed(1)}° ${offDeg > 0 ? 'above' : 'below'} the horizon line: ${armHint} until its lower edge just touches the line.`);
+          } else if (noonHeld && sun.localHours > 11.9) {
+            say(`<b>Mark now!</b> It is noon and the Sun is at its highest. ${K('Hold <kbd>Space</kbd> to steady, then press <kbd>Enter</kbd>', 'Hold <b>Brace</b>, then tap <b>Mark Sight</b>')}.`);
           } else if (isDipping) {
             say(`<b>Mark now!</b> The Sun has passed its noon peak (${formatClock(sun.localHours)}). ${K('Hold <kbd>Space</kbd> to steady, then press <kbd>Enter</kbd>', 'Hold <b>Brace</b>, then tap <b>Mark Sight</b>')}.`);
           } else {

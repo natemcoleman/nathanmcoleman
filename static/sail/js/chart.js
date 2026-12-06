@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261206i';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261206j';
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;
@@ -167,10 +167,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       dividerLon = shipState.drLon;
       const spanDeg = Math.max(34, Math.abs(targetLat - anchorLat) + 10);
       pxPerDeg = Math.max(12, Math.min(34, (wrap.clientHeight * 0.78) / spanDeg));
-      const anchorName = pendingSight.isStarSight
-        ? 'Equator (0°)'
-        : `Solar Parallel (${Math.abs(anchorLat).toFixed(1)}°${anchorLat >= 0 ? 'N' : 'S'})`;
-      plotTargetEl.textContent = `Step 1: Dividers pinned at ${anchorName}. Stretch until span = ${pendingSight.zenithDist.toFixed(1)}°, then click to ink Latitude!`;
+      plotTargetEl.textContent = latPlotHint(null);
     } else {
       camLat = shipState.drLat;
       camLon = shipState.drLon;
@@ -185,6 +182,24 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     wrap.classList.remove('plotting');
     plotBanner.classList.add('hidden');
     modal.classList.add('hidden');
+  }
+
+  // Plain-language guidance for drawing the latitude line with the dividers
+  function latPlotHint(lat) {
+    const anchorLat = pendingSight.isStarSight ? 0 : (pendingSight.decDeg || 0);
+    const from = pendingSight.isStarSight ? 'the Equator (red line)' : 'the orange "Sun overhead" line';
+    const target = `${pendingSight.zenithDist.toFixed(1)}°`;
+    const intro = `Your dividers are pinned on ${from}. Open them ${target} toward ${pendingSight.measuredLat < anchorLat ? 'the bottom (south)' : 'the top (north)'} of the chart, then click to draw your latitude line.`;
+    if (lat === null || lat === undefined) return intro;
+    const span = Math.abs(lat - anchorLat);
+    const rightSide = pendingSight.measuredLat <= anchorLat ? lat <= anchorLat : lat >= anchorLat;
+    if (!rightSide) return `Wrong side of the line: move ${pendingSight.measuredLat < anchorLat ? 'down (south)' : 'up (north)'}.`;
+    const off = span - pendingSight.zenithDist;
+    if (Math.abs(off) <= 0.85) return 'That\'s it: click to draw your latitude line.';
+    const further = off < 0;
+    const towardSouth = pendingSight.measuredLat < anchorLat;
+    const dir = further === towardSouth ? 'down' : 'up';
+    return `Dividers open ${span.toFixed(1)}° of ${target}: move ${dir} ${Math.abs(off).toFixed(1)}°, then click.`;
   }
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -206,7 +221,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
             pxPerDeg = 42;
             const dirStr = pendingSight.measuredLon < 180 ? 'west' : 'east';
             const deltaDeg = Math.abs(pendingSight.measuredLon - 180).toFixed(1);
-            plotTargetEl.textContent = `Step 2 (Chronometer): Dividers pinned at the 180° meridian. Stretch ${deltaDeg}° ${dirStr} to ${formatLon(pendingSight.measuredLon)} and click!`;
+            plotTargetEl.textContent = `Latitude drawn. Now longitude: move the pointer ${deltaDeg}° ${dirStr} of the 180° line, to ${formatLon(pendingSight.measuredLon)}, and click.`;
           } else {
             const sight = pendingSight;
             pendingSight = null;
@@ -217,7 +232,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
             onManualPlotComplete?.(sight);
           }
         } else {
-          plotTargetEl.textContent = `Divider span is ${spanDeg.toFixed(1)}° — stretch to ${pendingSight.zenithDist.toFixed(1)}° toward your hemisphere!`;
+          plotTargetEl.textContent = latPlotHint(lat);
         }
       } else if (plotStage === 'lon') {
         if (Math.abs(lon - pendingSight.measuredLon) <= 0.85) {
@@ -231,7 +246,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
           sfx.playChartInk();
           onManualPlotComplete?.(sight);
         } else {
-          plotTargetEl.textContent = `Longitude pointer is at ${formatLon(lon)} — move to ${formatLon(pendingSight.measuredLon)} and click!`;
+          plotTargetEl.textContent = `Not quite: the pointer is at ${formatLon(lon)}. Move ${lon < pendingSight.measuredLon ? 'right' : 'left'} to ${formatLon(pendingSight.measuredLon)} and click.`;
         }
       }
       return;
@@ -247,6 +262,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     const { lat, lon } = xyToLatLon(e.clientX - rect.left, e.clientY - rect.top);
     hoverLat = lat;
     hoverLon = lon;
+    if (pendingSight && plotStage === 'lat') plotTargetEl.textContent = latPlotHint(lat);
     cursorCoordsEl.textContent = `${formatLat(lat)} · ${formatLon(lon)}`;
     if (dragging) {
       camLon -= (e.clientX - lastPtr.x) / pxPerDeg;
@@ -318,6 +334,14 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     render(shipState, fogGrid, gmtHours, solarDecDeg = 0) {
       if (!openState) return;
       const w = wrap.clientWidth, h = wrap.clientHeight;
+      // Optional labels (rumours) skip any spot another label already covers
+      const usedLabels = [];
+      const labelFits = (x, y, text) => {
+        const r = { x0: x - 2, x1: x + ctx.measureText(text).width + 2, y0: y - 12, y1: y + 3 };
+        if (usedLabels.some((u) => r.x0 < u.x1 && r.x1 > u.x0 && r.y0 < u.y1 && r.y1 > u.y0)) return false;
+        usedLabels.push(r);
+        return true;
+      };
 
       ctx.fillStyle = '#d9ccb0';
       ctx.fillRect(0, 0, w, h);
@@ -355,17 +379,24 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       const latStep = pxPerDeg < 8 ? 10 : pxPerDeg < 24 ? 5 : 1;
       const lonStep = pxPerDeg < 8 ? 10 : pxPerDeg < 24 ? 5 : 2;
       ctx.font = '600 11px "JetBrains Mono", monospace';
+      let lonLabelRight = -Infinity;
       for (let lon = Math.ceil(minLon / lonStep) * lonStep; lon <= Math.ceil(maxLon); lon += lonStep) {
         const { x } = latLonToXY(camLat, lon);
         if (x < -20 || x > w + 20) continue;
+        const label = lon === 180 ? '180°' : formatLon(lon, 0).replace(' ', '');
         if (lon === 180) {
           ctx.strokeStyle = '#1e3a8a'; ctx.lineWidth = 2.0;
           ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-          ctx.fillStyle = '#1e3a8a'; ctx.fillText('180° MERIDIAN', x + 4, 15);
+          ctx.fillStyle = '#1e3a8a';
         } else {
           ctx.strokeStyle = 'rgba(55, 45, 32, 0.20)'; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-          ctx.fillStyle = '#473c2d'; ctx.fillText(formatLon(lon, 0).replace(' ', ''), x + 4, 15);
+          ctx.fillStyle = '#473c2d';
+        }
+        // Skip a label that would run into the previous one
+        if (x + 4 > lonLabelRight + 6) {
+          ctx.fillText(label, x + 4, 15);
+          lonLabelRight = x + 4 + ctx.measureText(label).width;
         }
       }
       for (let lat = Math.floor(minLat); lat <= Math.ceil(maxLat); lat++) {
@@ -458,7 +489,8 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
             const approx = latLonToXY(isl.lat, isl.lon - 0.5);
             ctx.fillStyle = 'rgba(71, 56, 38, 0.72)';
             ctx.font = 'italic 11px Inter, sans-serif';
-            ctx.fillText(`? ${isl.rumor.slice(0, 42)}…`, approx.x - 30, approx.y);
+            const short = `? ${isl.rumor.split(/,| near | sighted | reported | rumou?red /)[0].trim()}`;
+            if (labelFits(approx.x - 30, approx.y, short)) ctx.fillText(short, approx.x - 30, approx.y);
           }
         }
       }
@@ -492,7 +524,8 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
             ctx.setLineDash([]);
             ctx.fillStyle = 'rgba(71, 56, 38, 0.8)'; ctx.font = 'italic 11px Inter, sans-serif';
             const text = pxPerDeg >= 12 ? `? ${r.rumor}` : '?';
-            ctx.fillText(text.length > 70 ? `${text.slice(0, 68)}…` : text, p.x + rad + 4, p.y + 4);
+            const shown = text.length > 70 ? `${text.slice(0, 68)}…` : text;
+            if (labelFits(p.x + rad + 4, p.y + 4, shown)) ctx.fillText(shown, p.x + rad + 4, p.y + 4);
           }
         }
         for (const lf of voyage.landfalls) {
@@ -509,7 +542,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
             ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(10, pxPerDeg * 0.9), 0, Math.PI * 2); ctx.stroke();
             ctx.setLineDash([]);
             ctx.fillStyle = '#92400e'; ctx.font = 'italic 700 11px Inter, sans-serif';
-            ctx.fillText(`? Orders: ${lf.name}`, p.x + Math.max(12, pxPerDeg * 0.9) + 4, p.y + 4);
+            ctx.fillText(`Next: ${lf.name}`, p.x + Math.max(12, pxPerDeg * 0.9) + 4, p.y + 4);
           }
         }
       }
@@ -570,7 +603,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 4); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill();
       ctx.restore();
       ctx.fillStyle = '#1c1917'; ctx.font = '700 10.5px "JetBrains Mono", monospace';
-      ctx.fillText('EST. POS (DR)', drP.x + 12, drP.y - 8);
+      ctx.fillText('YOUR BEST GUESS', drP.x + 12, drP.y - 8);
 
       if (pendingSight && hoverLat !== null && hoverLon !== null) {
         if (plotStage === 'lat') {
@@ -589,7 +622,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
           ctx.fillRect(anchor.x - 108, tip.y + 8, 216, 22);
           ctx.fillStyle = '#fff'; ctx.font = '700 11px "JetBrains Mono", monospace';
           ctx.fillText(
-            onTarget ? `SPAN ${spanDeg.toFixed(1)}° — CLICK TO INK!` : `DIVIDERS: ${spanDeg.toFixed(1)}° / ${pendingSight.zenithDist.toFixed(1)}°`,
+            onTarget ? `${spanDeg.toFixed(1)}° · CLICK NOW` : `${spanDeg.toFixed(1)}° of ${pendingSight.zenithDist.toFixed(1)}°`,
             anchor.x - 98, tip.y + 23
           );
         } else if (plotStage === 'lon') {

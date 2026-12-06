@@ -4,7 +4,7 @@
 // costs you their trade. Enemy ships (Kenney pirate models) only appear in voyages that list a
 // `threats` entry: Spanish warships for Drake and the Wager, Portuguese caravels for Columbus.
 import * as THREE from 'three';
-import { METERS_PER_DEG, DEG2RAD, ISLANDS, latLonDeltaToMeters, loadKenneyModel } from './world.js?v=20261206i';
+import { METERS_PER_DEG, DEG2RAD, ISLANDS, latLonDeltaToMeters, loadKenneyModel } from './world.js?v=20261206j';
 
 const SOUND_MPS = 343;
 const RELOAD_S = 6;          // real seconds between your broadsides
@@ -33,6 +33,7 @@ export function createGunnery({ scene, sfx, ship, earthTheater, getWind, toast, 
   scene.add(smokeRoot);
   const puffs = [];
   let readyAt = 0;           // wall-clock time (ms) when the guns are loaded again
+  let sinceStart = 0;       // sim seconds since this voyage's threats were set
   let threat = null;        // { name, ship, rate }
   let enemy = null;
   let spawnAccum = 0;
@@ -133,8 +134,8 @@ export function createGunnery({ scene, sfx, ship, earthTheater, getWind, toast, 
       });
       const dir = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((brg / (Math.PI * 2)) * 8) % 8 + 8) % 8];
       toast(reason === 'alarm'
-        ? `The alarm gun brought out a ${threat.ship}! She is hull-up to the ${dir}. Run, or bring your guns to bear.`
-        : `Sail ho! A strange sail to the ${dir}. Look at her with the spyglass: she may be a ${threat.ship}.`);
+        ? `The alarm gun brought out a ${threat.ship}! She is to the ${dir}. Sail away from her, or turn side-on and fire your guns (G) when she is close.`
+        : `Sail ho! A ${threat.ship} to the ${dir}, and she may be hostile. Sail away from her, or turn side-on and fire your guns (G) when she is close.`);
       return true;
     }
     return false;
@@ -292,7 +293,7 @@ export function createGunnery({ scene, sfx, ship, earthTheater, getWind, toast, 
 
   return {
     fire,
-    setThreat(t) { threat = t || null; removeEnemy(); spawnAccum = 0; forceSpawnIn = -1; },
+    setThreat(t) { threat = t || null; removeEnemy(); spawnAccum = 0; sinceStart = 0; forceSpawnIn = -1; },
     getEnemy: () => enemy,
     getReload: () => Math.max(0, (readyAt - performance.now()) / 1000),
     spawnEnemy,
@@ -305,8 +306,9 @@ export function createGunnery({ scene, sfx, ship, earthTheater, getWind, toast, 
           if (forceSpawnIn <= 0) { forceSpawnIn = -1; spawnEnemy('alarm'); }
         }
         spawnAccum += dtSim;
-        // Roll for a strange sail every half day
-        if (spawnAccum > 1440) { spawnAccum = 0; if (Math.random() < threat.rate) spawnEnemy(); }
+        sinceStart += dtSim;
+        // Roll for a strange sail every half day, never on the voyage's first day
+        if (spawnAccum > 1440) { spawnAccum = 0; if (sinceStart > 2880 && Math.random() < threat.rate) spawnEnemy(); }
       }
       updateEnemy(dtReal, dtSim);
     },
