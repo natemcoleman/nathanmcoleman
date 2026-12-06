@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261206g';
+import { createSoundEngine } from './audio.js?v=20261206h';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG,
-} from './world.js?v=20261206g';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206g';
-import { createEarthTheater } from './earth_theater.js?v=20261206g';
-import { createOcean } from './ocean.js?v=20261206g';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206g';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206g';
-import { createSextant, formatClock } from './sextant.js?v=20261206g';
-import { createSpyglass } from './spyglass.js?v=20261206g';
-import { createChart } from './chart.js?v=20261206g';
-import { createLogbook } from './logbook.js?v=20261206g';
-import { createLunarInstrument } from './lunar.js?v=20261206g';
-import { createLogLine } from './logline.js?v=20261206g';
-import { createExpedition } from './expedition.js?v=20261206g';
-import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206g';
+} from './world.js?v=20261206h';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261206h';
+import { createEarthTheater } from './earth_theater.js?v=20261206h';
+import { createOcean } from './ocean.js?v=20261206h';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261206h';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261206h';
+import { createSextant, formatClock } from './sextant.js?v=20261206h';
+import { createSpyglass } from './spyglass.js?v=20261206h';
+import { createChart } from './chart.js?v=20261206h';
+import { createLogbook } from './logbook.js?v=20261206h';
+import { createLunarInstrument } from './lunar.js?v=20261206h';
+import { createLogLine } from './logline.js?v=20261206h';
+import { createExpedition } from './expedition.js?v=20261206h';
+import { decorateFictionalIsland, createRealSettlements } from './settlements.js?v=20261206h';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -1511,8 +1511,8 @@ const TUT_STEPS = [
   },
   {
     title: 'Find your latitude: the noon sight',
-    touchText: 'Tap the sextant button (top right). Turn on the <b>Sun Shade</b>, drag up or down on the lens until the Sun touches the horizon, hold <b>Brace</b> and tap <b>Mark Sight</b>. Then plot it.',
-    text: 'Press <kbd>E</kbd> for the sextant. Flip the sun shade <kbd>F</kbd>, bring the Sun down to touch the horizon with <kbd>W</kbd>/<kbd>S</kbd>, hold <kbd>Space</kbd> to steady yourself, and press <kbd>Enter</kbd>. Then plot it.',
+    touchText: 'Tap the sextant button (top right), then follow the steps at the top of the screen: <b>1</b> tap <b>Sun Shade</b>, <b>2</b> drag up or down on the lens until the Sun\'s lower edge touches the horizon line, <b>3</b> hold <b>Brace</b> and tap <b>Mark Sight</b>. Then plot it on the chart.',
+    text: 'Press <kbd>E</kbd> for the sextant, then follow the steps at the top of the screen: <b>1</b> flip down the Sun Shade (<kbd>F</kbd>), <b>2</b> move the arm with <kbd>W</kbd>/<kbd>S</kbd> until the Sun\'s lower edge touches the horizon line, <b>3</b> hold <kbd>Space</kbd> to steady yourself and press <kbd>Enter</kbd>. Then plot it on the chart.',
     why: 'At local noon the Sun is at its highest. Its height, with the almanac\'s declination, gives your latitude exactly. Without the shade the Sun would blind you.',
     done: () => tutFlags.has('sight'),
     enter: () => { if (Math.abs(getLocalSolarHours(gmtHours, ship.state.lon) - 12) > 0.6) warpToLocalNoon(); },

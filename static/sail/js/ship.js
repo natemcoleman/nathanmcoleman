@@ -3,8 +3,8 @@ import {
   DEG2RAD, METERS_PER_DEG, ISLANDS,
   latLonDeltaToMeters, getWindAt, getCurrentAt,
   loadKenneyModel, onModelsUpdatedListeners, progressContext,
-} from './world.js?v=20261206g';
-import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206g';
+} from './world.js?v=20261206h';
+import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261206h';
 
 // `furl` is how much canvas is shown: 1 = fully set, small = rolled up tight under the yard.
 export const SAIL_STATES = [

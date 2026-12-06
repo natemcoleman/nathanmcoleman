@@ -460,3 +460,8 @@ body.touch-ui #joy-base { left: 50%; top: 55%; }
 .tut-done-actions { display: grid; grid-template-columns: 1fr 1fr; }
 .tut-done-actions .btn-primary { font-size: 13px; padding: 12px 14px; min-width: 0; }
 .tut-done-actions #tut-done-stay { grid-column: 1 / -1; }
+/* Sextant: refusals show in coral, and the button you need pulses */
+.sex-status.sex-warn { color: #fca5a5; font-weight: 600; }
+.sex-status kbd { font-size: 10px; }
+@keyframes nudge-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(244, 213, 141, 0); } 40% { box-shadow: 0 0 0 6px rgba(244, 213, 141, 0.55); } }
+.nudge { animation: nudge-pulse 0.5s ease-out 3; border-color: var(--gold) !important; }

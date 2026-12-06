@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261206g';
+import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261206h';
 
 export function formatClock(hours) {
   const norm = ((hours % 24) + 24) % 24;
@@ -135,6 +135,22 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
   let lastSight = null;
   let manualPlotsDone = 0;
   let peakSunAltSeen = -99;
+  // A refusal ("turn on the shade first") stays on screen for a few seconds. Before, the
+  // per-frame status text overwrote it at once, so pressing Mark seemed to do nothing.
+  let holdUntil = 0;
+  const isTouch = () => document.body.classList.contains('touch-ui');
+  const K = (desktop, touch) => (isTouch() ? touch : desktop);
+  function say(html, { warn = false, hold = 0 } = {}) {
+    if (!hold && performance.now() < holdUntil) return;
+    if (hold) holdUntil = performance.now() + hold;
+    noonStatus.innerHTML = html;
+    noonStatus.classList.toggle('sex-warn', warn);
+  }
+  function nudge(el) {
+    el.classList.remove('nudge');
+    void el.offsetWidth;
+    el.classList.add('nudge');
+  }
 
   function applyShadeVisuals(isNight) {
     if (isNight) {
@@ -173,6 +189,7 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
     lastSight = null;
     stamina = 1.0;
     peakSunAltSeen = sun.altDeg;
+    holdUntil = 0;
 
     const isNight = sun.altDeg < -2;
     const targetAlt = isNight ? sun.poleStar.altDeg : (sun.altDeg > 10 ? sun.altDeg : 55);
@@ -218,16 +235,15 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
 
     if (!isNight) {
       if (!shadeOn) {
-        noonStatus.textContent = 'BLINDED BY SOLAR GLARE! Flip Sun Shade [F] first so you can safely align the Sun!';
+        say(`Not yet: looking at the Sun without the dark glass would blind you. ${K('Press <kbd>F</kbd> or tap', 'Tap')} <b>Sun Shade</b> first.`, { warn: true, hold: 4000 });
+        nudge(shadeBtn);
+        sfx.playShoalBump?.();
         return;
       }
       const noonDeltaMin = Math.abs(lastSun.localHours - 12) * 60;
-      if (lastSun.altDeg < 5) {
-        noonStatus.textContent = 'The Sun is too low! Click "Warp to 11:45" for a noon sight.';
-        return;
-      }
-      if (noonDeltaMin > 45) {
-        noonStatus.textContent = `Local Sun Time is ${formatClock(lastSun.localHours)}. Click "Warp to 11:45" to track the noon peak.`;
+      if (lastSun.altDeg < 5 || noonDeltaMin > 45) {
+        say(`Not yet: a latitude sight must be taken at local noon, and it is ${formatClock(lastSun.localHours)}. Tap <b>Warp to 11:45</b>, then follow the Sun up to its peak.`, { warn: true, hold: 4500 });
+        nudge(warpNoonBtn);
         return;
       }
 
@@ -413,25 +429,36 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
         sunDirEl.textContent = `SUN BEARING: ${Math.round(sun.azDeg)}°`;
 
         const angularDistToCenter = Math.abs((sun.altDeg + currentSwayDeg) - indexAngle);
+        const noonDeltaMin = Math.abs(sun.localHours - 12) * 60;
+        const inWindow = noonDeltaMin <= 45 && sun.altDeg >= 5;
+        warpNoonBtn.classList.toggle('hidden', inWindow);
+        if (sun.altDeg > peakSunAltSeen) peakSunAltSeen = sun.altDeg;
+        const isDipping = sun.localHours > 12.01 && (peakSunAltSeen - sun.altDeg) > 0.03;
+        // How far the Sun's lower edge sits from the horizon, ignoring the deck's sway
+        const offDeg = sun.altDeg - indexAngle;
+        const armHint = offDeg > 0
+          ? K('raise the arm (<kbd>W</kbd> or scroll up)', 'drag up on the lens')
+          : K('lower the arm (<kbd>S</kbd> or scroll down)', 'drag down on the lens');
+
         if (!shadeOn && sun.altDeg > 2 && angularDistToCenter < 12) {
           const glareIntensity = THREE.MathUtils.clamp(1.0 - (angularDistToCenter / 12), 0, 1);
           whiteoutEl.style.opacity = (Math.pow(glareIntensity, 1.3) * 0.96).toFixed(2);
-          if (resultCard.classList.contains('hidden')) {
-            noonStatus.textContent = '☀ BLINDING SOLAR GLARE! Press [F] or click "Sun Shade: OFF" to flip down the dark glass!';
-          }
         } else {
           whiteoutEl.style.opacity = '0';
-          const noonDeltaMin = Math.abs(sun.localHours - 12) * 60;
-          const inWindow = noonDeltaMin <= 45 && sun.altDeg >= 5;
-          warpNoonBtn.classList.toggle('hidden', inWindow);
+        }
 
-          if (sun.altDeg > peakSunAltSeen) peakSunAltSeen = sun.altDeg;
-          const isDipping = sun.localHours > 12.01 && (peakSunAltSeen - sun.altDeg) > 0.03;
-
-          if (resultCard.classList.contains('hidden')) {
-            if (!inWindow) noonStatus.textContent = `Local Sun Time is ${formatClock(sun.localHours)}. Click "Warp to 11:45" to watch the Sun peak at noon.`;
-            else if (isDipping) noonStatus.textContent = `THE SUN IS DIPPING (${formatClock(sun.localHours)})! It passed its noon peak — press Mark Sight [Enter]!`;
-            else noonStatus.textContent = `TRACKING NOON ARC (${formatClock(sun.localHours)}) — Keep lower limb on horizon as it climbs; mark when it peaks!`;
+        if (resultCard.classList.contains('hidden')) {
+          // One clear next step at a time: shade → noon → bring the Sun to the horizon → mark
+          if (!shadeOn) {
+            say(`<b>Step 1:</b> ${K('press <kbd>F</kbd> or tap', 'tap')} <b>Sun Shade</b> to flip down the dark glass. You can't look at the Sun without it.`);
+          } else if (!inWindow) {
+            say(`<b>Step 2:</b> it is ${formatClock(sun.localHours)} local time. A latitude sight is taken at noon: tap <b>Warp to 11:45</b>.`);
+          } else if (Math.abs(offDeg) > 0.6) {
+            say(`<b>Step 3:</b> the Sun is ${Math.abs(offDeg).toFixed(1)}° ${offDeg > 0 ? 'above' : 'below'} the horizon line: ${armHint} until its lower edge just touches the line.`);
+          } else if (isDipping) {
+            say(`<b>Mark now!</b> The Sun has passed its noon peak (${formatClock(sun.localHours)}). ${K('Hold <kbd>Space</kbd> to steady, then press <kbd>Enter</kbd>', 'Hold <b>Brace</b>, then tap <b>Mark Sight</b>')}.`);
+          } else {
+            say(`<b>Step 4:</b> the Sun is on the horizon and still climbing (${formatClock(sun.localHours)}). Keep it touching the line; mark when it stops rising. ${K('<kbd>Enter</kbd>', '<b>Mark Sight</b>')} works any time now.`);
           }
         }
       } else {
@@ -441,7 +468,7 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
         sunDirEl.textContent = `STAR BEARING: ${Math.round(sun.poleStar.azDeg)}°`;
         warpNoonBtn.classList.remove('hidden');
         if (resultCard.classList.contains('hidden')) {
-          noonStatus.textContent = `NIGHT SIGHT (${formatClock(sun.localHours)}) — Align ${sun.poleStar.name} to the horizon & press Mark Sight [Enter].`;
+          say(`NIGHT SIGHT (${formatClock(sun.localHours)}): bring ${sun.poleStar.name} down to the horizon line, then ${K('press <kbd>Enter</kbd>', 'tap <b>Mark Sight</b>')}.`);
         }
       }
 
