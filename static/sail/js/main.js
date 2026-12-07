@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261207a';
+import { createSoundEngine } from './audio.js?v=20261207c';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
-} from './world.js?v=20261207a';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261207a';
-import { createEarthTheater } from './earth_theater.js?v=20261207a';
-import { createOcean } from './ocean.js?v=20261207a';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261207a';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261207a';
-import { createSextant, formatClock } from './sextant.js?v=20261207a';
-import { createSpyglass } from './spyglass.js?v=20261207a';
-import { createChart } from './chart.js?v=20261207a';
-import { createLogbook } from './logbook.js?v=20261207a';
-import { createLunarInstrument } from './lunar.js?v=20261207a';
-import { createExpedition } from './expedition.js?v=20261207a';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261207a';
-import { createGunnery } from './guns.js?v=20261207a';
+} from './world.js?v=20261207c';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261207c';
+import { createEarthTheater } from './earth_theater.js?v=20261207c';
+import { createOcean } from './ocean.js?v=20261207c';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261207c';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261207c';
+import { createSextant, formatClock } from './sextant.js?v=20261207c';
+import { createSpyglass } from './spyglass.js?v=20261207c';
+import { createChart } from './chart.js?v=20261207c';
+import { createLogbook } from './logbook.js?v=20261207c';
+import { createLunarInstrument } from './lunar.js?v=20261207c';
+import { createExpedition } from './expedition.js?v=20261207c';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261207c';
+import { createGunnery } from './guns.js?v=20261207c';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -79,6 +79,10 @@ let hullUiAccum = 0;
 const ADVANCED_KEY = 'meridian_sail_advanced';
 let advancedMode = false;
 let missionIntroPending = false; // voyage opening card waiting for Set Sail
+// Enemy ships at sea: off unless switched on in the Menu (Nathan's choice, Dec 2026)
+const ENEMIES_KEY = 'meridian_enemy_ships';
+let enemiesOn = false;
+try { enemiesOn = localStorage.getItem(ENEMIES_KEY) === '1'; } catch { /* ignore */ }
 try { advancedMode = localStorage.getItem(ADVANCED_KEY) === '1'; } catch { /* ignore */ }
 const expedition = createExpedition();
 
@@ -314,7 +318,6 @@ function fireGun() {
     gunCam.target = -guns.getLastFireSide() * 1.4;
     gunCam.until = performance.now() + 4200;
   }
-  if (result === 'village') tradeBanUntil = simClock + 2880 * 2;
   if (result) { logbook.unlockPrinciple('signal-guns'); logbook.refreshCounts(); }
   updateHullUI();
 }
@@ -411,7 +414,7 @@ async function activateTheaterById(id, { restore = true } = {}) {
     }
     voyage.active = true;
     voyage.mission = mission;
-    guns.setThreat(mission.threats);
+    guns.setThreat(enemiesOn ? mission.threats : null);
     realSettlements.setLandfalls(mission.landfalls);
     voyage.found.clear();
     voyage.charted.clear();
@@ -763,7 +766,7 @@ const islandSoundings = new Map();
 
 function castLeadLine(isAutomated = false) {
   const { fathoms, seabed, nearestIsland, nearestDist } = sampleDepthFathoms(ship.state.lat, ship.state.lon, earthTheater);
-  if (!isAutomated) { sfx.playLeadSplash(); if (tutStep === 6) tutFlag('sound'); }
+  if (!isAutomated) { sfx.playLeadSplash(); if (TUT_STEPS[tutStep]?.key === 'sound') tutFlag('sound'); }
   chart.addSounding({ lat: ship.state.drLat, lon: ship.state.drLon, fathoms });
   logbook.unlockPrinciple('lead-line');
   if (earthTheater.isActive()) {
@@ -956,7 +959,9 @@ function warpToLocalNoon() {
   let delta = 11.75 - local;
   if (delta < -0.5) delta += 24;
   gmtHours = (gmtHours + delta) % 24;
-  showToast('Advanced to 11:45 Local Sun Time — watch the Sun peak at noon!');
+  setWarp(1);
+  showToast('Jumped ahead to 11:45, just before noon. Time is back to normal speed for the sight.');
+  if (tutFlags.has('fastwarp')) tutFlag('warpnoon');
 }
 
 function warpToNightStars() {
@@ -982,7 +987,9 @@ function loadSave() {
       dayOfYear = d.dayOfYear ?? dayOfYear;
       manualPlotsDone = d.manualPlotsDone ?? 0;
       manualSoundingsDone = d.manualSoundingsDone ?? 0;
-      tutStep = d.tutVersion === 3 ? (d.tutStep ?? 0) : d.tutVersion === 2 ? Math.max(0, (d.tutStep ?? 0) - ((d.tutStep ?? 0) >= 2 ? 1 : 0)) : 0;
+      // v4 added the time-warp lesson at index 3; v3 dropped the log-line lesson at index 1
+      const v3Step = d.tutVersion >= 3 ? (d.tutStep ?? 0) : d.tutVersion === 2 ? Math.max(0, (d.tutStep ?? 0) - ((d.tutStep ?? 0) >= 2 ? 1 : 0)) : 0;
+      tutStep = d.tutVersion === 4 ? (d.tutStep ?? 0) : v3Step >= 3 ? v3Step + 1 : v3Step;
       if (typeof d.tierIdx === 'number') ship.setTier(d.tierIdx);
       if (Array.isArray(d.charted)) ISLANDS.forEach((i) => { if (d.charted.includes(i.id)) i.charted = true; });
       if (Array.isArray(d.reefsMapped)) ISLANDS.forEach((i) => { if (d.reefsMapped.includes(i.id)) i.reefsMapped = true; });
@@ -1087,7 +1094,7 @@ function saveProgress() {
       drLat: ship.state.drLat, drLon: ship.state.drLon,
       heading: ship.state.heading, gmtHours, dayOfYear,
       tierIdx: ship.getTierIndex(),
-      manualPlotsDone, manualSoundingsDone, tutStep, tutVersion: 3,
+      manualPlotsDone, manualSoundingsDone, tutStep, tutVersion: 4,
       charted: ISLANDS.filter((i) => i.charted).map((i) => i.id),
       reefsMapped: ISLANDS.filter((i) => i.reefsMapped).map((i) => i.id),
       fog: Array.from(fogGrid),
@@ -1361,6 +1368,7 @@ new MutationObserver((muts) => {
 stripKeyHints(document.body);
 function setWarp(val) {
   timeWarp = val;
+  if (val >= 60) tutFlag('fastwarp');
   warpBtns.forEach((b) => b.classList.toggle('on', Number(b.dataset.warp) === val));
 }
 
@@ -1426,6 +1434,22 @@ document.getElementById('sextant-btn').addEventListener('click', () => {
 });
 document.getElementById('act-harbor-btn').addEventListener('click', () => logbook.open('fleet'));
 document.getElementById('advanced-toggle').addEventListener('change', (e) => setAdvancedMode(e.target.checked));
+function syncEnemiesUI() {
+  const st = document.getElementById('menu-enemies-state');
+  st.textContent = enemiesOn ? 'ON' : 'OFF';
+  st.className = `mono ${enemiesOn ? 'text-sage' : 'muted'}`;
+}
+syncEnemiesUI();
+document.getElementById('menu-enemies-btn').addEventListener('click', () => {
+  enemiesOn = !enemiesOn;
+  try { localStorage.setItem(ENEMIES_KEY, enemiesOn ? '1' : '0'); } catch { /* ignore */ }
+  syncEnemiesUI();
+  guns.setThreat(enemiesOn && isPacific() ? voyage.mission.threats : null);
+  updateHullUI();
+  showToast(enemiesOn
+    ? (isPacific() && voyage.mission.threats ? `Enemy ships on: watch for a ${voyage.mission.threats.ship}.` : 'Enemy ships on. They appear in the Drake, Columbus and Wager voyages.')
+    : 'Enemy ships off.');
+});
 document.getElementById('menu-advanced-btn').addEventListener('click', () => {
   setAdvancedMode(!advancedMode);
   showToast(advancedMode
@@ -1550,6 +1574,17 @@ const TUT_STEPS = [
     text: 'Open the chart with <kbd>Tab</kbd>. Compare "your best guess" (the dashed track) with the gold line you just plotted.',
     why: 'Hidden ocean currents carry the ship off course, and dead reckoning can\'t see them. Every fix snaps your reckoning back to the truth. That is why navigators took sights every day.',
     done: () => tutFlags.has('chart'),
+  },
+  {
+    key: 'warp',
+    title: 'Skip ahead in time',
+    touchText: 'The crew has taken in sail so the ship waits for you. Voyages take days, so you can speed up time. Tap <b>WARP</b> (bottom right) until it reads <b>300×</b> and watch the day go by. Then tap <b>Warp to Noon</b> to jump straight to the next noon.',
+    touchWhy: 'Speed up across open sea; go back to 1× near land and other ships. The game pauses the clock while an instrument or the chart is open, and slows down for you if a ship comes close.',
+    text: 'The crew has taken in sail so the ship waits for you. Voyages take days, so you can speed up time with the warp buttons (bottom right) or the keys <kbd>1</kbd> normal, <kbd>2</kbd> 10×, <kbd>3</kbd> 60×, <kbd>4</kbd> 300×. Press <kbd>4</kbd> and watch the day go by. Then press <b>Warp to Noon</b> to jump straight to the next noon.',
+    why: 'Speed up across open sea; go back to 1× near land and other ships. The game pauses the clock while an instrument or the chart is open, and slows down for you if a ship comes close. Warp to Noon and Warp to Stars jump to the next time for a sight.',
+    done: () => tutFlags.has('fastwarp') && tutFlags.has('warpnoon'),
+    // Heave to first, so the ship doesn't race off (or onto an island) while the clock runs fast
+    enter: () => { ship.setSail(0); showToast('The crew takes in sail, so the ship waits here while you try the clock.'); },
   },
   {
     key: 'lunar',

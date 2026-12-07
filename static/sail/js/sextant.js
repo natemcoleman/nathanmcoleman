@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261207a';
-import { createSextantSideView } from './sextant_side.js?v=20261207a';
+import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261207c';
+import { createSextantSideView } from './sextant_side.js?v=20261207c';
 
 export function formatClock(hours) {
   const norm = ((hours % 24) + 24) % 24;

@@ -1,5 +1,5 @@
-import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261207a';
-import { SHIP_TIERS } from './ship.js?v=20261207a';
+import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261207c';
+import { SHIP_TIERS } from './ship.js?v=20261207c';
 
 const PRINCIPLES = [
   {
@@ -56,7 +56,7 @@ const PRINCIPLES = [
     title: 'Signal Guns & Echoes',
     tag: 'GUNS AT SEA',
     unlocked: false,
-    summary: 'Ships fired guns to salute a fort, to call boats back, and to keep company in fog. A navigator could even judge the distance to unseen cliffs from the echo: sound travels about 343 m a second, so an echo after 6 seconds means the shore is about 1 km away. Near a village the same roar was a threat, and it could end any chance of trade.',
+    summary: 'Ships fired guns to salute a fort, to call boats back, and to keep company in fog. A navigator could even judge the distance to unseen cliffs from the echo: sound travels about 343 m a second, so an echo after 6 seconds means the shore is about 1 km away.',
   },
   {
     id: 'lunar-distance',

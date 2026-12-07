@@ -1,10 +1,9 @@
 // Signal guns, gun smoke and threats at sea.
 // The guns salute European ports, sound out cliffs by their echo, and fight off enemy ships.
-// They are never a way to attack people ashore: firing near a village frightens the people and
-// costs you their trade. Enemy ships (Kenney pirate models) only appear in voyages that list a
+// They are never a way to attack people ashore. Enemy ships (Kenney pirate models) only appear when switched on in the Menu, in voyages that list a
 // `threats` entry: Spanish warships for Drake and the Wager, Portuguese caravels for Columbus.
 import * as THREE from 'three';
-import { METERS_PER_DEG, DEG2RAD, ISLANDS, latLonDeltaToMeters, loadKenneyModel } from './world.js?v=20261207a';
+import { METERS_PER_DEG, DEG2RAD, ISLANDS, latLonDeltaToMeters, loadKenneyModel } from './world.js?v=20261207c';
 
 const SOUND_MPS = 343;
 const RELOAD_S = 6;          // real seconds between your broadsides
@@ -503,10 +502,7 @@ export function createGunnery({ scene, sfx, ship, earthTheater, getWind, toast, 
       const echoM = nearestLandMeters(s.lat, s.lon);
       const echoS = (2 * echoM) / SOUND_MPS;
       if (echoM < 3500) sfx.playCannon(echoS, Math.max(0.12, 0.55 - echoM / 7000), true);
-      if (v && !v.european) {
-        result = 'village';
-        toast(`The gun's roar terrifies the people of ${v.name}. Their canoes flee and nobody will trade with you here for two days.`);
-      } else if (v && v.spanishEnemy) {
+      if (v && v.spanishEnemy && threat) {
         result = 'alarm';
         toast(`${v.name} answers with an alarm gun! The Spanish know you are here.`);
         sfx.playCannon(2.2, 0.4, true);

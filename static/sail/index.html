@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261207a" />
+  <link rel="stylesheet" href="css/game.css?v=20261207c" />
 </head>
 <body>
 
@@ -171,7 +171,7 @@
         <span data-tut-from="never"><kbd>G</kbd> Gun</span>
         <span data-tut-from="noon"><kbd>Tab</kbd> Chart</span>
         <span data-tut-from="board"><kbd>J</kbd> Logbook</span>
-        <span data-tut-from="voyage"><kbd>1</kbd>–<kbd>4</kbd> Warp</span>
+        <span data-tut-from="warp"><kbd>1</kbd>–<kbd>4</kbd> Warp</span>
       </div>
     </div>
 
@@ -188,8 +188,8 @@
         <button id="act-auto-sound-btn" class="chip-btn hidden">Auto-Sound Reefs</button>
         <button id="act-lead-btn" data-tut-from="sound" class="chip-btn">Lead Line [L]</button>
         <button id="act-lunar-btn" class="chip-btn hidden">Lunar [M]</button>
-        <button id="act-noon-btn" data-tut-from="chrono" class="chip-btn hidden">Warp to Noon</button>
-        <button id="act-night-btn" data-tut-from="chrono" class="chip-btn">Warp to Stars</button>
+        <button id="act-noon-btn" data-tut-from="warp" class="chip-btn hidden">Warp to Noon</button>
+        <button id="act-night-btn" data-tut-from="warp" class="chip-btn">Warp to Stars</button>
         <button id="act-trim-left" class="chip-btn only-touch trim-touch hidden">Yards ◀ (Z)</button>
         <button id="act-trim-right" class="chip-btn only-touch trim-touch hidden">Yards ▶ (C)</button>
       </div>
@@ -198,7 +198,7 @@
         <button id="act-sail-down" class="chip-btn sail-btn">Sail −</button>
         <button id="act-sail-up" class="chip-btn sail-btn">Sail +</button>
       </div>
-      <div id="warp-strip" data-tut-from="voyage" class="hud-panel warp-strip">
+      <div id="warp-strip" data-tut-from="warp" class="hud-panel warp-strip">
         <span class="mono tiny muted">WARP<span class="only-desktop"> <kbd>1</kbd>–<kbd>4</kbd></span></span>
         <button class="warp-btn on" data-warp="1" title="Key 1">1×</button>
         <button class="warp-btn" data-warp="10" title="Key 2">10×</button>
@@ -432,6 +432,7 @@
     <button id="menu-season-btn" class="menu-item"><span>Advance Season (+30d)</span><span id="menu-season-state" class="mono text-gold">Oct 7 (5.7°S)</span></button>
     <div class="menu-section">Vessel &amp; Instruments</div>
     <button id="menu-fleet-btn" class="menu-item"><span>Active Vessel</span><span id="menu-vessel-state" class="mono text-sky">Survey Cutter</span></button>
+    <button id="menu-enemies-btn" class="menu-item"><span>Enemy Ships</span><span id="menu-enemies-state" class="mono muted">OFF</span></button>
     <button id="menu-advanced-btn" class="menu-item"><span>Advanced Mode</span><span id="menu-advanced-state" class="mono muted">OFF</span></button>
     <button id="menu-autotrim-btn" class="menu-item hidden"><span>Yards trimmed by</span><span id="menu-autotrim-state" class="mono text-gold">You (Z/C)</span></button>
     <div class="menu-item static-item"><span>Timekeeper</span><span id="menu-chrono-state" class="mono text-gold">Sandglass (Drifts)</span></div>
@@ -449,7 +450,7 @@
     <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
   </div>
 
-  <script type="module" src="js/main.js?v=20261207a"></script>
+  <script type="module" src="js/main.js?v=20261207c"></script>
   <script>
     // If the game scripts fail to load (e.g. a stale browser cache), say so instead of leaving dead buttons
     window.addEventListener('load', () => setTimeout(() => {
