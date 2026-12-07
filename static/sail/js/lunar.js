@@ -6,9 +6,9 @@ import * as THREE from 'three';
 import {
   getMoonEquatorial, getMoonState, getSolarDeclinationDeg, getLocalSolarHours,
   celestialDir, LUNAR_STARS,
-} from './sky.js?v=20261206l';
-import { DEG2RAD, RAD2DEG, formatLon } from './world.js?v=20261206l';
-import { formatClock } from './sextant.js?v=20261206l';
+} from './sky.js?v=20261207a';
+import { DEG2RAD, RAD2DEG, formatLon } from './world.js?v=20261207a';
+import { formatClock } from './sextant.js?v=20261207a';
 
 function angleBetween(ra1H, dec1, ra2H, dec2) {
   const d1 = dec1 * DEG2RAD, d2 = dec2 * DEG2RAD, dra = (ra1H - ra2H) * 15 * DEG2RAD;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261206l';
+import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261207a';
+import { createSextantSideView } from './sextant_side.js?v=20261207a';
 
 export function formatClock(hours) {
   const norm = ((hours % 24) + 24) % 24;
@@ -88,6 +89,7 @@ function renderCurvedEarthDiagram(svgEl, captionEl, sight) {
 
 export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpToNoon, onClose }) {
   let noonHeld = false;
+  const sideView = createSextantSideView(document.getElementById('sex-side'));
   const plainEl = document.getElementById('sex-plain');
   const overlay = document.getElementById('sextant-overlay');
   const whiteoutEl = document.getElementById('whiteout-overlay');
@@ -432,6 +434,7 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
       starDisk.classList.toggle('hidden', !isNight);
       applyShadeVisuals(isNight);
 
+      sideView.update(indexAngle, isNight ? sun.poleStar.altDeg : sun.altDeg, { isStar: isNight });
       if (!isNight) {
         const sunOffsetY = horizonY - (sun.altDeg - indexAngle) * pxPerDeg - 11;
         sunDisk.setAttribute('transform', `translate(0, ${THREE.MathUtils.clamp(sunOffsetY, -180, 180).toFixed(1)})`);

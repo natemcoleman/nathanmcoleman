@@ -4,7 +4,7 @@
 // costs you their trade. Enemy ships (Kenney pirate models) only appear in voyages that list a
 // `threats` entry: Spanish warships for Drake and the Wager, Portuguese caravels for Columbus.
 import * as THREE from 'three';
-import { METERS_PER_DEG, DEG2RAD, ISLANDS, latLonDeltaToMeters, loadKenneyModel } from './world.js?v=20261206l';
+import { METERS_PER_DEG, DEG2RAD, ISLANDS, latLonDeltaToMeters, loadKenneyModel } from './world.js?v=20261207a';
 
 const SOUND_MPS = 343;
 const RELOAD_S = 6;          // real seconds between your broadsides

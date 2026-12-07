@@ -487,3 +487,9 @@ body:has(#spyglass-overlay:not(.hidden)) #act-gun-btn,
 body:has(#sextant-overlay:not(.hidden)) .action-row,
 body:has(#lunar-overlay:not(.hidden)) .action-row { visibility: hidden; }
 .mi-goal { border-left: 3px solid #f4d58d; padding-left: 10px; color: #f1f5f9; }
+
+/* Sextant side view: what the instrument is doing as you move the arm */
+.sex-side { position: fixed; left: 14px; top: 50%; transform: translateY(-50%); width: 330px; padding: 10px 12px; border-radius: 14px; z-index: 32; pointer-events: none; }
+.sex-side .side-note { color: #e2e8f0; line-height: 1.45; margin-top: 2px; min-height: 3em; }
+body.touch-ui .sex-side { display: none; }
+@media (max-width: 1100px) { .sex-side { display: none; } }
