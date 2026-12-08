@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261207c';
+import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261208c';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -10,11 +10,45 @@ export function createEarthTheater(scene) {
   let cachedGlobalImg = null;
   let cachedGlobalUrl = null;
 
-  const SEGMENTS = 120;
+  // The patch around the ship is a grid that is finest at the centre (about 60 m between
+  // vertices) and coarser toward its edges (about 400 m), where it is far away anyway.
+  const SEGMENTS = 160;
   let terrainVersion = 0;
   const PATCH_METERS = 28000;
+  const GRID_A = 0.35; // centre spacing as a fraction of an even grid's spacing
+  const warp = (u) => u * (GRID_A + (1 - GRID_A) * u * u);           // u in [-1, 1]
+  const unwarp = (w) => {                                             // inverse, by Newton's method
+    let u = w;
+    for (let i = 0; i < 6; i++) u -= (warp(u) - w) / (GRID_A + 3 * (1 - GRID_A) * u * u);
+    return u;
+  };
   const terrainGeo = new THREE.PlaneGeometry(PATCH_METERS, PATCH_METERS, SEGMENTS, SEGMENTS);
   terrainGeo.rotateX(-Math.PI / 2);
+  {
+    const pos = terrainGeo.attributes.position, half = PATCH_METERS / 2;
+    for (let i = 0; i < pos.count; i++) {
+      pos.setX(i, warp(pos.getX(i) / half) * half);
+      pos.setZ(i, warp(pos.getZ(i) / half) * half);
+    }
+  }
+  // Small ridges and gullies on land, fixed to the world, finer than the elevation data
+  // (about 210 m per pixel at game scale). Display only: coastlines and soundings are unchanged.
+  const hash = (x, y) => { const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); };
+  function valueNoise(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const sx = xf * xf * (3 - 2 * xf), sy = yf * yf * (3 - 2 * yf);
+    const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+    return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
+  }
+  function landDetail(lat, lon, elevM) {
+    if (elevM < 12) return 0;
+    const x = lon * METERS_PER_DEG * Math.cos(lat * DEG2RAD), y = lat * METERS_PER_DEG;
+    let n = 0, amp = 1, f = 1 / 420, total = 0;
+    for (let o = 0; o < 3; o++) { n += (1 - Math.abs(valueNoise(x * f, y * f) * 2 - 1)) * amp; total += amp; amp *= 0.5; f *= 2.1; }
+    n = n / total - 0.5;                       // ridged, about -0.5..0.5
+    const fade = Math.min(1, (elevM - 12) / 120); // flat near the shore so beaches stay put
+    return n * Math.min(elevM, 1400) * 0.22 * fade;
+  }
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array((SEGMENTS + 1) * (SEGMENTS + 1) * 3), 3));
 
   const terrainMesh = new THREE.Mesh(
@@ -219,14 +253,17 @@ export function createEarthTheater(scene) {
   }
 
   // Lock terrain vertices to fixed world lat/lon coordinates so peaks NEVER morph as the ship moves
-  let anchorLat = null, anchorLon = null;
+  let anchorLat = null, anchorLon = null, lastRebuildMs = 0;
   function updateTerrainAroundShip(shipLat, shipLon) {
     if (!manifest || !pixels) return;
     const distFromAnchor = anchorLat === null
       ? Infinity
       : Math.hypot(...Object.values(latLonDeltaToMeters(shipLat, shipLon, anchorLat, anchorLon)));
 
-    if (distFromAnchor > 5500) {
+    const nowMs = performance.now();
+    // At high warp the ship can cross the patch quickly: rebuild at most four times a second
+    if (distFromAnchor > 5500 && (anchorLat === null || nowMs - lastRebuildMs > 250)) {
+      lastRebuildMs = nowMs;
       // Snap anchor to a fixed 0.1° world grid
       anchorLat = Math.round(shipLat * 10) / 10;
       anchorLon = Math.round(shipLon * 10) / 10;
@@ -242,12 +279,13 @@ export function createEarthTheater(scene) {
         const vLon = anchorLon + vx / (METERS_PER_DEG * cosLat);
         const elevM = sampleElevationMeters(vLat, vLon);
 
-        const y = elevM > -8 ? Math.max(-10, elevM * 0.65) : -16;
+        const shown = elevM + landDetail(vLat, vLon, elevM);
+        const y = elevM > -8 ? Math.max(-10, Math.max(elevM > 2.5 ? 1.5 : -10, shown) * 0.65) : -16;
         pos.setY(i, y);
 
         if (elevM <= 2.5) col.setXYZ(i, 0.85, 0.76, 0.56);
-        else if (elevM < 550) col.setXYZ(i, 0.29, 0.45, 0.28);
-        else if (elevM < 1600) col.setXYZ(i, 0.43, 0.41, 0.37);
+        else if (shown < 550) col.setXYZ(i, 0.29, 0.45, 0.28);
+        else if (shown < 1600) col.setXYZ(i, 0.43, 0.41, 0.37);
         else col.setXYZ(i, 0.88, 0.90, 0.93);
       }
       pos.needsUpdate = true;
@@ -265,8 +303,9 @@ export function createEarthTheater(scene) {
   function getTerrainHeightAt(lat, lon) {
     if (anchorLat === null) return null;
     const { dx, dz } = latLonDeltaToMeters(lat, lon, anchorLat, anchorLon);
-    const step = PATCH_METERS / SEGMENTS;
-    const fx = (dx + PATCH_METERS / 2) / step, fz = (dz + PATCH_METERS / 2) / step;
+    const half = PATCH_METERS / 2;
+    if (Math.abs(dx) >= half || Math.abs(dz) >= half) return null;
+    const fx = ((unwarp(dx / half) + 1) / 2) * SEGMENTS, fz = ((unwarp(dz / half) + 1) / 2) * SEGMENTS;
     if (fx < 0 || fz < 0 || fx >= SEGMENTS || fz >= SEGMENTS) return null;
     const c0 = Math.floor(fx), r0 = Math.floor(fz), tx = fx - c0, tz = fz - r0;
     const pos = terrainGeo.attributes.position;

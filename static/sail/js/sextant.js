@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261207c';
-import { createSextantSideView } from './sextant_side.js?v=20261207c';
+import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261208c';
+import { createSextantSideView } from './sextant_side.js?v=20261208c';
 
 export function formatClock(hours) {
   const norm = ((hours % 24) + 24) % 24;
@@ -134,6 +134,7 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
   let currentRollDeg = 0;
   let lastSun = null;
   let lastGmtHours = 0;
+  let lastShip = null;
   let hasChronometer = false;
   let swayScale = 1.0;
   let lastSight = null;
@@ -255,16 +256,30 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
 
       const apparentSunAlt = lastSun.altDeg + currentSwayDeg;
       const alignError = apparentSunAlt - indexAngle;
-      const measuredAlt = THREE.MathUtils.clamp(lastSun.altDeg - alignError, 5, 89.5);
+      const observedAlt = THREE.MathUtils.clamp(lastSun.altDeg - alignError, 5, 89.5);
       const northSun = lastSun.azDeg < 90 || lastSun.azDeg > 270;
       const absErr = Math.abs(alignError);
-
-      // Meridian altitude: zenith distance z = 90° − H₀ is your angular distance from the
-      // Sun's overhead point, which sits on the almanac declination δ (not the equator).
-      // Sun bearing north → you are south of it: Lat = δ − z. Sun bearing south: Lat = δ + z.
-      const zenithDist = 90 - measuredAlt;
       const decDeg = lastSun.decDeg;
-      const measuredLat = northSun ? decDeg - zenithDist : decDeg + zenithDist;
+
+      // A sight taken a little before or after noon sees the Sun below its peak. Navigators
+      // "reduced" such a sight to the meridian (an ex-meridian sight) using the time from noon.
+      // Solve sin h = sin φ sin δ + cos φ cos δ cos t exactly for latitude φ, taking the root
+      // nearer the dead-reckoning latitude. Without this, a sight 30–45 min from noon was 1–2°
+      // (60–120 nm) off, which is why sun fixes looked wrong while star fixes were right.
+      const tRad = (lastSun.localHours - 12) * 15 * DEG2RAD;
+      const dRad = decDeg * DEG2RAD;
+      const A = Math.sin(dRad), B = Math.cos(dRad) * Math.cos(tRad);
+      const R = Math.hypot(A, B), psi = Math.atan2(B, A);
+      const x = Math.asin(THREE.MathUtils.clamp(Math.sin(observedAlt * DEG2RAD) / R, -1, 1));
+      const norm = (v) => { let d = v / DEG2RAD; if (d > 90) d = 180 - d; if (d < -90) d = -180 - d; return d; };
+      const guess = lastShip ? lastShip.drLat : decDeg + (northSun ? -1 : 1) * (90 - observedAlt);
+      const roots = [norm(x - psi), norm(Math.PI - x - psi)];
+      let measuredLat = Math.abs(roots[0] - guess) <= Math.abs(roots[1] - guess) ? roots[0] : roots[1];
+      if (!Number.isFinite(measuredLat)) measuredLat = northSun ? decDeg - (90 - observedAlt) : decDeg + (90 - observedAlt);
+      // The noon altitude this sight corresponds to (what the chart's dividers measure)
+      const zenithDist = Math.abs(measuredLat - decDeg);
+      const measuredAlt = 90 - zenithDist;
+      const sunNorthOfYou = measuredLat <= decDeg;
       const decStr = formatLat(decDeg);
 
       // Longitude from Chronometer GMT vs Local Solar Time (15° per hour), as continuous degrees East
@@ -280,17 +295,17 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
         lonOffsetFrom180: hasChronometer ? lonOffsetFrom180 : null,
         zenithDist,
         decDeg,
-        northSun,
+        northSun: sunNorthOfYou,
         absErr,
         isStarSight: false,
         hasChronometer,
       };
 
       const latLine =
-        `Sun noon altitude H₀ = ${measuredAlt.toFixed(1)}° (Sun bears ${northSun ? 'North' : 'South'})\n` +
+        `Sun noon altitude H₀ = ${measuredAlt.toFixed(1)}° (Sun bears ${sunNorthOfYou ? 'North' : 'South'})\n` +
         `Zenith distance z = 90° − ${measuredAlt.toFixed(1)}° = ${zenithDist.toFixed(1)}°\n` +
         `Almanac declination δ = ${decStr}\n` +
-        `Latitude = δ ${northSun ? '−' : '+'} z = ${formatLat(measuredLat)}`;
+        `Latitude = δ ${sunNorthOfYou ? '−' : '+'} z = ${formatLat(measuredLat)}`;
 
       if (hasChronometer) {
         resultBadge.textContent = 'YOUR POSITION FROM THE NOON SUN AND THE CHRONOMETER';
@@ -315,8 +330,8 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
       else if (absErr < 1.1) qualityEl.textContent = 'A fair sight: the deck was moving a little. Holding Space steadies you.';
       else qualityEl.textContent = 'A rough sight: the Sun was not quite on the horizon line. You can plot it anyway or take it again.';
       const minsFromNoon = Math.round(Math.abs(lastSun.localHours - 12) * 60);
-      if (minsFromNoon > 12) {
-        qualityEl.textContent += ` It was ${minsFromNoon} minutes from noon, so the Sun was lower than its peak and this latitude may be a little off.`;
+      if (minsFromNoon > 3) {
+        qualityEl.textContent += ` Taken ${minsFromNoon} minutes from noon, so the Sun was ${(measuredAlt - observedAlt).toFixed(1)}° below its peak; the latitude is worked from the time, as navigators did.`;
       }
     } else {
       const pole = lastSun.poleStar;
@@ -406,7 +421,9 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
     getNoonTrackMultiplier(sun) {
       if (!active || !resultCard.classList.contains('hidden')) return 1;
       const isNight = sun.altDeg < -2;
-      if (!isNight && Math.abs(sun.localHours - 12) <= 0.65) return 14;
+      // Normal speed while the sextant is up: a sight off noon is now worked from the time, so
+      // there is no need to race the Sun to its peak (the old 14× clock moved it mid-sight)
+      void sun;
       return 1;
     },
 
@@ -414,6 +431,7 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
       if (!active) return;
       lastSun = sun;
       lastGmtHours = gmtHours;
+      lastShip = shipState;
 
       const effectiveBrace = bracing && stamina > 0.04;
       stamina = THREE.MathUtils.clamp(stamina + (effectiveBrace ? -dt * 0.22 : dt * 0.30), 0, 1);
@@ -472,7 +490,7 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
           } else if (isDipping) {
             say(`<b>Mark now!</b> The Sun has passed its noon peak (${formatClock(sun.localHours)}). ${K('Hold <kbd>Space</kbd> to steady, then press <kbd>Enter</kbd>', 'Hold <b>Brace</b>, then tap <b>Mark Sight</b>')}.`);
           } else {
-            say(`<b>Step 4:</b> the Sun is on the horizon and still climbing (${formatClock(sun.localHours)}). Keep it touching the line; mark when it stops rising. ${K('<kbd>Enter</kbd>', '<b>Mark Sight</b>')} works any time now.`);
+            say(`<b>Mark now!</b> The Sun's lower edge is on the horizon line. ${K('Hold <kbd>Space</kbd> to steady, then press <kbd>Enter</kbd>', 'Hold <b>Brace</b>, then tap <b>Mark Sight</b>')}.`);
           }
         }
       } else {
