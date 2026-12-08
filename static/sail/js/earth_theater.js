@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261208c';
+import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261208e';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -283,7 +283,10 @@ export function createEarthTheater(scene) {
         const y = elevM > -8 ? Math.max(-10, Math.max(elevM > 2.5 ? 1.5 : -10, shown) * 0.65) : -16;
         pos.setY(i, y);
 
+        // Polar coasts (Antarctica, Alaska, South Georgia) are snow and ice down to the shore
+        const snowLine = Math.abs(vLat) > 64 ? -1 : Math.abs(vLat) > 52 ? 260 : Infinity;
         if (elevM <= 2.5) col.setXYZ(i, 0.85, 0.76, 0.56);
+        else if (shown >= snowLine) col.setXYZ(i, 0.9, 0.93, 0.96);
         else if (shown < 550) col.setXYZ(i, 0.29, 0.45, 0.28);
         else if (shown < 1600) col.setXYZ(i, 0.43, 0.41, 0.37);
         else col.setXYZ(i, 0.88, 0.90, 0.93);

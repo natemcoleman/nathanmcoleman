@@ -1,24 +1,25 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261208c';
+import { createSoundEngine } from './audio.js?v=20261208e';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
-} from './world.js?v=20261208c';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261208c';
-import { createEarthTheater } from './earth_theater.js?v=20261208c';
-import { createOcean } from './ocean.js?v=20261208c';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261208c';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261208c';
-import { createSextant, formatClock } from './sextant.js?v=20261208c';
-import { createSpyglass } from './spyglass.js?v=20261208c';
-import { createChart } from './chart.js?v=20261208c';
-import { createLogbook } from './logbook.js?v=20261208c';
-import { createLunarInstrument } from './lunar.js?v=20261208c';
-import { createExpedition } from './expedition.js?v=20261208c';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261208c';
-import { createGunnery } from './guns.js?v=20261208c';
+} from './world.js?v=20261208e';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261208e';
+import { createEarthTheater } from './earth_theater.js?v=20261208e';
+import { createOcean } from './ocean.js?v=20261208e';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261208e';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261208e';
+import { createSextant, formatClock } from './sextant.js?v=20261208e';
+import { createSpyglass } from './spyglass.js?v=20261208e';
+import { createChart } from './chart.js?v=20261208e';
+import { createLogbook } from './logbook.js?v=20261208e';
+import { createLunarInstrument } from './lunar.js?v=20261208e';
+import { createExpedition } from './expedition.js?v=20261208e';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261208e';
+import { createGunnery } from './guns.js?v=20261208e';
+import { createIce, iceAt } from './ice.js?v=20261208e';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -48,9 +49,14 @@ const ship = createShip(scene, {
   earthTheater,
   onShoalContact() {
     if (timeWarp > 1) setWarp(1);
-    showToast('Shoals! Sound with the lead line [L]. If she is stuck fast, use "Kedge Off".');
+    const st = ship.state;
+    const iced = [[0.05, 0], [-0.05, 0], [0, 0.12], [0, -0.12]].some(([a, o]) => iceAt(st.lat + a, st.lon + o)) && Math.abs(st.lat) > 50;
+    showToast(iced
+      ? 'Ice! The way is blocked by ice. Bear away and find open water.'
+      : 'Shoals! Sound with the lead line [L]. If she is stuck fast, use "Kedge Off".');
   },
 });
+const ice = createIce(scene);
 
 const islandMeshes = ISLANDS.map((isl) => {
   const m = buildIslandMesh(isl);
@@ -171,6 +177,14 @@ function checkVoyageProgress(force = false) {
   // Landfalls: sighted once the ship is within ~0.6° (≈ 2 km at game scale)
   for (const lf of LF()) {
     if (voyage.found.has(lf.id)) continue;
+    // Some landfalls are reached by crossing a latitude (the Antarctic Circle, the edge of the ice)
+    // anywhere within a band of longitude, rather than by finding one spot
+    if (lf.reach) {
+      const { lat, lon } = ship.state, r = lf.reach;
+      const past = r.lat < 0 ? lat <= r.lat : lat >= r.lat;
+      if (past && lon >= r.lonMin && lon <= r.lonMax) markLandfallFound(lf, 'sail');
+      continue;
+    }
     const { dx, dz } = latLonDeltaToMeters(lf.lat, lf.lon, ship.state.lat, ship.state.lon);
     if (Math.hypot(dx, dz) < 0.6 * METERS_PER_DEG) markLandfallFound(lf, 'sail');
   }
@@ -243,7 +257,7 @@ function markLandfallFound(lf, how) {
   } else if (!hadTier3 && SHIP_TIERS[2].isUnlocked(ISLANDS)) {
     extra = ' HMS Resolution is ready: board her from the Fleet tab.';
   }
-  showToast(`Landfall${how === 'spyglass' ? ' sighted' : ''}: ${lf.name} (${lf.year})!${extra}`);
+  showToast(lf.toast ? `${lf.toast}${extra}` : `Landfall${how === 'spyglass' ? ' sighted' : ''}: ${lf.name} (${lf.year})!${extra}`);
   logbook.refreshCounts();
   updateProgressionUI();
   updateTutorial();
@@ -526,6 +540,21 @@ const chart = createChart({
   },
 });
 chart.setCenterHandler(() => ship.state);
+
+// Always-open minimap (bottom-left). Zoom levels in pixels per degree; the choice is remembered.
+const minimapEl = document.getElementById('minimap');
+const minimapCanvas = document.getElementById('minimap-canvas');
+const MINIMAP_ZOOMS = [2.5, 5, 9, 18, 36];
+let minimapZoomIdx = Math.min(MINIMAP_ZOOMS.length - 1, Math.max(0, Number(localStorage.getItem('meridian_minimap_zoom') ?? 2)));
+let minimapAccum = 1;
+function setMinimapZoom(d) {
+  minimapZoomIdx = Math.min(MINIMAP_ZOOMS.length - 1, Math.max(0, minimapZoomIdx + d));
+  localStorage.setItem('meridian_minimap_zoom', String(minimapZoomIdx));
+  minimapAccum = 1;
+}
+document.getElementById('minimap-in').addEventListener('click', (e) => { e.stopPropagation(); setMinimapZoom(1); });
+document.getElementById('minimap-out').addEventListener('click', (e) => { e.stopPropagation(); setMinimapZoom(-1); });
+minimapEl.addEventListener('click', () => { if (!chart.isOpen()) { setWarp(1); chart.open(ship.state); if (tutFlags.has('sight')) tutFlag('chart'); } });
 
 function handleMarkBearing({ island, landHit = null, bearingRad, bearingDeg, automated = false }) {
   const brgStr = String(bearingDeg).padStart(3, '0');
@@ -1015,9 +1044,23 @@ function packFog(grid) {
   return btoa(bin);
 }
 
+// Saves made before the map was extended to the poles (rows for 60° N to 58° S only)
+const LEGACY_FOG = { maxLat: 60, minLat: -58 };
 function unpackFog(str, grid) {
   const bin = atob(str);
-  if (bin.length !== Math.ceil(grid.length / 8)) return false;
+  if (bin.length !== Math.ceil(grid.length / 8)) {
+    const { fogCols, fogRows, maxLat, minLat } = THEATER;
+    const cell = (maxLat - minLat) / fogRows;
+    const oldRows = Math.round((LEGACY_FOG.maxLat - LEGACY_FOG.minLat) / cell);
+    if (bin.length !== Math.ceil(fogCols * oldRows / 8)) return false;
+    const rowOff = Math.round((maxLat - LEGACY_FOG.maxLat) / cell);
+    grid.fill(0);
+    for (let i = 0; i < fogCols * oldRows; i++) {
+      if ((bin.charCodeAt(i >> 3) >> (i & 7)) & 1) grid[i + rowOff * fogCols] = 1;
+    }
+    bumpFogVersion();
+    return true;
+  }
   for (let i = 0; i < grid.length; i++) grid[i] = (bin.charCodeAt(i >> 3) >> (i & 7)) & 1;
   bumpFogVersion();
   return true;
@@ -1919,6 +1962,7 @@ function animate(now) {
   if (useRealEarth) {
     earthTheater.updateTerrainAroundShip(ship.state.lat, ship.state.lon);
     realSettlements.update(ship.state.lat, ship.state.lon, tier.spyglassRange);
+    ice.update(ship.state.lat, ship.state.lon);
     for (const { mesh } of islandMeshes) mesh.visible = false;
     coastCheckAccum += dtReal;
     if (coastCheckAccum > 0.5) {
@@ -1931,6 +1975,7 @@ function animate(now) {
     surveyAt(ship.state.lat, ship.state.lon, 0.3);
     checkVoyageProgress();
   } else {
+    ice.update(0, 0);
     for (const { isl, mesh } of islandMeshes) {
       const { dx, dz } = latLonDeltaToMeters(isl.lat, isl.lon, ship.state.lat, ship.state.lon);
       mesh.position.set(dx, 0, dz);
@@ -2059,6 +2104,11 @@ function animate(now) {
     if (showAutoSound) actAutoSoundBtn.textContent = useRealEarth ? 'Auto-Sound Coast' : `Auto-Sound ${nearbyUnsoundedIsland.name}`;
 
     chart.render(ship.state, fogGrid, gmtHours, lastSky.sun.decDeg);
+    minimapAccum += dtReal;
+    if (minimapAccum > 0.1 && minimapEl.offsetParent !== null) {
+      minimapAccum = 0;
+      chart.renderMini(minimapCanvas, ship.state, fogGrid, MINIMAP_ZOOMS[minimapZoomIdx]);
+    }
 
     saveAccum += dtReal;
     if (saveAccum > 12) { saveAccum = 0; saveProgress(); }
@@ -2075,5 +2125,5 @@ window.addEventListener('resize', () => {
 
 requestAnimationFrame(animate);
 // Small hook for automated testing in a headless browser
-window.__meridian = { getSun: () => lastSky.sun, ship, guns, getCamYaw: () => camYaw, setCamYaw(v) { camYaw = v; gunCam = null; }, spyglass, getWarp: () => timeWarp, getTutStep: () => tutStep, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
+window.__meridian = { getSun: () => lastSky.sun, ship, guns, getCamYaw: () => camYaw, setCamYaw(v) { camYaw = v; gunCam = null; }, spyglass, getWarp: () => timeWarp, getTutStep: () => tutStep, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), getFogGrid: () => fogGrid, markFound(id) { const lf = LF().find((l) => l.id === id); if (lf) markLandfallFound(lf, "test"); }, setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
 window.__meridianReady = true;

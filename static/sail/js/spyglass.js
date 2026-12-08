@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ISLANDS, RAD2DEG, DEG2RAD, latLonDeltaToMeters } from './world.js?v=20261208c';
+import { ISLANDS, RAD2DEG, DEG2RAD, latLonDeltaToMeters } from './world.js?v=20261208e';
 
 export function createSpyglass({ sfx, earthTheater = null, onMarkBearing }) {
   const overlay = document.getElementById('spyglass-overlay');

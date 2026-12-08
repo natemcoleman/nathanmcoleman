@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261208c';
+import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261208e';
 
 export const METERS_PER_DEG = 3180;
 export const DEG2RAD = Math.PI / 180;

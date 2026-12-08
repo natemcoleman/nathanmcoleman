@@ -176,6 +176,15 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
   position: fixed; left: calc(var(--sa-l) + 12px); bottom: calc(var(--sa-b) + 12px);
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 580px;
 }
+.minimap { position: relative; width: 230px; height: 230px; padding: 3px; border-radius: 12px; cursor: pointer; pointer-events: auto; }
+.minimap canvas { width: 100%; height: 100%; display: block; border-radius: 9px; }
+.minimap-zoom { position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 3px; }
+.minimap-zoom .btn-mini { width: 22px; height: 22px; padding: 0; font-size: 14px; line-height: 20px; text-align: center; }
+body.touch-ui .minimap { display: none; }
+body:has(#chart-modal:not(.hidden)) .minimap,
+body:has(#sextant-overlay:not(.hidden)) .minimap,
+body:has(#spyglass-overlay:not(.hidden)) .minimap,
+body:has(#lunar-overlay:not(.hidden)) .minimap { visibility: hidden; }
 .toast {
   border-radius: 999px; padding: 8px 14px; font: 500 12px 'JetBrains Mono', monospace;
   border-color: rgba(244, 213, 141, 0.55); color: #fff;

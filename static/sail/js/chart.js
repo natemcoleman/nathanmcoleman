@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261208c';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261208e';
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;
@@ -331,6 +331,136 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       centerBtn.addEventListener('click', () => { const s = fn(); camLat = s.drLat; camLon = s.drLon; clampCamera(); });
     },
 
+    // Always-open minimap: a small, simplified chart centred on your best guess. Shows the
+    // revealed coast, the voyage's landfalls, your dead-reckoning track and only your latest fix.
+    renderMini(mc, shipState, fogGrid, zoomPx = 9) {
+      if (!mc || openState) return;
+      const rect = mc.getBoundingClientRect();
+      if (rect.width < 2) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const W = Math.floor(rect.width * dpr), H = Math.floor(rect.height * dpr);
+      if (mc.width !== W || mc.height !== H) { mc.width = W; mc.height = H; }
+      const m = mc.getContext('2d');
+      m.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const w = rect.width, h = rect.height;
+      const cLat = shipState.drLat, cLon = shipState.drLon, k = zoomPx;
+      const P = (lat, lon) => ({ x: w * 0.5 + (lon - cLon) * k, y: h * 0.5 - (lat - cLat) * k });
+
+      m.fillStyle = '#d9ccb0';
+      m.fillRect(0, 0, w, h);
+      const useRealEarth = earthTheater && earthTheater.isActive();
+      if (useRealEarth) {
+        const man = earthTheater.getManifest();
+        const coastImg = earthTheater.getCoastOverlayCanvas();
+        if (man && coastImg) {
+          const tl = P(man.maxLat, man.minLon), br = P(man.minLat, man.maxLon);
+          m.drawImage(coastImg, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+        }
+      }
+      const { minLat, maxLat, minLon, maxLon } = THEATER;
+      rebuildFogCanvas(fogGrid, useRealEarth);
+      {
+        const tl = P(maxLat, minLon), br = P(minLat, maxLon);
+        m.imageSmoothingEnabled = true;
+        m.drawImage(fogCanvas, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+        m.fillStyle = 'rgba(60, 48, 32, 0.38)';
+        if (tl.x > 0) m.fillRect(0, 0, tl.x, h);
+        if (br.x < w) m.fillRect(br.x, 0, w - br.x, h);
+        if (tl.y > 0) m.fillRect(0, 0, w, tl.y);
+        if (br.y < h) m.fillRect(0, br.y, w, h - br.y);
+      }
+
+      // Only the two lines that matter at a glance: the Equator and the 180th meridian
+      m.lineWidth = 1;
+      const eq = P(0, cLon).y;
+      if (eq > 0 && eq < h) { m.strokeStyle = 'rgba(153, 27, 27, 0.5)'; m.beginPath(); m.moveTo(0, eq); m.lineTo(w, eq); m.stroke(); }
+      const dl = P(cLat, 180).x;
+      if (dl > 0 && dl < w) { m.strokeStyle = 'rgba(30, 58, 138, 0.5)'; m.beginPath(); m.moveTo(dl, 0); m.lineTo(dl, h); m.stroke(); }
+
+      if (!useRealEarth) {
+        for (const isl of ISLANDS) {
+          if (!isl.charted) continue;
+          const p = P(isl.lat, isl.lon);
+          m.fillStyle = '#7b8c60'; m.strokeStyle = '#2c2419'; m.lineWidth = 1;
+          m.beginPath(); m.arc(p.x, p.y, Math.max(3, k * 0.16), 0, Math.PI * 2); m.fill(); m.stroke();
+        }
+      }
+
+      // Voyage: found landfalls as red dots, the next one circled, with an edge arrow if it is off the map
+      const voyage = getVoyage ? getVoyage() : null;
+      let nextLf = null;
+      if (voyage && voyage.active) {
+        for (const r of voyage.rumors) {
+          if (!r.found) continue;
+          const p = P(r.lat, r.lon);
+          m.fillStyle = '#0f766e'; m.beginPath(); m.arc(p.x, p.y, 2.5, 0, Math.PI * 2); m.fill();
+        }
+        for (const lf of voyage.landfalls) {
+          const p = P(lf.lat, lf.lon);
+          if (lf.id === voyage.nextId) nextLf = { lf, p };
+          if (!lf.found) continue;
+          m.fillStyle = '#7f1d1d'; m.beginPath(); m.arc(p.x, p.y, 3, 0, Math.PI * 2); m.fill();
+        }
+      }
+
+      if (shipState.drTrack.length > 1) {
+        m.strokeStyle = 'rgba(41, 37, 36, 0.8)'; m.lineWidth = 1.2; m.setLineDash([3, 3]);
+        m.beginPath();
+        shipState.drTrack.forEach((pt, i) => { const p = P(pt.lat, pt.lon); if (i === 0) m.moveTo(p.x, p.y); else m.lineTo(p.x, p.y); });
+        m.stroke(); m.setLineDash([]);
+      }
+
+      // Latest fix only: a short gold latitude tick, or a red cross for a full fix
+      const fix = plottedFixes[plottedFixes.length - 1];
+      if (fix) {
+        if (typeof fix.lon === 'number') {
+          const p = P(fix.lat, fix.lon);
+          m.strokeStyle = '#991b1b'; m.lineWidth = 2;
+          m.beginPath(); m.moveTo(p.x - 4, p.y - 4); m.lineTo(p.x + 4, p.y + 4); m.moveTo(p.x + 4, p.y - 4); m.lineTo(p.x - 4, p.y + 4); m.stroke();
+        } else {
+          const y = P(fix.lat, cLon).y;
+          m.strokeStyle = 'rgba(161, 98, 7, 0.75)'; m.lineWidth = 1.5;
+          m.beginPath(); m.moveTo(0, y); m.lineTo(w, y); m.stroke();
+        }
+      }
+
+      if (nextLf) {
+        const { lf, p } = nextLf;
+        const inside = p.x > 14 && p.x < w - 14 && p.y > 14 && p.y < h - 14;
+        m.strokeStyle = '#b45309'; m.fillStyle = '#92400e'; m.lineWidth = 1.8;
+        if (inside) {
+          m.setLineDash([3, 2]); m.beginPath(); m.arc(p.x, p.y, 8, 0, Math.PI * 2); m.stroke(); m.setLineDash([]);
+        } else {
+          const a = Math.atan2(p.y - h * 0.5, p.x - w * 0.5);
+          const rx = w * 0.5 - 12, ry = h * 0.5 - 12;
+          const t = Math.min(Math.abs(rx / Math.cos(a) || Infinity), Math.abs(ry / Math.sin(a) || Infinity));
+          const ex = w * 0.5 + Math.cos(a) * t, ey = h * 0.5 + Math.sin(a) * t;
+          m.save(); m.translate(ex, ey); m.rotate(a);
+          m.beginPath(); m.moveTo(8, 0); m.lineTo(-5, -6); m.lineTo(-5, 6); m.closePath(); m.fill();
+          m.restore();
+        }
+        m.font = 'italic 700 10px Inter, sans-serif';
+        const label = `Next: ${lf.name}`;
+        const tw = m.measureText(label).width;
+        m.fillStyle = 'rgba(217, 204, 176, 0.85)'; m.fillRect(4, h - 18, tw + 8, 14);
+        m.fillStyle = '#92400e'; m.fillText(label, 8, h - 7);
+      }
+
+      const drP = P(shipState.drLat, shipState.drLon);
+      const uncPx = Math.max(6, shipState.drUncertaintyDeg * k);
+      m.fillStyle = 'rgba(180, 83, 9, 0.14)'; m.strokeStyle = 'rgba(180, 83, 9, 0.65)'; m.lineWidth = 1;
+      m.beginPath(); m.arc(drP.x, drP.y, uncPx, 0, Math.PI * 2); m.fill(); m.stroke();
+      m.save(); m.translate(drP.x, drP.y); m.rotate(shipState.heading);
+      m.fillStyle = '#1c1917';
+      m.beginPath(); m.moveTo(0, -7); m.lineTo(5, 6); m.lineTo(0, 3); m.lineTo(-5, 6); m.closePath(); m.fill();
+      m.restore();
+
+      // North marker
+      m.fillStyle = '#473c2d'; m.font = '700 10px "JetBrains Mono", monospace';
+      m.fillText('N', w - 14, 25);
+      m.beginPath(); m.moveTo(w - 10.5, 5); m.lineTo(w - 6.5, 13); m.lineTo(w - 14.5, 13); m.closePath(); m.fill();
+    },
+
     render(shipState, fogGrid, gmtHours, solarDecDeg = 0) {
       if (!openState) return;
       const w = wrap.clientWidth, h = wrap.clientHeight;
@@ -412,6 +542,15 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
           ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
           ctx.fillStyle = '#473c2d'; ctx.fillText(`${Math.abs(lat)}°${lat < 0 ? 'S' : 'N'}`, 8, y - 4);
         }
+      }
+
+      // Polar circles
+      for (const pc of [66.56, -66.56]) {
+        const { y } = latLonToXY(pc, camLon);
+        if (y < -20 || y > h + 20) continue;
+        ctx.strokeStyle = 'rgba(14, 116, 144, 0.6)'; ctx.lineWidth = 1.2; ctx.setLineDash([8, 5]);
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = '#155e75'; ctx.fillText(pc > 0 ? 'ARCTIC CIRCLE' : 'ANTARCTIC CIRCLE', 60, y - 5);
       }
 
       // Draw live Solar Declination line (subsolar parallel)

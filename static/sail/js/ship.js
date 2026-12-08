@@ -3,8 +3,9 @@ import {
   DEG2RAD, METERS_PER_DEG, ISLANDS,
   latLonDeltaToMeters, getWindAt, getCurrentAt,
   loadKenneyModel, onModelsUpdatedListeners, progressContext,
-} from './world.js?v=20261208c';
-import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261208c';
+} from './world.js?v=20261208e';
+import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261208e';
+import { iceAt } from './ice.js?v=20261208e';
 
 // `furl` is how much canvas is shown: 1 = fully set, small = rolled up tight under the yard.
 export const SAIL_STATES = [
@@ -433,11 +434,13 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
 
         if (useRealEarth) {
           // Real NASA coastline collision: test separate lat/lon axes so ship slides along shores
-          if (earthTheater.isLand(nextLat, nextLon)) {
+          // Pack ice and icebergs block the ship just like a coast
+          const blocked = (a, o) => earthTheater.isLand(a, o) || iceAt(a, o);
+          if (blocked(nextLat, nextLon)) {
             scrapedShoal = true;
-            if (!earthTheater.isLand(state.lat, nextLon)) {
+            if (!blocked(state.lat, nextLon)) {
               nextLat = state.lat;
-            } else if (!earthTheater.isLand(nextLat, state.lon)) {
+            } else if (!blocked(nextLat, state.lon)) {
               nextLon = state.lon;
             } else {
               nextLat = state.lat;

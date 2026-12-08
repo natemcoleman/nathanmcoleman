@@ -5,7 +5,9 @@
 // One real-world map shared by every mission: the whole Pacific, the Americas and the Atlantic
 // east to Europe and Africa (365° E = 5° E, just past Greenwich).
 export const PACIFIC_MAP = {
-  minLat: -58.0, maxLat: 60.0,
+  // South to the Antarctic coast (Cook's furthest south, 71° 10' S) and north past the Bering
+  // Strait (his furthest north, 70° 44' N)
+  minLat: -76.0, maxLat: 73.0,
   minLon: 110.0, maxLon: 365.0,
   fogCellDeg: 0.25,
   // Small islands the coarse elevation image misses entirely (low coral islands and islets).
@@ -58,9 +60,22 @@ export const LANDFALLS = [
   { id: 'possession-island', name: 'Possession Island', lat: -10.73, lon: 142.40, voyage: 1, year: 1770,
     clue: 'Find a passage between New Holland and New Guinea at the northern tip (~10.7° S).',
     notes: 'At the tip of Cape York Cook claimed the east coast for Britain, then sailed through Torres Strait to prove the passage existed.' },
+  { id: 'dusky-sound', name: 'Dusky Sound, New Zealand', lat: -45.75, lon: 166.55, voyage: 2, year: 1773,
+    clue: 'Second voyage, in HMS Resolution: after the first ever crossing of the Antarctic Circle, rest the crew in a deep fiord at the southwest corner of New Zealand (~45.8° S, 166.5° E).',
+    notes: 'In March 1773, after four months out of sight of land, Resolution anchored in Dusky Sound for six weeks. The crew brewed spruce beer against scurvy and William Hodges painted the fiord.' },
   { id: 'tonga', name: 'Tongatapu (Friendly Isles)', lat: -21.15, lon: 184.80, voyage: 2, year: 1773,
-    clue: 'Second voyage: run down the latitude of 21° S, east of the 180° meridian, to find the Friendly Isles.',
-    notes: 'Cook was so well received that he named Tonga the Friendly Islands.' },
+    clue: 'After a winter sweep through the tropics, run down the latitude of 21° S, east of the 180° meridian, to find the Friendly Isles.',
+    notes: 'Cook was so well received in October 1773 that he named Tonga the Friendly Islands.' },
+  { id: 'antarctic-circle', name: 'The Antarctic Circle', lat: -66.56, lon: 213.0, voyage: 2, year: 1773,
+    reach: { lat: -66.56, lonMin: 190, lonMax: 240 },
+    toast: 'You have crossed the Antarctic Circle (66° 34\' S), as Cook did on 20 December 1773. Beware the ice islands!',
+    clue: 'Search for the Great Southern Continent. Sail far south from New Zealand and cross the Antarctic Circle (66° 34\' S) somewhere between 170° W and 120° W. Watch for ice islands.',
+    notes: 'Cook crossed the Antarctic Circle three times, the first ships ever to do so. Fog, sleet and huge icebergs ("ice islands") surrounded the Resolution, and the rigging froze solid.' },
+  { id: 'furthest-south', name: 'Furthest South: 71° 10\' S', lat: -71.17, lon: 253.1, voyage: 2, year: 1774,
+    reach: { lat: -71.0, lonMin: 240, lonMax: 266 },
+    toast: 'Furthest south! A solid field of ice and ice mountains blocks the way at 71° S, just as it stopped Cook on 30 January 1774.',
+    clue: 'Push as far south as the ice allows, near 107° W (253° E). Cook reached 71° 10\' S before a wall of ice stopped him.',
+    notes: 'On 30 January 1774 an unbroken field of ice, studded with nearly a hundred "ice hills", stopped Resolution at 71° 10\' S, 106° 54\' W. No one sailed further south for 49 years. Cook wrote that he had gone "farther than any other man has been before me".' },
   { id: 'easter-island', name: 'Easter Island (Rapa Nui)', lat: -27.12, lon: 250.63, voyage: 2, year: 1774,
     clue: 'A lonely island near 27.1° S, 109.4° W. Without a chronometer, earlier navigators struggled to find it again.',
     notes: "Cook's men sketched the great moai. Kendall's K1 chronometer let Cook find this tiny speck of land on the first try." },
@@ -76,15 +91,26 @@ export const LANDFALLS = [
   { id: 'norfolk-island', name: 'Norfolk Island', lat: -29.03, lon: 167.95, voyage: 2, year: 1774,
     clue: 'A small uninhabited island lies on the way back to New Zealand (~29° S, 168° E).',
     notes: 'Cook reported the tall Norfolk Island pines and flax, which later made the island a naval supply base.' },
+  { id: 'south-georgia', name: 'Possession Bay, South Georgia', lat: -54.05, lon: 322.85, voyage: 2, year: 1775,
+    clue: 'Run east across the Southern Ocean, round Cape Horn and search the South Atlantic for land near 54° S, 37° W.',
+    notes: 'Cook landed in January 1775 and claimed the island for the King. When he sailed round its end he named it Cape Disappointment: it was an island, not the southern continent. He concluded any continent must lie under the ice near the Pole.' },
   { id: 'kauai', name: 'Waimea, Kauai', lat: 21.95, lon: 200.33, voyage: 3, year: 1778,
-    clue: 'Third voyage: sailing north from Tahiti, unknown islands lie near 22° N, 160° W.',
+    clue: 'Third voyage: the Admiralty orders you to find the Northwest Passage from the Pacific side. Sailing north from Tahiti, unknown islands lie near 22° N, 160° W.',
     notes: 'In January 1778 Cook became the first known European to reach Hawaii. He named the group the Sandwich Islands.' },
   { id: 'nootka', name: 'Nootka Sound', lat: 49.60, lon: 233.40, voyage: 3, year: 1778,
     clue: 'Search the northwest coast of America for the Northwest Passage (~49.6° N, 126.6° W).',
-    notes: 'Cook refitted at Nootka Sound and traded with the Mowachaht people before heading north toward the Bering Strait.' },
+    notes: 'Cook refitted at Nootka Sound in April 1778 and traded with the Mowachaht people before heading north toward the Bering Strait.' },
+  { id: 'unalaska', name: 'Unalaska, Aleutian Islands', lat: 53.88, lon: 193.46, voyage: 3, year: 1778,
+    clue: 'Follow the coast of Alaska west and find a way north through the Aleutian Islands (~53.9° N, 166.5° W).',
+    notes: 'Cook anchored at Unalaska in June 1778, where Russian fur traders and Aleut hunters already lived, then pushed north into the Bering Sea.' },
+  { id: 'icy-cape', name: 'Icy Cape: Furthest North', lat: 70.33, lon: 198.15, voyage: 3, year: 1778,
+    reach: { lat: 70.3, lonMin: 186, lonMax: 206 },
+    toast: 'Furthest north! A wall of ice blocks the Northwest Passage at 70° 44\' N, as it stopped Cook on 18 August 1778.',
+    clue: 'Pass through the Bering Strait (~66° N, 169° W) and sail north along the coast of America as far as the ice allows (~70.5° N).',
+    notes: 'On 18 August 1778 a wall of ice twelve feet high stopped both ships at 70° 44\' N. Cook named the nearby headland Icy Cape. There was no passage: he turned back to winter in the Sandwich Islands.' },
   { id: 'kealakekua', name: 'Kealakekua Bay, Hawaii', lat: 19.48, lon: 204.07, voyage: 3, year: 1779,
-    clue: 'Return south to the Big Island of Hawaii (~19.5° N, 155.9° W).',
-    notes: 'Cook was killed here on 14 February 1779. Clerke and King brought the ships home, completing the voyage.' },
+    clue: 'Beaten by the ice, sail south to winter in the Sandwich Islands. Anchor in a bay on the west coast of the Big Island (~19.5° N, 155.9° W).',
+    notes: 'Cook anchored here on 17 January 1779, during the Makahiki festival. He was killed on the shore on 14 February 1779. Clerke tried the Bering Strait once more, and King brought the ships home in 1780.' },
 ];
 
 // Coastline survey regions. A region is charted once enough of its coast cells
@@ -116,10 +142,10 @@ export const DRAKE_THEATER = {
 export const DRAKE_LANDFALLS = [
   { id: 'san-julian', name: 'Port San Julián, Patagonia', lat: -49.30, lon: 292.30, voyage: 1, year: 1578,
     clue: 'Find the sheltered Patagonian harbour Magellan used, near 49.3° S on the Atlantic coast.',
-    notes: 'Drake wintered here in June 1578, tried and executed Thomas Doughty for mutiny, and renamed the Pelican the Golden Hind.' },
+    notes: 'Drake wintered here from June 1578 and tried and executed Thomas Doughty for mutiny, on the spot where Magellan had hanged mutineers 58 years before.' },
   { id: 'cape-virgins', name: 'Cape Virgins (Strait of Magellan)', lat: -52.33, lon: 291.65, voyage: 1, year: 1578,
     clue: 'Run south to the eastern mouth of the Strait of Magellan (~52.3° S, 68.4° W).',
-    notes: 'The white cliffs that mark the Atlantic entrance of the Strait. Drake entered on 21 August 1578.' },
+    notes: 'The white cliffs that mark the Atlantic entrance of the Strait. On 20 August 1578, about to enter, Drake renamed the Pelican the Golden Hind in honour of his patron, Sir Christopher Hatton.' },
   { id: 'cape-pilar', name: 'Cape Pilar (Pacific exit)', lat: -52.72, lon: 285.32, voyage: 1, year: 1578,
     clue: 'Thread the Strait westward and reach the Pacific at Cape Pilar (~52.7° S, 74.7° W).',
     notes: 'Drake took only 16 days to pass the Strait, then a great storm scattered his fleet and drove the Golden Hind south.' },
@@ -175,10 +201,10 @@ export const COLUMBUS_THEATER = {
 
 export const COLUMBUS_LANDFALLS = [
   { id: 'la-gomera', name: 'San Sebastián, La Gomera', lat: 28.09, lon: 342.89, voyage: 1, year: 1492,
-    clue: 'Run southwest to the Canary Islands (~28° N, 17° W) to repair the Pinta\'s rudder and take on water.',
-    notes: 'Columbus refitted at La Gomera for a month. On 6 September 1492 he sailed due west along 28° N, trusting the trade winds to carry him to Asia.' },
+    clue: 'Run southwest to the Canary Islands (~28° N, 17° W) to take on water and stores at La Gomera.',
+    notes: 'The fleet spent a month in the Canaries while the Pinta\'s broken rudder was repaired at Gran Canaria. On 6 September 1492 Columbus sailed from La Gomera due west along 28° N, trusting the trade winds to carry him to Asia.' },
   { id: 'guanahani', name: 'Guanahani (San Salvador)', lat: 24.05, lon: 285.47, voyage: 1, year: 1492,
-    clue: 'Sail west along your latitude. After 33 days at sea, land was sighted near 24° N, 74.5° W.',
+    clue: 'Sail west along your latitude. After five weeks at sea, land was sighted near 24° N, 74.5° W.',
     notes: 'At 2 a.m. on 12 October 1492 Rodrigo de Triana on the Pinta cried "¡Tierra!". The Lucayan Taíno called the island Guanahani.' },
   { id: 'rum-cay', name: 'Santa María de la Concepción', lat: 23.67, lon: 285.15, voyage: 1, year: 1492,
     clue: 'Taíno guides point to more islands to the southwest. Find the next one near 23.7° N.',
@@ -188,10 +214,10 @@ export const COLUMBUS_LANDFALLS = [
     notes: 'Columbus reached Cuba on 28 October 1492 and believed it was part of the Asian mainland, perhaps Cathay.' },
   { id: 'mole-st-nicolas', name: 'Môle Saint-Nicolas, Hispaniola', lat: 19.80, lon: 286.62, voyage: 1, year: 1492,
     clue: 'Cross the Windward Passage east from Cuba to a large mountainous island (~19.8° N, 73.4° W).',
-    notes: 'Columbus named the island La Española, "the Spanish Island", on 6 December 1492.' },
+    notes: 'Columbus reached the island on 6 December 1492 and a few days later named it La Española, "the Spanish Island".' },
   { id: 'la-navidad', name: 'La Navidad', lat: 19.74, lon: 287.88, voyage: 1, year: 1492,
     clue: 'Follow the north coast of Hispaniola east. Beware the reefs near 19.7° N, 72.1° W on Christmas Eve.',
-    notes: 'The Santa María ran aground on Christmas night 1492. Her timbers built La Navidad, where 39 men stayed behind; none survived.' },
+    notes: 'The Santa María ran aground around midnight on Christmas Eve 1492. Her timbers built La Navidad, where 39 men stayed behind; none survived.' },
   { id: 'samana', name: 'Samaná Bay', lat: 19.20, lon: 290.60, voyage: 1, year: 1493,
     clue: 'Sail to the eastern end of Hispaniola (~19.2° N, 69.4° W) before turning for home.',
     notes: 'The only armed clash of the voyage happened here with the Ciguayo people. Columbus called it the Gulf of Arrows.' },
@@ -244,7 +270,7 @@ export const WAGER_LANDFALLS = [
     notes: 'On 14 May 1741 the Wager struck rocks in the Gulf of Penas. The castaways fought hunger and each other; the crew mutinied against Captain Cheap.' },
   { id: 'wager-pilar', name: 'Cape Pilar (Strait of Magellan)', lat: -52.72, lon: 285.32, voyage: 1, year: 1741,
     clue: 'Gunner Bulkeley takes the longboat Speedwell south to the western mouth of the Strait of Magellan (~52.7° S).',
-    notes: 'Eighty-one men crammed into a 36-foot boat to sail home the long way round. Byron and Cheap stayed behind and reached Chiloé.' },
+    notes: 'In October 1741 eighty-one men crammed into the lengthened longboat to sail home the long way round. Cheap, Byron and a few others stayed behind and eventually reached Chiloé.' },
   { id: 'wager-virgins', name: 'Cape Virgins', lat: -52.33, lon: 291.65, voyage: 1, year: 1741,
     clue: 'Work east through the Strait and out into the Atlantic at Cape Virgins (~52.3° S, 68.4° W).',
     notes: 'Starving men were left ashore along the way when the boat could no longer carry them.' },
@@ -338,6 +364,8 @@ export const RUMORS = [
 // Roaring Forties / westerlies blow east, the trades blow west toward the equator,
 // and the doldrums near the equator are light.
 const WIND_BANDS = [
+  { lat: -74, e: -9, n: -2 },   // polar easterlies off the ice
+  { lat: -66, e: -4, n: 1 },
   { lat: -60, e: 18, n: 1 },
   { lat: -40, e: 16, n: 2 },
   { lat: -32, e: 6, n: 3 },
@@ -349,7 +377,9 @@ const WIND_BANDS = [
   { lat: 25, e: -10, n: -6 },
   { lat: 32, e: 6, n: -2 },
   { lat: 40, e: 15, n: 2 },
-  { lat: 62, e: 16, n: 2 },
+  { lat: 58, e: 15, n: 2 },
+  { lat: 66, e: -6, n: -3 },    // Arctic: light easterlies through the Bering Strait
+  { lat: 73, e: -9, n: -3 },
 ];
 
 function lerpBand(lat) {

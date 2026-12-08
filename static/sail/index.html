@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261208c" />
+  <link rel="stylesheet" href="css/game.css?v=20261208e" />
 </head>
 <body>
 
@@ -161,6 +161,13 @@
     </div>
 
     <div id="msg-rail">
+      <div id="minimap" data-tut-from="noon" class="hud-panel minimap" title="Click to open the full chart [Tab]">
+        <canvas id="minimap-canvas"></canvas>
+        <div class="minimap-zoom">
+          <button id="minimap-in" class="btn-mini" title="Zoom in">+</button>
+          <button id="minimap-out" class="btn-mini" title="Zoom out">−</button>
+        </div>
+      </div>
       <div id="toast-box" class="hud-panel toast hidden"></div>
       <div id="key-hints" class="hud-panel key-hints">
         <span><kbd>W</kbd>/<kbd>S</kbd> Sails (<span id="hint-sail">FURLED</span>)</span>
@@ -450,7 +457,7 @@
     <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
   </div>
 
-  <script type="module" src="js/main.js?v=20261208c"></script>
+  <script type="module" src="js/main.js?v=20261208e"></script>
   <script>
     // If the game scripts fail to load (e.g. a stale browser cache), say so instead of leaving dead buttons
     window.addEventListener('load', () => setTimeout(() => {
