@@ -95,6 +95,9 @@ export const LANDFALLS = [
     clue: 'Run east across the Southern Ocean, round Cape Horn and search the South Atlantic for land near 54° S, 37° W.',
     notes: 'Cook landed in January 1775 and claimed the island for the King. When he sailed round its end he named it Cape Disappointment: it was an island, not the southern continent. He concluded any continent must lie under the ice near the Pole.' },
   { id: 'kauai', name: 'Waimea, Kauai', lat: 21.95, lon: 200.33, voyage: 3, year: 1778,
+    // Voyage 3 begins at Tahiti, as Cook's did: the ship is moved there once voyage 2 is done
+    startFrom: { lat: -17.10, lon: 210.45, heading: 0, dayOfYear: 342,
+      toast: 'Voyage 2 complete! December 1777: on your third voyage, Resolution and Discovery sail north from Tahiti.' },
     clue: 'Third voyage: the Admiralty orders you to find the Northwest Passage from the Pacific side. Sailing north from Tahiti, unknown islands lie near 22° N, 160° W.',
     notes: 'In January 1778 Cook became the first known European to reach Hawaii. He named the group the Sandwich Islands.' },
   { id: 'nootka', name: 'Nootka Sound', lat: 49.60, lon: 233.40, voyage: 3, year: 1778,

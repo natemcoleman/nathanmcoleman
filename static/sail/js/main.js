@@ -1,25 +1,25 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261208e';
+import { createSoundEngine } from './audio.js?v=20261208f';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
-} from './world.js?v=20261208e';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261208e';
-import { createEarthTheater } from './earth_theater.js?v=20261208e';
-import { createOcean } from './ocean.js?v=20261208e';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261208e';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261208e';
-import { createSextant, formatClock } from './sextant.js?v=20261208e';
-import { createSpyglass } from './spyglass.js?v=20261208e';
-import { createChart } from './chart.js?v=20261208e';
-import { createLogbook } from './logbook.js?v=20261208e';
-import { createLunarInstrument } from './lunar.js?v=20261208e';
-import { createExpedition } from './expedition.js?v=20261208e';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261208e';
-import { createGunnery } from './guns.js?v=20261208e';
-import { createIce, iceAt } from './ice.js?v=20261208e';
+} from './world.js?v=20261208f';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261208f';
+import { createEarthTheater } from './earth_theater.js?v=20261208f';
+import { createOcean } from './ocean.js?v=20261208f';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261208f';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261208f';
+import { createSextant, formatClock } from './sextant.js?v=20261208f';
+import { createSpyglass } from './spyglass.js?v=20261208f';
+import { createChart } from './chart.js?v=20261208f';
+import { createLogbook } from './logbook.js?v=20261208f';
+import { createLunarInstrument } from './lunar.js?v=20261208f';
+import { createExpedition } from './expedition.js?v=20261208f';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261208f';
+import { createGunnery } from './guns.js?v=20261208f';
+import { createIce, iceAt } from './ice.js?v=20261208f';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -258,6 +258,24 @@ function markLandfallFound(lf, how) {
     extra = ' HMS Resolution is ready: board her from the Fleet tab.';
   }
   showToast(lf.toast ? `${lf.toast}${extra}` : `Landfall${how === 'spyglass' ? ' sighted' : ''}: ${lf.name} (${lf.year})!${extra}`);
+  // A new voyage that historically began elsewhere: move the ship to its starting port
+  const nextLf = nextLandfall();
+  if (nextLf && nextLf.startFrom && nextLf.voyage !== lf.voyage) {
+    const sf = nextLf.startFrom;
+    if (autoTask) stopAutoTask();
+    setWarp(1);
+    setTimeout(() => {
+      ship.resetPosition(sf.lat, sf.lon, sf.heading);
+      const st = ship.state;
+      st.drLat = st.lat; st.drLon = st.lon; st.drUncertaintyDeg = 0.04;
+      st.drTrack = [{ lat: st.lat, lon: st.lon, fix: true }];
+      if (sf.dayOfYear) dayOfYear = sf.dayOfYear;
+      revealFog(fogGrid, st.lat, st.lon, 0.6);
+      showToast(sf.toast);
+      updateProgressionUI();
+      saveProgress();
+    }, 6000);
+  }
   logbook.refreshCounts();
   updateProgressionUI();
   updateTutorial();

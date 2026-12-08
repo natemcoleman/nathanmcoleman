@@ -1,5 +1,5 @@
-import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261208e';
-import { SHIP_TIERS } from './ship.js?v=20261208e';
+import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261208f';
+import { SHIP_TIERS } from './ship.js?v=20261208f';
 
 const PRINCIPLES = [
   {
