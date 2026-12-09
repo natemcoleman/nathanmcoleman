@@ -22,6 +22,17 @@ export const PACIFIC_MAP = {
     { lat: -29.03, lon: 167.95, r: 0.06, h: 300 }, // Norfolk Island
     { lat: -10.73, lon: 142.40, r: 0.05, h: 120 }, // Possession Island
   ],
+  // Narrow straits the coarse elevation image closes up. Each is a line of [lat, lon] points
+  // carved into open water, `w` degrees either side of the line.
+  channels: [
+    // A third number on a point sets the half-width there (the reaches are much wider than the Narrows)
+    { name: 'Strait of Magellan', w: 0.08, pts: [
+      [-52.30, 292.10, 0.12], [-52.38, 291.40, 0.1], [-52.52, 290.50], [-52.60, 290.10, 0.1], [-52.66, 289.80],
+      [-52.95, 289.45, 0.14], [-53.20, 289.15, 0.16], [-53.55, 288.95, 0.16], [-53.88, 288.72, 0.17], [-53.80, 288.20, 0.14],
+      [-53.62, 287.70, 0.13], [-53.45, 287.35, 0.14], [-53.25, 287.00, 0.14], [-53.05, 286.55, 0.12], [-52.88, 285.90, 0.1],
+      [-52.74, 285.35, 0.1], [-52.55, 284.90, 0.12] ] },
+    { name: 'Strait of Le Maire', w: 0.08, pts: [[-54.45, 295.05], [-54.80, 295.00], [-55.15, 294.95]] },
+  ],
 };
 
 export const PACIFIC_THEATER = {

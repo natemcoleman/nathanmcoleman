@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261208f';
+import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261209a';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -110,6 +110,30 @@ export function createEarthTheater(scene) {
           if (d >= 2) continue;
           const e = d < 1 ? Math.max(1.5, it.h * Math.pow(1 - d, 1.2)) : -8 - (d - 1) * 180;
           if (e > elev) elev = e;
+        }
+      }
+      // Straits too narrow for the image: carve a navigable channel along each one
+      if (manifest.channels && elev > -30) {
+        for (const ch of manifest.channels) {
+          if (!ch.box) {
+            const la = ch.pts.map((p) => p[0]), lo = ch.pts.map((p) => p[1]);
+            const wMax = Math.max(ch.w, ...ch.pts.map((p) => p[2] || 0));
+            ch.box = [Math.min(...la) - wMax * 1.6, Math.max(...la) + wMax * 1.6, Math.min(...lo) - wMax * 3, Math.max(...lo) + wMax * 3];
+          }
+          const [a0, a1, o0, o1] = ch.box;
+          if (lat < a0 || lat > a1 || lon < o0 || lon > o1) continue;
+          const c = Math.cos(lat * DEG2RAD);
+          // Distance to the line, measured in half-widths (1 = the channel edge)
+          let best = Infinity;
+          for (let i = 0; i < ch.pts.length - 1; i++) {
+            const [y1, x1, w1 = ch.w] = ch.pts[i], [y2, x2, w2 = ch.w] = ch.pts[i + 1];
+            const ax = (x1 - lon) * c, ay = y1 - lat, bx = (x2 - lon) * c, by = y2 - lat;
+            const dx = bx - ax, dy = by - ay;
+            const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy)));
+            best = Math.min(best, Math.hypot(ax + dx * t, ay + dy * t) / (w1 + (w2 - w1) * t));
+          }
+          if (best < 1) elev = Math.min(elev, -30 - 40 * (1 - best));
+          else if (best < 1.6 && elev > 0) elev = Math.min(elev, 1.5 + (elev - 1.5) * (best - 1) / 0.6);
         }
       }
       return elev;
