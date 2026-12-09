@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261209b" />
+  <link rel="stylesheet" href="css/game.css?v=20261209c" />
 </head>
 <body>
 
@@ -461,11 +461,31 @@
     <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
   </div>
 
-  <script type="module" src="js/main.js?v=20261209b"></script>
+  <!-- PHONES AND TABLETS: the game is desktop only (Nathan's choice, Dec 2026) -->
+  <div id="desktop-only" class="overlay-backdrop hidden" style="z-index:200; background:#07111e">
+    <div class="hud-panel start-card" style="max-width:440px; text-align:center">
+      <span class="badge-gold"><span class="dot-sage"></span>MERIDIAN · AGE OF SAIL</span>
+      <h2 class="start-title" style="font-size:1.7rem; margin-top:14px">Desktop only</h2>
+      <p class="start-copy">Meridian needs a keyboard and a big screen. Please visit <b>nathanmcoleman.com/sail</b> on a desktop or laptop computer.</p>
+      <a class="btn-primary" href="/" style="display:inline-block; text-decoration:none; margin-top:8px">Back to nathanmcoleman.com</a>
+    </div>
+  </div>
+  <script>
+    // Touch-only devices (phones, tablets) get the notice and never load the game
+    window.__meridianMobile = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+    if (window.__meridianMobile) {
+      document.getElementById('desktop-only').classList.remove('hidden');
+    } else {
+      const s = document.createElement('script');
+      s.type = 'module';
+      s.src = 'js/main.js?v=20261209c';
+      document.body.appendChild(s);
+    }
+  </script>
   <script>
     // If the game scripts fail to load (e.g. a stale browser cache), say so instead of leaving dead buttons
     window.addEventListener('load', () => setTimeout(() => {
-      if (window.__meridianReady) return;
+      if (window.__meridianReady || window.__meridianMobile) return;
       const note = document.getElementById('start-save-note');
       note.textContent = 'The game scripts did not load. Try a hard refresh (Ctrl+Shift+R).';
       note.classList.remove('hidden');

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261209b';
+import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261209c';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -9,6 +9,48 @@ export function createEarthTheater(scene) {
   let coastOverlayCanvas = null;
   let cachedGlobalImg = null;
   let cachedGlobalUrl = null;
+  // Real-world land colours: NASA Blue Marble (topography & bathymetry, public domain),
+  // 2576×1288, the same image the Moon Rover game uses for its Earth.
+  const COLOR_MAP_URL = './assets/theaters/earth_color_2576.jpg';
+  let colorPixels = null, colorW = 0, colorH = 0;
+  const SRGB_TO_LINEAR = new Float32Array(256).map((_, i) => Math.pow(i / 255, 2.2));
+  const LAND_BRIGHTEN = 1.7; // the satellite mosaic is dark; lift it toward the game's lighting
+  const landColor = { r: 0, g: 0, b: 0 };
+  // Average of the four nearest map pixels that show land (sea pixels are skipped so coasts
+  // don't turn blue). Returns null when all four are sea; the caller then colours by height.
+  function sampleLandColor(lat, lon) {
+    if (!colorPixels) return null;
+    const fx = (((wrapLon180(lon) + 180) / 360) * colorW) - 0.5;
+    const fy = ((90 - lat) / 180) * colorH - 0.5;
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+    let r = 0, g = 0, b = 0, wsum = 0;
+    for (let k = 0; k < 4; k++) {
+      const dx = k & 1, dy = k >> 1;
+      const x = ((x0 + dx) % colorW + colorW) % colorW, y = Math.min(colorH - 1, Math.max(0, y0 + dy));
+      const idx = (y * colorW + x) * 4;
+      const pr = colorPixels[idx], pg = colorPixels[idx + 1], pb = colorPixels[idx + 2];
+      if (pb > pg + 6 && pb > pr + 6) continue; // sea
+      const w = (dx ? tx : 1 - tx) * (dy ? ty : 1 - ty) + 1e-4;
+      r += SRGB_TO_LINEAR[pr] * w; g += SRGB_TO_LINEAR[pg] * w; b += SRGB_TO_LINEAR[pb] * w; wsum += w;
+    }
+    if (!wsum) return null;
+    landColor.r = Math.min(1, (r / wsum) * LAND_BRIGHTEN);
+    landColor.g = Math.min(1, (g / wsum) * LAND_BRIGHTEN);
+    landColor.b = Math.min(1, (b / wsum) * LAND_BRIGHTEN);
+    return landColor;
+  }
+  async function loadColorMap() {
+    if (colorPixels) return;
+    try {
+      const img = await loadImage(COLOR_MAP_URL);
+      const c = document.createElement('canvas');
+      c.width = colorW = img.width; c.height = colorH = img.height;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      colorPixels = ctx.getImageData(0, 0, colorW, colorH).data;
+      anchorLat = null; // rebuild the terrain with the new colours
+    } catch { /* keep the height-based colours */ }
+  }
 
   // The patch around the ship is a grid that is finest at the centre (about 55 m between
   // vertices) and coarser toward its edges (about 700 m), where it is far away and hazy anyway.
@@ -206,6 +248,7 @@ export function createEarthTheater(scene) {
         cachedGlobalImg = await loadImage(pngUrl);
         cachedGlobalUrl = pngUrl;
       }
+      loadColorMap(); // in the background: the land is recoloured when it arrives
       ingest(
         {
           isGlobalEquirect: true,
@@ -317,7 +360,9 @@ export function createEarthTheater(scene) {
 
         // Polar coasts (Antarctica, Alaska, South Georgia) are snow and ice down to the shore
         const snowLine = Math.abs(vLat) > 64 ? -1 : Math.abs(vLat) > 52 ? 260 : Infinity;
+        const real = elevM > 2.5 && manifest.isGlobalEquirect ? sampleLandColor(vLat, vLon) : null;
         if (elevM <= 2.5) col.setXYZ(i, 0.85, 0.76, 0.56);
+        else if (real) col.setXYZ(i, real.r, real.g, real.b);
         else if (shown >= snowLine) col.setXYZ(i, 0.9, 0.93, 0.96);
         else if (shown < 550) col.setXYZ(i, 0.29, 0.45, 0.28);
         else if (shown < 1600) col.setXYZ(i, 0.43, 0.41, 0.37);
