@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, RAD2DEG } from './world.js?v=20261209a';
+import { DEG2RAD, RAD2DEG } from './world.js?v=20261209b';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -137,9 +137,10 @@ export function createSky(scene) {
       }`,
     })
   );
+  dome.renderOrder = -10; // drawn first, so terrain farther than the dome still shows in front of it
   group.add(dome);
 
-  const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(260, 20, 16), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+  const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(260, 20, 16), new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false }));
   group.add(sunMesh);
 
   // Moon: a sphere lit from the Sun's direction, so it shows its real phase.
@@ -174,7 +175,7 @@ export function createSky(scene) {
   const starPos = new Float32Array(starsData.length * 3);
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  const starMat = new THREE.PointsMaterial({ color: 0xeaf4ff, size: 44, sizeAttenuation: true, transparent: true, opacity: 0 });
+  const starMat = new THREE.PointsMaterial({ color: 0xeaf4ff, size: 44, sizeAttenuation: true, transparent: true, opacity: 0, fog: false });
   const stars = new THREE.Points(starGeo, starMat);
   group.add(stars);
 

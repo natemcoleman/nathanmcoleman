@@ -1,8 +1,21 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261209a';
+import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261209b';
 
-export const METERS_PER_DEG = 3180;
+// World scale. The tutorial keeps its compact scale (3,180 game metres per degree of latitude).
+// The real-world voyages use 13,320 m/°: with the game clock (1 game hour = 120 simulated
+// seconds) and 1.85 game m/s per knot, a ship then covers its real distance per game hour,
+// so crossings take real weeks on the calendar. Real ships also sail slower there
+// (SPEED_FACTOR), and the warp steps are larger so play time stays about the same.
+export const TUTORIAL_METERS_PER_DEG = 3180;
+export const REAL_METERS_PER_DEG = 13320;
+export let METERS_PER_DEG = TUTORIAL_METERS_PER_DEG;
+// Boat speed through the water as a fraction of the wind speed (before sail and point of sail)
+export let SPEED_FACTOR = 0.78;
+export function setRealWorldScale(real) {
+  METERS_PER_DEG = real ? REAL_METERS_PER_DEG : TUTORIAL_METERS_PER_DEG;
+  SPEED_FACTOR = real ? 0.45 : 0.78;
+}
 export const DEG2RAD = Math.PI / 180;
 export const RAD2DEG = 180 / Math.PI;
 

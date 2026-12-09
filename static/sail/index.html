@@ -10,6 +10,10 @@
   <meta name="apple-mobile-web-app-title" content="Meridian" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="assets/icon-180.png" />
+  <script>
+    // /sail (no trailing slash) breaks every relative path: send the browser to /sail/
+    if (!location.pathname.endsWith('/') && !/\.html?$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);
+  </script>
   <title>Meridian — Age of Sail Navigation</title>
 
   <script type="importmap">
@@ -24,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261209a" />
+  <link rel="stylesheet" href="css/game.css?v=20261209b" />
 </head>
 <body>
 
@@ -50,7 +54,7 @@
           <option value="fictional">Start here: learn to navigate (about 10 minutes)</option>
           <option value="pacific-cook">Captain Cook's Pacific Voyages, 1769–1779</option>
           <option value="pacific-drake">Francis Drake: Coast of South America, 1578–1579</option>
-          <option value="atlantic-columbus">Christopher Columbus: First Voyage to the Americas, 1492–1493</option>
+          <option value="atlantic-columbus">Christopher Columbus: The Four Voyages, 1492–1504</option>
           <option value="atlantic-wager">HMS Wager: Cape Horn and the Wreck, 1740–1742</option>
         </select>
       </div>
@@ -370,7 +374,7 @@
     <div class="hud-panel log-shell">
       <div class="chart-header">
         <div>
-          <span class="mono tiny text-sage">ROYAL SOCIETY EXPEDITION · CAPTAIN'S LOGBOOK</span>
+          <span class="mono tiny text-sage">CAPTAIN'S LOGBOOK</span>
           <h2 class="chart-title">Hydrographic Survey, Fleet &amp; Principles</h2>
         </div>
         <button id="log-close-btn" class="btn-mini">CLOSE [J]</button>
@@ -393,7 +397,7 @@
       <div class="tut-done-actions">
         <button class="btn-primary" data-mission-theater="pacific-cook">Captain Cook's Pacific Voyages, 1769–1779</button>
         <button class="btn-primary" data-mission-theater="pacific-drake">Francis Drake: Coast of South America, 1578–1579</button>
-        <button class="btn-primary" data-mission-theater="atlantic-columbus">Christopher Columbus: First Voyage, 1492–1493</button>
+        <button class="btn-primary" data-mission-theater="atlantic-columbus">Christopher Columbus: The Four Voyages, 1492–1504</button>
         <button class="btn-primary" data-mission-theater="atlantic-wager">HMS Wager: Cape Horn and the Wreck, 1740–1742</button>
         <button id="tut-done-stay" class="chip-btn">Keep exploring these islands</button>
       </div>
@@ -439,7 +443,7 @@
     <button id="menu-season-btn" class="menu-item"><span>Advance Season (+30d)</span><span id="menu-season-state" class="mono text-gold">Oct 7 (5.7°S)</span></button>
     <div class="menu-section">Vessel &amp; Instruments</div>
     <button id="menu-fleet-btn" class="menu-item"><span>Active Vessel</span><span id="menu-vessel-state" class="mono text-sky">Survey Cutter</span></button>
-    <button id="menu-enemies-btn" class="menu-item"><span>Enemy Ships</span><span id="menu-enemies-state" class="mono muted">OFF</span></button>
+    <button id="menu-enemies-btn" class="menu-item"><span>Enemy Ships</span><span id="menu-enemies-state" class="mono muted">ON</span></button>
     <button id="menu-advanced-btn" class="menu-item"><span>Advanced Mode</span><span id="menu-advanced-state" class="mono muted">OFF</span></button>
     <button id="menu-autotrim-btn" class="menu-item hidden"><span>Yards trimmed by</span><span id="menu-autotrim-state" class="mono text-gold">You (Z/C)</span></button>
     <div class="menu-item static-item"><span>Timekeeper</span><span id="menu-chrono-state" class="mono text-gold">Sandglass (Drifts)</span></div>
@@ -457,7 +461,7 @@
     <button id="menu-reset-btn" class="menu-item"><span>Reset Voyage Progress</span><span class="mono muted">↺</span></button>
   </div>
 
-  <script type="module" src="js/main.js?v=20261209a"></script>
+  <script type="module" src="js/main.js?v=20261209b"></script>
   <script>
     // If the game scripts fail to load (e.g. a stale browser cache), say so instead of leaving dead buttons
     window.addEventListener('load', () => setTimeout(() => {

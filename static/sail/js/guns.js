@@ -3,7 +3,7 @@
 // They are never a way to attack people ashore. Enemy ships (Kenney pirate models) only appear when switched on in the Menu, in voyages that list a
 // `threats` entry: Spanish warships for Drake and the Wager, Portuguese caravels for Columbus.
 import * as THREE from 'three';
-import { METERS_PER_DEG, DEG2RAD, ISLANDS, latLonDeltaToMeters, loadKenneyModel } from './world.js?v=20261209a';
+import { METERS_PER_DEG, SPEED_FACTOR, TUTORIAL_METERS_PER_DEG, DEG2RAD, ISLANDS, latLonDeltaToMeters, loadKenneyModel } from './world.js?v=20261209b';
 
 const SOUND_MPS = 343;
 const RELOAD_S = 6;          // real seconds between your broadsides
@@ -54,6 +54,9 @@ export function createGunnery({ scene, sfx, ship, earthTheater, getWind, toast, 
   const puffs = [];
   let readyAt = 0;           // wall-clock time (ms) when the guns are loaded again
   let sinceStart = 0;       // sim seconds since this voyage's threats were set
+  // On the big real-world map the ship covers fewer degrees per simulated second, so scale the
+  // chance of a sighting to keep encounters per mile sailed the same as before.
+  const distanceScale = () => (SPEED_FACTOR / 0.78) * (TUTORIAL_METERS_PER_DEG / METERS_PER_DEG);
   let threat = null;        // { name, ship, rate }
   let enemy = null;
   let spawnAccum = 0;
@@ -424,7 +427,8 @@ export function createGunnery({ scene, sfx, ship, earthTheater, getWind, toast, 
       }
     }
     // Move (simulated time, like your ship)
-    const mps = enemy.knots * KNOT_TO_MPS;
+    // Scaled like your own ship's speed, so the chase feels the same on every map
+    const mps = enemy.knots * KNOT_TO_MPS * (SPEED_FACTOR / 0.78);
     const steps = Math.max(1, Math.ceil((dtSim * mps) / 50));
     for (let i = 0; i < steps; i++) {
       const dt = dtSim / steps;
@@ -544,7 +548,7 @@ export function createGunnery({ scene, sfx, ship, earthTheater, getWind, toast, 
         spawnAccum += dtSim;
         sinceStart += dtSim;
         // Roll for a strange sail every half day, never on the voyage's first day
-        if (spawnAccum > 1440) { spawnAccum = 0; if (sinceStart > 2880 && Math.random() < threat.rate) spawnEnemy(); }
+        if (spawnAccum > 1440) { spawnAccum = 0; if (sinceStart > 2880 && Math.random() < threat.rate * distanceScale()) spawnEnemy(); }
       }
       updateEnemy(dtReal, dtSim);
     },

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261209a';
+import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261209b';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -10,12 +10,13 @@ export function createEarthTheater(scene) {
   let cachedGlobalImg = null;
   let cachedGlobalUrl = null;
 
-  // The patch around the ship is a grid that is finest at the centre (about 60 m between
-  // vertices) and coarser toward its edges (about 400 m), where it is far away anyway.
-  const SEGMENTS = 160;
+  // The patch around the ship is a grid that is finest at the centre (about 55 m between
+  // vertices) and coarser toward its edges (about 700 m), where it is far away and hazy anyway.
+  // 60 km across, so tall coasts show up to about 30 km off on the big real-world map.
+  const SEGMENTS = 220;
   let terrainVersion = 0;
-  const PATCH_METERS = 28000;
-  const GRID_A = 0.35; // centre spacing as a fraction of an even grid's spacing
+  const PATCH_METERS = 60000;
+  const GRID_A = 0.2; // centre spacing as a fraction of an even grid's spacing
   const warp = (u) => u * (GRID_A + (1 - GRID_A) * u * u);           // u in [-1, 1]
   const unwarp = (w) => {                                             // inverse, by Newton's method
     let u = w;
@@ -278,15 +279,17 @@ export function createEarthTheater(scene) {
 
   // Lock terrain vertices to fixed world lat/lon coordinates so peaks NEVER morph as the ship moves
   let anchorLat = null, anchorLon = null, lastRebuildMs = 0;
+  let builtScale = METERS_PER_DEG;
   function updateTerrainAroundShip(shipLat, shipLon) {
     if (!manifest || !pixels) return;
+    if (builtScale !== METERS_PER_DEG) { builtScale = METERS_PER_DEG; anchorLat = null; }
     const distFromAnchor = anchorLat === null
       ? Infinity
       : Math.hypot(...Object.values(latLonDeltaToMeters(shipLat, shipLon, anchorLat, anchorLon)));
 
     const nowMs = performance.now();
     // At high warp the ship can cross the patch quickly: rebuild at most four times a second
-    if (distFromAnchor > 5500 && (anchorLat === null || nowMs - lastRebuildMs > 250)) {
+    if (distFromAnchor > 9000 && (anchorLat === null || nowMs - lastRebuildMs > 250)) {
       lastRebuildMs = nowMs;
       // Snap anchor to a fixed 0.1° world grid
       anchorLat = Math.round(shipLat * 10) / 10;
@@ -295,6 +298,11 @@ export function createEarthTheater(scene) {
       const pos = terrainGeo.attributes.position;
       const col = terrainGeo.attributes.color;
       const cosLat = Math.cos(anchorLat * DEG2RAD);
+      // Land heights. The map is squeezed sideways (a degree is 13.3 km here, 111 km on Earth),
+      // so real heights would make every coast a cliff: show 30% of the true height on the
+      // real-world map (slopes about 2.5× steeper than Earth's, so hills still read from sea).
+      // The compact tutorial scale keeps 65%.
+      const vScale = METERS_PER_DEG === TUTORIAL_METERS_PER_DEG ? 0.65 : 0.3;
 
       for (let i = 0; i < pos.count; i++) {
         const vx = pos.getX(i);
@@ -304,7 +312,7 @@ export function createEarthTheater(scene) {
         const elevM = sampleElevationMeters(vLat, vLon);
 
         const shown = elevM + landDetail(vLat, vLon, elevM);
-        const y = elevM > -8 ? Math.max(-10, Math.max(elevM > 2.5 ? 1.5 : -10, shown) * 0.65) : -16;
+        const y = elevM > -8 ? Math.max(-10, Math.max(elevM > 2.5 ? 1.5 : -10, shown) * vScale) : -16;
         pos.setY(i, y);
 
         // Polar coasts (Antarctica, Alaska, South Georgia) are snow and ice down to the shore

@@ -1,25 +1,26 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261209a';
+import { createSoundEngine } from './audio.js?v=20261209b';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
-} from './world.js?v=20261209a';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261209a';
-import { createEarthTheater } from './earth_theater.js?v=20261209a';
-import { createOcean } from './ocean.js?v=20261209a';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261209a';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261209a';
-import { createSextant, formatClock } from './sextant.js?v=20261209a';
-import { createSpyglass } from './spyglass.js?v=20261209a';
-import { createChart } from './chart.js?v=20261209a';
-import { createLogbook } from './logbook.js?v=20261209a';
-import { createLunarInstrument } from './lunar.js?v=20261209a';
-import { createExpedition } from './expedition.js?v=20261209a';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261209a';
-import { createGunnery } from './guns.js?v=20261209a';
-import { createIce, iceAt } from './ice.js?v=20261209a';
+  setRealWorldScale,
+} from './world.js?v=20261209b';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261209b';
+import { createEarthTheater } from './earth_theater.js?v=20261209b';
+import { createOcean } from './ocean.js?v=20261209b';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261209b';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261209b';
+import { createSextant, formatClock } from './sextant.js?v=20261209b';
+import { createSpyglass } from './spyglass.js?v=20261209b';
+import { createChart } from './chart.js?v=20261209b';
+import { createLogbook } from './logbook.js?v=20261209b';
+import { createLunarInstrument } from './lunar.js?v=20261209b';
+import { createExpedition } from './expedition.js?v=20261209b';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261209b';
+import { createGunnery } from './guns.js?v=20261209b';
+import { createIce, iceAt } from './ice.js?v=20261209b';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -35,7 +36,9 @@ renderer.toneMappingExposure = 1.05;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.5, 16000);
+const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.5, 45000);
+// Haze on distant land, in the sky's horizon colour (set each frame), so far coasts fade out
+scene.fog = new THREE.Fog(0x9bc4dd, 7000, 40000);
 
 const sky = createSky(scene);
 const ocean = createOcean();
@@ -85,10 +88,11 @@ let hullUiAccum = 0;
 const ADVANCED_KEY = 'meridian_sail_advanced';
 let advancedMode = false;
 let missionIntroPending = false; // voyage opening card waiting for Set Sail
-// Enemy ships at sea: off unless switched on in the Menu (Nathan's choice, Dec 2026)
-const ENEMIES_KEY = 'meridian_enemy_ships';
-let enemiesOn = false;
-try { enemiesOn = localStorage.getItem(ENEMIES_KEY) === '1'; } catch { /* ignore */ }
+// Enemy ships at sea: on unless switched off in the Menu (Nathan's choice, 9 Dec 2026).
+// New key so everyone starts with the new default.
+const ENEMIES_KEY = 'meridian_enemy_ships_v2';
+let enemiesOn = true;
+try { enemiesOn = localStorage.getItem(ENEMIES_KEY) !== '0'; } catch { /* ignore */ }
 try { advancedMode = localStorage.getItem(ADVANCED_KEY) === '1'; } catch { /* ignore */ }
 const expedition = createExpedition();
 
@@ -113,6 +117,32 @@ const LF = () => voyage.mission.landfalls;
 const REGIONS = () => voyage.mission.regions;
 
 function nextLandfall() { return LF().find((l) => !voyage.found.has(l.id)) || null; }
+
+// Historical fleets (Columbus, Drake, the Wager): the story decides which ship you sail and
+// what each ship is called. Each voyage has its own fleet and flagship; a landfall with
+// `shipAfter` moves you to another ship (the Santa María's wreck, the Wager's longboat).
+function storyShip() {
+  const m = isPacific() && voyage.mission;
+  if (!m || !m.fleet) return null;
+  const lfs = LF();
+  const next = nextLandfall();
+  const v = next ? next.voyage : lfs[lfs.length - 1].voyage;
+  const f = m.fleet[v] || m.fleet[1];
+  let tier = f.flag, name = f.names[f.flag];
+  for (const lf of lfs) {
+    if (lf.voyage === v && lf.shipAfter !== undefined && voyage.found.has(lf.id)) { tier = lf.shipAfter; name = lf.shipName || f.names[tier]; }
+  }
+  return { tier, name, names: f.names };
+}
+function shipNameFor(idx) {
+  const s = storyShip();
+  if (!s) return SHIP_TIERS[idx].name;
+  return idx === s.tier ? s.name : s.names[idx];
+}
+function applyStoryShip() {
+  const s = storyShip();
+  if (s && ship.getTierIndex() !== s.tier) ship.setTier(s.tier);
+}
 
 function getVoyageView() {
   if (!isPacific()) return { active: false };
@@ -252,11 +282,14 @@ function markLandfallFound(lf, how) {
     logbook.unlockPrinciple('chronometer');
     logbook.unlockPrinciple('longitude-problem');
     extra = ' The Board of Longitude sends Kendall\'s K1 chronometer: longitude unlocked!';
+  } else if (voyage.mission?.fleet) {
+    // Historical fleets: no ship unlocks, the story picks the ship
   } else if (!hadTier2 && SHIP_TIERS[1].isUnlocked(ISLANDS)) {
     extra = ' The Endeavour bark is ready: board her from the Fleet tab.';
   } else if (!hadTier3 && SHIP_TIERS[2].isUnlocked(ISLANDS)) {
     extra = ' HMS Resolution is ready: board her from the Fleet tab.';
   }
+  if (lf.shipToast) extra += ` ${lf.shipToast}`;
   showToast(lf.toast ? `${lf.toast}${extra}` : `Landfall${how === 'spyglass' ? ' sighted' : ''}: ${lf.name} (${lf.year})!${extra}`);
   // A new voyage that historically began elsewhere: move the ship to its starting port
   const nextLf = nextLandfall();
@@ -270,12 +303,15 @@ function markLandfallFound(lf, how) {
       st.drLat = st.lat; st.drLon = st.lon; st.drUncertaintyDeg = 0.04;
       st.drTrack = [{ lat: st.lat, lon: st.lon, fix: true }];
       if (sf.dayOfYear) dayOfYear = sf.dayOfYear;
+      applyStoryShip();
       revealFog(fogGrid, st.lat, st.lon, 0.6);
       showToast(sf.toast);
       updateProgressionUI();
       saveProgress();
     }, 6000);
   }
+  // A wreck or a change of ship within the voyage (a new voyage's flagship waits for the move above)
+  if (lf.shipAfter !== undefined) applyStoryShip();
   logbook.refreshCounts();
   updateProgressionUI();
   updateTutorial();
@@ -422,6 +458,9 @@ async function activateTheaterById(id, { restore = true } = {}) {
   chart.clearAll();
   voyage.active = false;
   missionIntroPending = false;
+  // The real-world voyages use the big, true-to-the-calendar scale; the tutorial stays compact
+  setRealWorldScale(!!missionForTheater(id));
+  setWarpSteps(!!missionForTheater(id));
   if (id === 'fictional') {
     guns.setThreat(null);
     earthTheater.clear();
@@ -466,6 +505,7 @@ async function activateTheaterById(id, { restore = true } = {}) {
     clampTierToUnlocked();
     // Cook sailed the Endeavour from the start
     if (mission.startTier && ship.getTierIndex() < mission.startTier) ship.setTier(mission.startTier);
+    applyStoryShip();
     if (voyage.found.size) showToast(`Resuming ${T.title}: ${voyage.found.size}/${LF().length} landfalls.`);
     else openMissionIntro(mission);
   } else {
@@ -536,6 +576,8 @@ document.getElementById('menu-season-btn').addEventListener('click', () => {
 const logbook = createLogbook({
   getVoyage: () => getVoyageView(),
   getActiveTierIndex: () => ship.getTierIndex(),
+  getShipName: shipNameFor,
+  isStoryFleet: () => !!storyShip(),
   isNearHarbor: isNearPortEndeavour,
   earthTheater,
   getFogGrid: () => fogGrid,
@@ -869,13 +911,13 @@ function startAutoTask(mode, island = null) {
     lastLat: ship.state.lat, lastLon: ship.state.lon,
   };
   ship.setSail(2);
-  setWarp(60);
+  setWarp(WARP_STEPS[2]);
   autoPill.classList.remove('hidden');
   const where = coast ? 'this coast' : island.name;
   autoText.textContent = mode === 'survey'
     ? `Running survey: taking bearings along ${where}…`
     : `Sounding the shoals around ${where}…`;
-  showToast(`Autopilot engaged: ${mode === 'survey' ? 'surveying the coastline' : 'sounding reefs'} at 60× warp.`);
+  showToast(`Autopilot engaged: ${mode === 'survey' ? 'surveying the coastline' : 'sounding reefs'} at ${WARP_STEPS[2]}× warp.`);
 }
 
 function coastFollowSteer(targetDist) {
@@ -1215,7 +1257,7 @@ window.addEventListener('keydown', (e) => {
     if (logbook.isOpen()) logbook.close(); else logbook.open();
     return;
   }
-  // Number keys (top row or number pad) pick the time warp: 1 normal, 2 = 10×, 3 = 60×, 4 = 300×
+  // Number keys (top row or number pad) pick the time warp: 1 normal, then the three faster steps
   if (/^[1-9]$/.test(e.key) && !lunar.isActive()) {
     const idx = Number(e.key) - 1;
     if (idx < WARP_STEPS.length) setWarp(WARP_STEPS[idx]);
@@ -1326,8 +1368,17 @@ function applyTouchMode() {
   if (isTouch) stripKeyHints(document.body);
 }
 
-const WARP_STEPS = [1, 10, 60, 300];
+// The tutorial's warp steps, and bigger ones for the real-world voyages: their world is 4.2× larger
+// and the ships 1.7× slower, so 7.3× the warp keeps the time a crossing takes to play about the same.
+const TUTORIAL_WARP_STEPS = [1, 10, 60, 300];
+const REAL_WARP_STEPS = [1, 75, 450, 2200];
+let WARP_STEPS = TUTORIAL_WARP_STEPS;
 const warpBtns = [...document.querySelectorAll('.warp-btn')];
+function setWarpSteps(real) {
+  WARP_STEPS = real ? REAL_WARP_STEPS : TUTORIAL_WARP_STEPS;
+  warpBtns.forEach((b, i) => { b.dataset.warp = String(WARP_STEPS[i]); b.textContent = `${WARP_STEPS[i]}×`; });
+  setWarp(1);
+}
 const isTouchUI = () => document.body.classList.contains('touch-ui');
 
 // ---- Touch: drag on an instrument's lens to move its arm (the slider alone was too fiddly) ----
@@ -1429,7 +1480,7 @@ new MutationObserver((muts) => {
 stripKeyHints(document.body);
 function setWarp(val) {
   timeWarp = val;
-  if (val >= 60) tutFlag('fastwarp');
+  if (val >= WARP_STEPS[2]) tutFlag('fastwarp');
   warpBtns.forEach((b) => b.classList.toggle('on', Number(b.dataset.warp) === val));
 }
 
@@ -1797,7 +1848,7 @@ function updateProgressionUI() {
   document.getElementById('ro-almanac').textContent = alm.dateStr;
   document.getElementById('menu-season-state').textContent = `${alm.dateStr} (${alm.decStr})`;
   document.getElementById('menu-chrono-state').textContent = chrono ? 'K1 Chronometer' : 'Sandglass (Drifts)';
-  document.getElementById('menu-vessel-state').textContent = ship.getTier().name;
+  document.getElementById('menu-vessel-state').textContent = shipNameFor(ship.getTierIndex());
   document.getElementById('menu-autoplot-state').textContent = manualPlotsDone >= 2 ? 'UNLOCKED' : `${manualPlotsDone} / 2 plots`;
   document.getElementById('menu-autosurvey-state').textContent = isAutoSurveyUnlocked()
     ? 'UNLOCKED'
@@ -1860,7 +1911,7 @@ try {
     activateTheaterById(lastId).then((ok) => {
       if (!ok) return;
       const note = document.getElementById('start-save-note');
-      note.textContent = `Resuming ${voyage.mission.theater.title} · ${ship.getTier().name} · ${voyage.found.size}/${LF().length} landfalls.`;
+      note.textContent = `Resuming ${voyage.mission.theater.title} · ${shipNameFor(ship.getTierIndex())} · ${voyage.found.size}/${LF().length} landfalls.`;
       note.classList.remove('hidden');
     });
   }
@@ -1971,6 +2022,7 @@ function animate(now) {
 
   lastSky = sky.update(ship.state.lat, ship.state.lon, gmtHours, dayOfYear);
   ocean.update(waveTime, ship.state.worldOffsetX, ship.state.worldOffsetZ, lastSky.sun.dir, lastSky.colors);
+  scene.fog.color.copy(lastSky.colors.horizon);
 
   revealFog(fogGrid, ship.state.lat, ship.state.lon, tier.fogRadiusDeg);
   nearbyUnchartedIsland = null;
@@ -2105,9 +2157,9 @@ function animate(now) {
         ? 'NOON: TIME FOR A SUN SIGHT'
         : isNight
           ? 'NIGHT: TIME FOR A STAR SIGHT'
-          : timeWarp > 1 ? `WARP ×${timeWarp}` : tier.name.toUpperCase();
+          : timeWarp > 1 ? `WARP ×${timeWarp}` : shipNameFor(ship.getTierIndex()).toUpperCase();
 
-    actHarborBtn.classList.toggle('hidden', !isNearPortEndeavour() || !SHIP_TIERS.some((t, i) => i > ship.getTierIndex() && t.isUnlocked(ISLANDS)) || inFirstPersonOptic || chart.isOpen() || !!autoTask);
+    actHarborBtn.classList.toggle('hidden', !!storyShip() || !isNearPortEndeavour() || !SHIP_TIERS.some((t, i) => i > ship.getTierIndex() && t.isUnlocked(ISLANDS)) || inFirstPersonOptic || chart.isOpen() || !!autoTask);
     actNoonBtn.classList.toggle('hidden', nearNoon || inFirstPersonOptic || chart.isOpen() || !!autoTask);
     actNightBtn.classList.toggle('hidden', isNight || inFirstPersonOptic || chart.isOpen() || !!autoTask);
 

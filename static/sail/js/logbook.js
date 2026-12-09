@@ -1,5 +1,5 @@
-import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261209a';
-import { SHIP_TIERS } from './ship.js?v=20261209a';
+import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261209b';
+import { SHIP_TIERS } from './ship.js?v=20261209b';
 
 const PRINCIPLES = [
   {
@@ -95,7 +95,7 @@ const PRINCIPLES = [
   },
 ];
 
-export function createLogbook({ getVoyage = null, getActiveTierIndex, onSelectShipTier, isNearHarbor, earthTheater = null, getFogGrid = null }) {
+export function createLogbook({ getVoyage = null, getActiveTierIndex, getShipName = (i) => SHIP_TIERS[i].name, isStoryFleet = () => false, onSelectShipTier, isNearHarbor, earthTheater = null, getFogGrid = null }) {
   const modal = document.getElementById('log-modal');
   const bodyEl = document.getElementById('log-body');
   const closeBtn = document.getElementById('log-close-btn');
@@ -139,7 +139,7 @@ export function createLogbook({ getVoyage = null, getActiveTierIndex, onSelectSh
     } else {
       tabIslandsBtn.textContent = `Charted Islands (${islCount}/${ISLANDS.length})`;
     }
-    tabFleetBtn.textContent = `Fleet & Vessels (${fleetCount}/${SHIP_TIERS.length})`;
+    tabFleetBtn.textContent = isStoryFleet() ? 'Fleet & Vessels' : `Fleet & Vessels (${fleetCount}/${SHIP_TIERS.length})`;
     tabPrinciplesBtn.textContent = `Navigation Principles (${priCount}/${PRINCIPLES.length})`;
     if (badgeBtnCount) badgeBtnCount.textContent = 'Logbook';
   }
@@ -267,7 +267,27 @@ export function createLogbook({ getVoyage = null, getActiveTierIndex, onSelectSh
     } else if (activeTab === 'fleet') {
       const currentIdx = getActiveTierIndex();
       const inPort = isNearHarbor();
+      const story = isStoryFleet();
       SHIP_TIERS.forEach((tier, idx) => {
+        if (story) {
+          // A historical fleet: list the voyage's ships by name; the story picks which you sail
+          const isCurrent = idx === currentIdx;
+          const card = document.createElement('div');
+          card.className = `log-card ${isCurrent ? 'active-ship' : ''}`;
+          card.innerHTML = `
+            <div class="log-card-top">
+              <span class="mono tiny text-sky">${['SMALL SHIP', 'MEDIUM SHIP', 'LARGE SHIP'][idx]}</span>
+              <span class="mono tiny ${isCurrent ? 'text-sage' : 'text-gold'}">${isCurrent ? 'YOUR SHIP' : 'IN THE FLEET'}</span>
+            </div>
+            <div class="log-card-title">${getShipName(idx)}</div>
+            <div class="stat-pills">
+              <span class="stat-pill">SPEED ${Math.round(tier.speedMult * 100)}%</span>
+              <span class="stat-pill">DECK SWAY ${Math.round(tier.swayMult * 100)}%</span>
+            </div>
+          `;
+          bodyEl.appendChild(card);
+          return;
+        }
         const unlocked = tier.isUnlocked(ISLANDS);
         const isCurrent = idx === currentIdx;
         const card = document.createElement('div');
