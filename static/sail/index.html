@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261209c" />
+  <link rel="stylesheet" href="css/game.css?v=20261209d" />
 </head>
 <body>
 
@@ -108,7 +108,7 @@
       </div>
       <div id="autosurvey-pill" class="hud-panel autosurvey-pill hidden">
         <div>
-          <div class="mono tiny text-gold">RUNNING SURVEY AUTOPILOT</div>
+          <div class="mono tiny text-gold">AUTOPILOT AT THE HELM</div>
           <div id="autosurvey-text" class="small text-white">Circling Mount Solitude…</div>
         </div>
         <button id="autosurvey-cancel-btn" class="btn-mini">STOP</button>
@@ -195,7 +195,8 @@
       <button id="act-gun-btn" data-tut-from="never" class="chip-btn gun-btn">Fire Gun [G]</button>
       <div class="action-row">
         <button id="act-harbor-btn" data-tut-from="board" class="chip-btn hidden">New Ship Ready: Board Her</button>
-        <button id="act-auto-survey-btn" class="chip-btn hidden">Auto-Survey Coast</button>
+        <button id="act-auto-survey-btn" class="chip-btn hidden">◀ Follow Coast: Land on Left</button>
+        <button id="act-follow-right-btn" class="chip-btn hidden">Follow Coast: Land on Right ▶</button>
         <button id="act-auto-sound-btn" class="chip-btn hidden">Auto-Sound Reefs</button>
         <button id="act-lead-btn" data-tut-from="sound" class="chip-btn">Lead Line [L]</button>
         <button id="act-lunar-btn" class="chip-btn hidden">Lunar [M]</button>
@@ -353,6 +354,8 @@
         <div class="chart-tools">
           <button id="chart-soundings-btn" class="chip-btn on">Soundings &amp; Reefs: ON</button>
           <button id="chart-overlay-btn" class="chip-btn">Show Winds &amp; Currents</button>
+          <button id="chart-mark-btn" class="chip-btn" title="Place your own mark; the minimap's blue arrow points to it">Add Mark</button>
+          <button id="chart-clear-marks-btn" class="chip-btn hidden">Clear Marks</button>
           <button id="chart-center-btn" class="chip-btn">Center Ship</button>
           <button id="chart-close-btn" class="btn-mini">CLOSE [Tab]</button>
         </div>
@@ -478,7 +481,7 @@
     } else {
       const s = document.createElement('script');
       s.type = 'module';
-      s.src = 'js/main.js?v=20261209c';
+      s.src = 'js/main.js?v=20261209d';
       document.body.appendChild(s);
     }
   </script>

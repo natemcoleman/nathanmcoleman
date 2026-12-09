@@ -3,7 +3,7 @@
 // January 1774 and at 70° 44' N in August 1778. Everything is procedural and deterministic, so
 // the same iceberg is always in the same place, and it blocks the ship like land does.
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261209c';
+import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261209d';
 
 const BERG_CELL = 0.5;     // degrees per iceberg cell (at most one berg per cell)
 const FLOE_CELL = 0.06;    // degrees per pack-ice floe

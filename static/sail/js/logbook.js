@@ -1,5 +1,5 @@
-import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261209c';
-import { SHIP_TIERS } from './ship.js?v=20261209c';
+import { ISLANDS, getFogPercent, formatLat, formatLon } from './world.js?v=20261209d';
+import { SHIP_TIERS } from './ship.js?v=20261209d';
 
 const PRINCIPLES = [
   {
@@ -95,7 +95,7 @@ const PRINCIPLES = [
   },
 ];
 
-export function createLogbook({ getVoyage = null, getActiveTierIndex, getShipName = (i) => SHIP_TIERS[i].name, isStoryFleet = () => false, onSelectShipTier, isNearHarbor, earthTheater = null, getFogGrid = null }) {
+export function createLogbook({ getVoyage = null, getActiveTierIndex, getShipName = (i) => SHIP_TIERS[i].name, isStoryFleet = () => false, canBoardStoryShip = () => false, isStoryShipLost = () => false, onSelectShipTier, isNearHarbor, earthTheater = null, getFogGrid = null }) {
   const modal = document.getElementById('log-modal');
   const bodyEl = document.getElementById('log-body');
   const closeBtn = document.getElementById('log-close-btn');
@@ -272,12 +272,15 @@ export function createLogbook({ getVoyage = null, getActiveTierIndex, getShipNam
         if (story) {
           // A historical fleet: list the voyage's ships by name; the story picks which you sail
           const isCurrent = idx === currentIdx;
+          const lost = isStoryShipLost(idx);
+          const canBoard = !isCurrent && canBoardStoryShip(idx);
+          const status = isCurrent ? 'YOUR SHIP' : lost ? 'LOST' : canBoard ? 'READY TO BOARD' : 'LOCKED';
           const card = document.createElement('div');
-          card.className = `log-card ${isCurrent ? 'active-ship' : ''}`;
+          card.className = `log-card ${isCurrent ? 'active-ship' : lost || !canBoard ? 'locked' : ''}`;
           card.innerHTML = `
             <div class="log-card-top">
               <span class="mono tiny text-sky">${['SMALL SHIP', 'MEDIUM SHIP', 'LARGE SHIP'][idx]}</span>
-              <span class="mono tiny ${isCurrent ? 'text-sage' : 'text-gold'}">${isCurrent ? 'YOUR SHIP' : 'IN THE FLEET'}</span>
+              <span class="mono tiny ${isCurrent ? 'text-sage' : 'text-gold'}">${status}</span>
             </div>
             <div class="log-card-title">${getShipName(idx)}</div>
             <div class="stat-pills">
@@ -285,6 +288,19 @@ export function createLogbook({ getVoyage = null, getActiveTierIndex, getShipNam
               <span class="stat-pill">DECK SWAY ${Math.round(tier.swayMult * 100)}%</span>
             </div>
           `;
+          if (canBoard) {
+            const btn = document.createElement('button');
+            btn.className = 'btn-primary small-btn';
+            btn.style.marginTop = '8px';
+            btn.textContent = `Move your flag to the ${getShipName(idx)}`;
+            btn.addEventListener('click', () => { onSelectShipTier(idx); render(); });
+            card.appendChild(btn);
+          } else if (!isCurrent && !lost) {
+            const meta = document.createElement('div');
+            meta.className = 'log-card-meta mono';
+            meta.textContent = idx === 1 ? 'Unlocks after 3 landfalls.' : 'Unlocks after 7 landfalls and 2 coasts charted.';
+            card.appendChild(meta);
+          }
           bodyEl.appendChild(card);
           return;
         }

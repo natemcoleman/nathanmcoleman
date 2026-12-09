@@ -1,26 +1,26 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261209c';
+import { createSoundEngine } from './audio.js?v=20261209d';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
   setRealWorldScale,
-} from './world.js?v=20261209c';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261209c';
-import { createEarthTheater } from './earth_theater.js?v=20261209c';
-import { createOcean } from './ocean.js?v=20261209c';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261209c';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261209c';
-import { createSextant, formatClock } from './sextant.js?v=20261209c';
-import { createSpyglass } from './spyglass.js?v=20261209c';
-import { createChart } from './chart.js?v=20261209c';
-import { createLogbook } from './logbook.js?v=20261209c';
-import { createLunarInstrument } from './lunar.js?v=20261209c';
-import { createExpedition } from './expedition.js?v=20261209c';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261209c';
-import { createGunnery } from './guns.js?v=20261209c';
-import { createIce, iceAt } from './ice.js?v=20261209c';
+} from './world.js?v=20261209d';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261209d';
+import { createEarthTheater } from './earth_theater.js?v=20261209d';
+import { createOcean } from './ocean.js?v=20261209d';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261209d';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261209d';
+import { createSextant, formatClock } from './sextant.js?v=20261209d';
+import { createSpyglass } from './spyglass.js?v=20261209d';
+import { createChart } from './chart.js?v=20261209d';
+import { createLogbook } from './logbook.js?v=20261209d';
+import { createLunarInstrument } from './lunar.js?v=20261209d';
+import { createExpedition } from './expedition.js?v=20261209d';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261209d';
+import { createGunnery } from './guns.js?v=20261209d';
+import { createIce, iceAt } from './ice.js?v=20261209d';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -129,19 +129,32 @@ function storyShip() {
   const v = next ? next.voyage : lfs[lfs.length - 1].voyage;
   const f = m.fleet[v] || m.fleet[1];
   let tier = f.flag, name = f.names[f.flag];
+  const lost = new Set();
   for (const lf of lfs) {
-    if (lf.voyage === v && lf.shipAfter !== undefined && voyage.found.has(lf.id)) { tier = lf.shipAfter; name = lf.shipName || f.names[tier]; }
+    if (lf.voyage === v && lf.shipAfter !== undefined && voyage.found.has(lf.id)) {
+      tier = lf.shipAfter; name = lf.shipName || f.names[tier];
+      (lf.lost || []).forEach((i) => lost.add(i));
+    }
   }
-  return { tier, name, names: f.names };
+  return { tier, name, names: f.names, lost };
+}
+// In a historical fleet you can move to another of the voyage's ships once it is unlocked
+// (Fleet tab), unless she has been lost; the story's own ship is always yours.
+function canBoardStoryShip(idx) {
+  const s = storyShip();
+  if (!s) return false;
+  return idx === s.tier || (!s.lost.has(idx) && SHIP_TIERS[idx].isUnlocked(ISLANDS));
 }
 function shipNameFor(idx) {
   const s = storyShip();
   if (!s) return SHIP_TIERS[idx].name;
   return idx === s.tier ? s.name : s.names[idx];
 }
-function applyStoryShip() {
+function applyStoryShip({ keepChoice = false } = {}) {
   const s = storyShip();
-  if (s && ship.getTierIndex() !== s.tier) ship.setTier(s.tier);
+  if (!s) return;
+  if (keepChoice && canBoardStoryShip(ship.getTierIndex())) return; // a saved ship you chose yourself
+  if (ship.getTierIndex() !== s.tier) ship.setTier(s.tier);
 }
 
 function getVoyageView() {
@@ -283,7 +296,9 @@ function markLandfallFound(lf, how) {
     logbook.unlockPrinciple('longitude-problem');
     extra = ' The Board of Longitude sends Kendall\'s K1 chronometer: longitude unlocked!';
   } else if (voyage.mission?.fleet) {
-    // Historical fleets: no ship unlocks, the story picks the ship
+    // Historical fleets: say when another of the voyage's ships can take your flag
+    const nowOpen = [1, 2].find((i) => (i === 1 ? !hadTier2 : !hadTier3) && SHIP_TIERS[i].isUnlocked(ISLANDS) && canBoardStoryShip(i) && i !== ship.getTierIndex());
+    if (nowOpen !== undefined) extra = ` The ${shipNameFor(nowOpen)} is ready for you: move your flag from the Fleet tab of the Logbook.`;
   } else if (!hadTier2 && SHIP_TIERS[1].isUnlocked(ISLANDS)) {
     extra = ' The Endeavour bark is ready: board her from the Fleet tab.';
   } else if (!hadTier3 && SHIP_TIERS[2].isUnlocked(ISLANDS)) {
@@ -505,7 +520,7 @@ async function activateTheaterById(id, { restore = true } = {}) {
     clampTierToUnlocked();
     // Cook sailed the Endeavour from the start
     if (mission.startTier && ship.getTierIndex() < mission.startTier) ship.setTier(mission.startTier);
-    applyStoryShip();
+    applyStoryShip({ keepChoice: voyage.found.size > 0 });
     if (voyage.found.size) showToast(`Resuming ${T.title}: ${voyage.found.size}/${LF().length} landfalls.`);
     else openMissionIntro(mission);
   } else {
@@ -578,6 +593,8 @@ const logbook = createLogbook({
   getActiveTierIndex: () => ship.getTierIndex(),
   getShipName: shipNameFor,
   isStoryFleet: () => !!storyShip(),
+  canBoardStoryShip,
+  isStoryShipLost: (idx) => !!storyShip()?.lost.has(idx),
   isNearHarbor: isNearPortEndeavour,
   earthTheater,
   getFogGrid: () => fogGrid,
@@ -586,7 +603,7 @@ const logbook = createLogbook({
     sfx.playShipBell(false);
     updateProgressionUI();
     saveProgress();
-    showToast(`Assumed command of ${SHIP_TIERS[idx].name}!`);
+    showToast(`Assumed command of the ${shipNameFor(idx)}!`);
   },
 });
 
@@ -903,10 +920,11 @@ const autoText = document.getElementById('autosurvey-text');
 
 // Autopilot tasks. Fictional islands: orbit the island. Real coasts: a running survey that keeps
 // the land ~700 m (about 0.2°) off the port beam and follows it around, like Cook's coastal surveys.
-function startAutoTask(mode, island = null) {
+// side: -1 keeps the land on your left (port), +1 on your right (starboard).
+function startAutoTask(mode, island = null, side = -1) {
   const coast = !island;
   autoTask = {
-    mode, island, coast, accumTime: 0, simTime: 0, traveled: 0,
+    mode, island, coast, side, accumTime: 0, simTime: 0, traveled: 0,
     startLat: ship.state.lat, startLon: ship.state.lon,
     lastLat: ship.state.lat, lastLon: ship.state.lon,
   };
@@ -914,34 +932,39 @@ function startAutoTask(mode, island = null) {
   setWarp(WARP_STEPS[2]);
   autoPill.classList.remove('hidden');
   const where = coast ? 'this coast' : island.name;
+  const sideWord = side < 0 ? 'left' : 'right';
   autoText.textContent = mode === 'survey'
-    ? `Running survey: taking bearings along ${where}…`
+    ? (coast ? `Following the coast with the land on your ${sideWord}, taking bearings…` : `Running survey: taking bearings along ${where}…`)
     : `Sounding the shoals around ${where}…`;
-  showToast(`Autopilot engaged: ${mode === 'survey' ? 'surveying the coastline' : 'sounding reefs'} at ${WARP_STEPS[2]}× warp.`);
+  showToast(mode === 'survey' && coast
+    ? `Autopilot engaged: following the coastline with the land on your ${sideWord} at ${WARP_STEPS[2]}× warp. Press STOP to take the helm.`
+    : `Autopilot engaged: ${mode === 'survey' ? 'surveying the coastline' : 'sounding reefs'} at ${WARP_STEPS[2]}× warp.`);
 }
 
-function coastFollowSteer(targetDist) {
+// Keep the coast `targetDist` metres off one beam. side -1: land on the left (port),
+// +1: land on the right (starboard). Positive helm turns to starboard.
+function coastFollowSteer(targetDist, side = -1) {
   const { lat, lon, heading } = ship.state;
   const ray = (rel, max) => {
     const hit = earthTheater.raycastLandAlongBearing(lat, lon, heading + rel, max, 50, 30);
     return hit ? hit.distMeters : null;
   };
   const ahead = ray(0, targetDist * 1.2);
-  if (ahead !== null && ahead < targetDist * 1.1) return 1;
-  const portFwd = ray(-0.7, targetDist * 2);
-  if (portFwd !== null && portFwd < targetDist * 0.8) return 0.8;
-  const port = ray(-Math.PI / 2, targetDist * 3);
+  if (ahead !== null && ahead < targetDist * 1.1) return -side;
+  const portFwd = ray(side * 0.7, targetDist * 2);
+  if (portFwd !== null && portFwd < targetDist * 0.8) return -side * 0.8;
+  const port = ray(side * Math.PI / 2, targetDist * 3);
   if (port !== null) {
     if (autoTask) { autoTask.acquire = null; autoTask.lastCoastSeen = autoTask.simTime; }
-    return THREE.MathUtils.clamp(-(port - targetDist) / (targetDist * 0.8), -1, 1) * 0.9;
+    return THREE.MathUtils.clamp(side * (port - targetDist) / (targetDist * 0.8), -1, 1) * 0.9;
   }
-  if (portFwd !== null) return 0.15;
+  if (portFwd !== null) return -side * 0.15;
 
   // No coast on the port side within reach. Turning to port blindly here is what made the ship
   // circle forever when the coast was a little too far away, so instead steer for the nearest
   // land until it is close enough to follow.
   const acquire = findNearestLandBearing();
-  if (!acquire) return -0.8;
+  if (!acquire) return side * 0.8;
   const diff = Math.atan2(Math.sin(acquire.bearing - heading), Math.cos(acquire.bearing - heading));
   return THREE.MathUtils.clamp(diff * 1.5, -1, 1);
 }
@@ -967,7 +990,7 @@ function autoSteerFn() {
   if (!autoTask) return null;
   if (autoTask.coast) {
     const d = autoTask.mode === 'survey' ? 700 : 450;
-    return () => coastFollowSteer(d);
+    return () => coastFollowSteer(d, autoTask.side ?? -1);
   }
   const orbitR = autoTask.mode === 'survey' ? autoTask.island.radius * 2.4 : autoTask.island.radius * 1.65;
   return () => ship.computeSurveyOrbitSteer(autoTask.island, orbitR);
@@ -986,7 +1009,7 @@ function tickAutoTask(dtSim) {
     if (autoTask.accumTime >= 40) {
       autoTask.accumTime = 0;
       if (autoTask.mode === 'survey') {
-        const brg = ship.state.heading - Math.PI / 2;
+        const brg = ship.state.heading + (autoTask.side ?? -1) * Math.PI / 2;
         const hit = earthTheater.raycastLandAlongBearing(ship.state.lat, ship.state.lon, brg, ship.getTier().spyglassRange);
         if (hit) {
           const bearingRad = (brg + Math.PI * 4) % (Math.PI * 2);
@@ -1413,7 +1436,7 @@ uiActions.querySelectorAll('.action-row > .chip-btn').forEach((b) => b.addEventL
   if (isTouchUI() && !b.classList.contains('trim-touch')) setTray(false);
 }));
 function refreshTrayDot() {
-  const urgent = ['act-harbor-btn', 'act-auto-survey-btn', 'act-auto-sound-btn']
+  const urgent = ['act-harbor-btn', 'act-auto-survey-btn', 'act-follow-right-btn', 'act-auto-sound-btn']
     .some((id) => !document.getElementById(id).classList.contains('hidden'));
   trayDot.classList.toggle('hidden', !urgent);
 }
@@ -1580,6 +1603,7 @@ document.getElementById('act-night-btn').addEventListener('click', warpToNightSt
 
 const actHarborBtn = document.getElementById('act-harbor-btn');
 const actAutoSurveyBtn = document.getElementById('act-auto-survey-btn');
+const actFollowRightBtn = document.getElementById('act-follow-right-btn');
 const actAutoSoundBtn = document.getElementById('act-auto-sound-btn');
 let nearbyUnchartedIsland = null;
 let nearbyUnsoundedIsland = null;
@@ -1587,8 +1611,11 @@ let nearCoast = false;
 let coastCheckAccum = 0;
 
 actAutoSurveyBtn.addEventListener('click', () => {
-  if (earthTheater.isActive()) { if (nearCoast) startAutoTask('survey'); }
+  if (earthTheater.isActive()) { if (nearCoast) startAutoTask('survey', null, -1); }
   else if (nearbyUnchartedIsland) startAutoTask('survey', nearbyUnchartedIsland);
+});
+actFollowRightBtn.addEventListener('click', () => {
+  if (earthTheater.isActive() && nearCoast) startAutoTask('survey', null, 1);
 });
 actAutoSoundBtn.addEventListener('click', () => {
   if (earthTheater.isActive()) { if (nearCoast) startAutoTask('sound'); }
@@ -1836,7 +1863,7 @@ tutDoneEl.querySelectorAll('[data-mission-theater]').forEach((b) => b.addEventLi
 document.getElementById('tut-done-stay').addEventListener('click', closeTutorialDone);
 
 function isAutoSurveyUnlocked() {
-  if (earthTheater.isActive()) return manualBearingsDone >= 2;
+  if (earthTheater.isActive()) return true; // Follow Coast is always offered near land (Nathan, Dec 2026)
   return ISLANDS.filter((i) => i.charted).length >= 2;
 }
 function isAutoSoundUnlocked() { return manualSoundingsDone >= 3; }
@@ -2039,7 +2066,7 @@ function animate(now) {
       coastCheckAccum = 0;
       nearCoast = false;
       for (let k = 0; k < 8 && !nearCoast; k++) {
-        if (earthTheater.raycastLandAlongBearing(ship.state.lat, ship.state.lon, (k / 8) * Math.PI * 2, 2500, 100, 50)) nearCoast = true;
+        if (earthTheater.raycastLandAlongBearing(ship.state.lat, ship.state.lon, (k / 8) * Math.PI * 2, 5000, 100, 50)) nearCoast = true;
       }
     }
     surveyAt(ship.state.lat, ship.state.lon, 0.3);
@@ -2146,7 +2173,7 @@ function animate(now) {
 
     const nearNoon = Math.abs(localH - 12) < 0.75;
     statusPill.textContent = autoTask
-      ? 'SURVEY AUTOPILOT'
+      ? (autoTask.coast && autoTask.mode === 'survey' ? 'FOLLOWING THE COAST' : 'SURVEY AUTOPILOT')
       : advancedMode && ship.state.inIrons && ship.state.sailIdx > 0
         ? 'IN IRONS · BEAR AWAY'
       : advancedMode && ship.state.overpressed
@@ -2167,7 +2194,8 @@ function animate(now) {
     const soundTarget = useRealEarth ? nearCoast : !!nearbyUnsoundedIsland;
     const showAutoSurvey = !autoTask && !inFirstPersonOptic && isAutoSurveyUnlocked() && surveyTarget;
     actAutoSurveyBtn.classList.toggle('hidden', !showAutoSurvey);
-    if (showAutoSurvey) actAutoSurveyBtn.textContent = useRealEarth ? 'Auto-Survey Coast' : `Auto-Survey ${nearbyUnchartedIsland.name}`;
+    if (showAutoSurvey) actAutoSurveyBtn.textContent = useRealEarth ? '◀ Follow Coast: Land on Left' : `Auto-Survey ${nearbyUnchartedIsland.name}`;
+    actFollowRightBtn.classList.toggle('hidden', !(showAutoSurvey && useRealEarth));
 
     const showAutoSound = !autoTask && !inFirstPersonOptic && isAutoSoundUnlocked() && soundTarget;
     actAutoSoundBtn.classList.toggle('hidden', !showAutoSound);

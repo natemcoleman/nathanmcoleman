@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261209c';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261209d';
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;
@@ -71,6 +71,24 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   const plotTargetEl = document.getElementById('chart-plot-target');
   const plotCancelBtn = document.getElementById('chart-plot-cancel');
   const cursorCoordsEl = document.getElementById('chart-cursor-coords');
+  const markBtn = document.getElementById('chart-mark-btn');
+  const clearMarksBtn = document.getElementById('chart-clear-marks-btn');
+
+  // Your own marks on the chart. The one you pick (the newest, or click one) gets the blue
+  // arrow on the minimap, so you can steer for a rumour or any spot you choose.
+  const marks = [];          // { lat, lon, n }
+  let targetMark = null;     // the n of the mark the minimap points to
+  let markMode = false;
+  let downPtr = null;
+  function setMarkMode(on) {
+    markMode = on;
+    markBtn.classList.toggle('on', on);
+    markBtn.textContent = on ? 'Click the chart to place it…' : 'Add Mark';
+    wrap.classList.toggle('marking', on);
+  }
+  function updateMarkButtons() { clearMarksBtn.classList.toggle('hidden', marks.length === 0); }
+  markBtn.addEventListener('click', () => setMarkMode(!markMode));
+  clearMarksBtn.addEventListener('click', () => { marks.length = 0; targetMark = null; updateMarkButtons(); });
 
   let openState = false;
   let showVectors = false;
@@ -177,6 +195,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   }
 
   function close() {
+    if (markMode) setMarkMode(false);
     openState = false;
     pendingSight = null;
     wrap.classList.remove('plotting');
@@ -205,6 +224,20 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   canvas.addEventListener('pointerdown', (e) => {
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    downPtr = { x, y };
+
+    if (markMode && !pendingSight) {
+      const { lat, lon } = xyToLatLon(x, y);
+      const n = marks.reduce((a, m) => Math.max(a, m.n), 0) + 1;
+      marks.push({ lat, lon, n });
+      if (marks.length > 12) marks.shift();
+      targetMark = n;
+      downPtr = null; // so this click's release doesn't toggle the new mark off again
+      sfx.playChartInk();
+      setMarkMode(false);
+      updateMarkButtons();
+      return;
+    }
 
     if (pendingSight) {
       const { lat, lon } = xyToLatLon(x, y);
@@ -272,7 +305,17 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     }
   });
 
-  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('pointerup', (e) => {
+    dragging = false;
+    // A click (not a drag) on one of your marks makes the minimap point to it; click it again to stop
+    if (!downPtr || pendingSight) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    if (Math.hypot(x - downPtr.x, y - downPtr.y) > 5) return;
+    const hit = marks.find((m) => { const p = latLonToXY(m.lat, m.lon); return Math.hypot(p.x - x, p.y - y) < 14; });
+    if (hit) targetMark = targetMark === hit.n ? null : hit.n;
+    downPtr = null;
+  });
   canvas.addEventListener('pointercancel', () => { dragging = false; });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -306,9 +349,11 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       plottedFixes.length = 0;
       bearingRays.length = 0;
       soundings.length = 0;
+      marks.length = 0; targetMark = null; updateMarkButtons();
     },
-    getState() { return { plottedFixes, bearingRays, soundings }; },
+    getState() { return { plottedFixes, bearingRays, soundings, marks, targetMark }; },
     loadState(saved) {
+      if (Array.isArray(saved?.marks)) { marks.splice(0, marks.length, ...saved.marks); targetMark = saved.targetMark ?? null; updateMarkButtons(); }
       if (Array.isArray(saved?.plottedFixes)) plottedFixes.splice(0, plottedFixes.length, ...saved.plottedFixes);
       if (Array.isArray(saved?.bearingRays)) bearingRays.splice(0, bearingRays.length, ...saved.bearingRays);
       if (Array.isArray(saved?.soundings)) soundings.splice(0, soundings.length, ...saved.soundings);
@@ -444,6 +489,34 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
         const tw = m.measureText(label).width;
         m.fillStyle = 'rgba(217, 204, 176, 0.85)'; m.fillRect(4, h - 18, tw + 8, 14);
         m.fillStyle = '#92400e'; m.fillText(label, 8, h - 7);
+      }
+
+      // Your chosen mark: a blue ring, or a blue arrow on the edge pointing the way
+      const tm = marks.find((mk) => mk.n === targetMark);
+      for (const mk of marks) {
+        const p = P(mk.lat, mk.lon);
+        m.fillStyle = '#1d4ed8'; m.beginPath(); m.arc(p.x, p.y, 2.5, 0, Math.PI * 2); m.fill();
+      }
+      if (tm) {
+        const p = P(tm.lat, tm.lon);
+        const inside = p.x > 14 && p.x < w - 14 && p.y > 14 && p.y < h - 14;
+        m.strokeStyle = '#1d4ed8'; m.fillStyle = '#1d4ed8'; m.lineWidth = 1.8;
+        if (inside) {
+          m.beginPath(); m.arc(p.x, p.y, 7, 0, Math.PI * 2); m.stroke();
+        } else {
+          const a = Math.atan2(p.y - h * 0.5, p.x - w * 0.5);
+          const rx = w * 0.5 - 12, ry = h * 0.5 - 12;
+          const t = Math.min(Math.abs(rx / Math.cos(a) || Infinity), Math.abs(ry / Math.sin(a) || Infinity));
+          const ex = w * 0.5 + Math.cos(a) * t, ey = h * 0.5 + Math.sin(a) * t;
+          m.save(); m.translate(ex, ey); m.rotate(a);
+          m.beginPath(); m.moveTo(8, 0); m.lineTo(-5, -6); m.lineTo(-5, 6); m.closePath(); m.fill();
+          m.restore();
+        }
+        m.font = 'italic 700 10px Inter, sans-serif';
+        const label = `Your mark ${tm.n}`;
+        const tw = m.measureText(label).width;
+        m.fillStyle = 'rgba(217, 204, 176, 0.85)'; m.fillRect(4, h - 34, tw + 8, 14);
+        m.fillStyle = '#1e3a8a'; m.fillText(label, 8, h - 23);
       }
 
       const drP = P(shipState.drLat, shipState.drLon);
@@ -694,6 +767,19 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
           ctx.fillStyle = s.fathoms <= 6 ? '#991b1b' : s.fathoms <= 20 ? '#0369a1' : '#475569';
           ctx.fillText(`${s.fathoms}`, p.x - 6, p.y + 3);
         }
+      }
+
+      // Your marks: a blue pennant on a staff; the one the minimap points to has a ring
+      for (const mk of marks) {
+        const p = latLonToXY(mk.lat, mk.lon);
+        if (p.x < -40 || p.x > w + 40 || p.y < -40 || p.y > h + 40) continue;
+        const isTarget = mk.n === targetMark;
+        ctx.strokeStyle = '#1e3a8a'; ctx.fillStyle = '#1d4ed8'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - 16); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(p.x, p.y - 16); ctx.lineTo(p.x + 11, p.y - 12); ctx.lineTo(p.x, p.y - 8); ctx.closePath(); ctx.fill();
+        if (isTarget) { ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.fillStyle = '#1e3a8a'; ctx.font = '700 11px Inter, sans-serif';
+        ctx.fillText(isTarget ? `Mark ${mk.n} (minimap arrow)` : `Mark ${mk.n}`, p.x + 13, p.y - 8);
       }
 
       for (const fix of plottedFixes) {
