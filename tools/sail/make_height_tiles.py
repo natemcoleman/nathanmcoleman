@@ -18,6 +18,11 @@ import numpy as np
 from PIL import Image
 
 Image.MAX_IMAGE_PIXELS = None
+
+def is_sea(r, g, b):
+    """Blue Marble sea: deep navy, or the turquoise of shallow banks (the Bahamas, reefs).
+    Bright pixels (snow, ice, salt flats) are never sea."""
+    return (r < 150) & (((b > g + 6) & (b > r + 6)) | ((b > r + 15) & (b * 5 >= g * 3)))
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "tools" / "sail" / "source"
 OUT = ROOT / "static" / "sail" / "assets" / "tiles" / "height"
@@ -47,7 +52,7 @@ def main():
     col = np.asarray(Image.open(SRC / "world.jpg").convert("RGB")).astype(np.int16)
     assert col.shape[:2] == (H, W), col.shape
     r, g, b = col[..., 0], col[..., 1], col[..., 2]
-    land = ~((b > g + 6) & (b > r + 6)) | (topo > 0)
+    land = ~is_sea(r, g, b) | (topo > 0)
     del col, r, g, b
 
     OUT.mkdir(parents=True, exist_ok=True)

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261210b';
+import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261210d';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -133,7 +133,7 @@ export function createEarthTheater(scene) {
       const x = Math.min(N - 1, Math.max(0, x0 + dx)), y = Math.min(N - 1, Math.max(0, y0 + dy));
       const idx = (y * N + x) * 4;
       const pr = t.px[idx], pg = t.px[idx + 1], pb = t.px[idx + 2];
-      if (pb > pg + 6 && pb > pr + 6) continue; // sea
+      if (pr < 150 && ((pb > pg + 6 && pb > pr + 6) || (pb > pr + 15 && pb * 5 >= pg * 3))) continue; // sea, incl. shallow banks
       const w = (dx ? tx : 1 - tx) * (dy ? ty : 1 - ty) + 1e-4;
       r += SRGB_TO_LINEAR[pr] * w; g += SRGB_TO_LINEAR[pg] * w; b += SRGB_TO_LINEAR[pb] * w; wsum += w;
     }
@@ -339,6 +339,11 @@ export function createEarthTheater(scene) {
     pixels = ctx.getImageData(0, 0, width, height).data;
 
     buildCoastOverlayCanvas();
+    // The real-world map's chart uses a sharper land layer made from the Blue Marble data
+    // (tools/sail/make_chart_coast.py), so small islands like the Bahamas show up.
+    if (json.isGlobalEquirect && json.minLon === 110 && json.maxLon === 365 && json.minLat === -76 && json.maxLat === 73) {
+      loadImage('./assets/tiles/chart_coast.png').then((im) => { if (manifest === json) coastOverlayCanvas = im; }).catch(() => {});
+    }
     terrainMesh.visible = true;
     anchorLat = null;
     anchorLon = null;
@@ -446,10 +451,10 @@ export function createEarthTheater(scene) {
       const col = terrainGeo.attributes.color;
       const cosLat = Math.cos(anchorLat * DEG2RAD);
       // Land heights. The map is squeezed sideways (a degree is 13.3 km here, 111 km on Earth),
-      // so real heights would make every coast a cliff: show 30% of the true height on the
-      // real-world map (slopes about 2.5× steeper than Earth's, so hills still read from sea).
+      // so true heights would make every coast a cliff. Real-world map: 60% of the true height
+      // (30% was too low to see land easily, Nathan, Dec 2026).
       // The compact tutorial scale keeps 65%.
-      const vScale = METERS_PER_DEG === TUTORIAL_METERS_PER_DEG ? 0.65 : 0.3;
+      const vScale = METERS_PER_DEG === TUTORIAL_METERS_PER_DEG ? 0.65 : 0.6;
 
       for (let i = 0; i < pos.count; i++) {
         const vx = pos.getX(i);
@@ -459,14 +464,16 @@ export function createEarthTheater(scene) {
         const elevM = sampleElevationMeters(vLat, vLon);
 
         const shown = elevM + landDetail(vLat, vLon, elevM);
-        const y = elevM > -8 ? Math.max(-10, Math.max(elevM > 2.5 ? 1.5 : -10, shown) * vScale) : -16;
+        // Land always stands at least 18 m out of the water (beach ridge and trees), or low
+        // islands like the Bahamas vanish into the horizon
+        const y = elevM > 0 ? Math.max(18, shown * vScale + 14) : elevM > -8 ? Math.max(-10, elevM * 0.65) : -16;
         pos.setY(i, y);
 
         // Polar coasts (Antarctica, Alaska, South Georgia) are snow and ice down to the shore
         const snowLine = Math.abs(vLat) > 64 ? -1 : Math.abs(vLat) > 52 ? 260 : Infinity;
-        const real = elevM > 2.5 && manifest.isGlobalEquirect ? sampleLandColor(vLat, vLon) : null;
-        if (elevM <= 2.5) col.setXYZ(i, 0.85, 0.76, 0.56);
-        else if (real) col.setXYZ(i, real.r, real.g, real.b);
+        const real = elevM > 0 && manifest.isGlobalEquirect ? sampleLandColor(vLat, vLon) : null;
+        if (real) col.setXYZ(i, real.r, real.g, real.b);
+        else if (elevM <= 2.5) col.setXYZ(i, 0.85, 0.76, 0.56);
         else if (shown >= snowLine) col.setXYZ(i, 0.9, 0.93, 0.96);
         else if (shown < 550) col.setXYZ(i, 0.29, 0.45, 0.28);
         else if (shown < 1600) col.setXYZ(i, 0.43, 0.41, 0.37);

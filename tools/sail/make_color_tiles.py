@@ -12,6 +12,11 @@ import numpy as np
 from PIL import Image
 
 Image.MAX_IMAGE_PIXELS = None
+
+def is_sea(r, g, b):
+    """Blue Marble sea: deep navy, or the turquoise of shallow banks (the Bahamas, reefs).
+    Bright pixels (snow, ice, salt flats) are never sea."""
+    return (r < 150) & (((b > g + 6) & (b > r + 6)) | ((b > r + 15) & (b * 5 >= g * 3)))
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "tools" / "sail" / "source" / "world.jpg"
 OUT = ROOT / "static" / "sail" / "assets" / "tiles" / "color"
@@ -30,7 +35,7 @@ def main():
             t = im.crop((x0, y0, x0 + TILE_DEG * ppd, y0 + TILE_DEG * ppd))
             a = np.asarray(t).astype(np.int16)
             r, g, b = a[..., 0], a[..., 1], a[..., 2]
-            land = ~((b > g + 6) & (b > r + 6))
+            land = ~is_sea(r, g, b)
             if land.mean() < 0.0005:
                 continue
             t.save(OUT / f"{lat0}_{lon0}.jpg", quality=82, optimize=True)
