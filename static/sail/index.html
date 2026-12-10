@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261210d" />
+  <link rel="stylesheet" href="css/game.css?v=20261210e" />
 </head>
 <body>
 
@@ -354,9 +354,11 @@
         <div class="chart-tools">
           <button id="chart-soundings-btn" class="chip-btn on">Soundings &amp; Reefs: ON</button>
           <button id="chart-overlay-btn" class="chip-btn">Show Winds &amp; Currents</button>
+          <button id="chart-lines-btn" class="chip-btn on" title="Show or hide the gold latitude lines from your sights">Sight Lines: ON</button>
           <button id="chart-mark-btn" class="chip-btn" title="Place your own mark; the minimap's blue arrow points to it">Add Mark</button>
           <button id="chart-clear-marks-btn" class="chip-btn hidden">Clear Marks</button>
           <button id="chart-center-btn" class="chip-btn">Center Ship</button>
+          <button id="chart-save-btn" class="chip-btn" title="Download this chart as a picture to share">Save Image</button>
           <button id="chart-close-btn" class="btn-mini">CLOSE [Tab]</button>
         </div>
       </div>
@@ -481,7 +483,7 @@
     } else {
       const s = document.createElement('script');
       s.type = 'module';
-      s.src = 'js/main.js?v=20261210d';
+      s.src = 'js/main.js?v=20261210e';
       document.body.appendChild(s);
     }
   </script>

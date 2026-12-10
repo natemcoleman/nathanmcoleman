@@ -508,7 +508,43 @@ export function getPacificWind(lat, lon, gmtHours) {
   return { dirTo: (Math.atan2(e, n) + Math.PI * 2) % (Math.PI * 2), knots };
 }
 
-// Simplified Pacific surface currents (knots, east / north components).
+// Surface currents (knots, east / north components).
+// Broad zonal drifts by latitude, plus named boundary currents drawn as
+// polylines [lat, lon °E]: each pushes along its own path, strongest on its
+// centre line and fading to nothing at halfWidth degrees away. Speeds are
+// typical observed surface speeds (Gulf Stream core ~2.5-3 kn, Kuroshio ~2 kn).
+const STREAMS = [
+  { name: 'Gulf Stream', w: 0.7, kn: 2.8, pts: [[23.5, 277], [24.3, 279.3], [25.5, 279.9], [28, 279.9], [30.5, 279.6], [33, 282.5], [35.2, 284.6], [36.5, 288], [38.5, 293], [40, 300], [41.5, 310]] },
+  { name: 'North Atlantic Drift', w: 3, kn: 0.6, pts: [[41.5, 310], [45, 320], [50, 335], [55, 345]] },
+  { name: 'Canary Current', w: 3, kn: 0.6, pts: [[42, 350], [33, 349], [27, 343], [21, 341], [15, 341]] },
+  { name: 'Caribbean Current', w: 2, kn: 1.0, pts: [[13, 300], [14.5, 290], [16, 280], [19.5, 274], [22, 274.5], [23.5, 277]] },
+  { name: 'Labrador Current', w: 2, kn: 0.7, pts: [[62, 298], [55, 303], [50, 307], [45, 309]] },
+  { name: 'Brazil Current', w: 2.5, kn: 0.7, pts: [[-10, 326], [-20, 320], [-30, 313], [-38, 305]] },
+  { name: 'Falklands Current', w: 2, kn: 0.6, pts: [[-55, 295], [-48, 298], [-40, 302]] },
+  { name: 'Humboldt Current', w: 4, kn: 0.6, pts: [[-45, 284], [-35, 286], [-25, 288], [-15, 283], [-6, 278.5]] },
+  { name: 'California Current', w: 3, kn: 0.5, pts: [[48, 234], [40, 234.5], [32, 239], [24, 245]] },
+  { name: 'East Australian Current', w: 1.5, kn: 1.2, pts: [[-15, 154], [-25, 154.5], [-30, 154], [-37, 151]] },
+  { name: 'Kuroshio', w: 1, kn: 2.0, pts: [[22, 123], [25, 123.5], [30, 129], [34, 138], [36, 142]] },
+  { name: 'Alaska Current', w: 2, kn: 0.5, pts: [[50, 225], [55, 224], [58, 213], [56, 200]] },
+];
+
+function streamPush(s, lat, lon) {
+  const k = Math.cos(lat * Math.PI / 180);
+  let best = Infinity, bu = 0, bv = 0;
+  for (let i = 0; i < s.pts.length - 1; i++) {
+    const [la0, lo0] = s.pts[i], [la1, lo1] = s.pts[i + 1];
+    const ax = (lo1 - lo0) * k, ay = la1 - la0;
+    const px = (lon - lo0) * k, py = lat - la0;
+    const L2 = ax * ax + ay * ay;
+    const t = Math.max(0, Math.min(1, (px * ax + py * ay) / L2));
+    const d = Math.hypot(px - ax * t, py - ay * t);
+    if (d < best) { best = d; const L = Math.sqrt(L2); bu = ax / L; bv = ay / L; }
+  }
+  if (best >= s.w) return null;
+  const f = 1 - (best / s.w) ** 2;
+  return { u: bu * s.kn * f, v: bv * s.kn * f };
+}
+
 export function getPacificCurrent(lat, lon) {
   let uEast = 0, vNorth = 0;
   const band = (lo, hi, edge = 3) => {
@@ -516,19 +552,21 @@ export function getPacificCurrent(lat, lon) {
     const b = Math.min(1, Math.max(0, (hi - lat) / edge));
     return Math.min(a, b);
   };
-  uEast -= 0.9 * band(-20, 1);          // South Equatorial Current (west)
-  uEast -= 0.7 * band(8, 20);           // North Equatorial Current (west)
+  // Broad drifts, scaled down where a named current takes over.
+  uEast -= 0.75 * band(-20, 1);         // South Equatorial Current (west)
+  uEast -= 0.6 * band(8, 20);           // North Equatorial Current (west)
   uEast += 0.6 * band(3, 9, 2);         // Equatorial Counter Current (east)
-  uEast += 0.55 * band(-58, -38, 5);    // West Wind Drift (east)
-  uEast += 0.4 * band(38, 50);          // North Pacific Drift (east)
-  if (lon < 157 && lat > -38 && lat < -14) vNorth -= 0.9;  // East Australian Current
-  if (lon > 228 && lon < 250 && lat > 18 && lat < 48) vNorth -= 0.5;    // California Current
-  // Atlantic
-  if (lon > 278 && lon < 292 && lat > 24 && lat < 38) { uEast += 0.5; vNorth += 0.9; } // Gulf Stream
-  if (lon > 335 && lat > 14 && lat < 40) vNorth -= 0.5;                                 // Canary Current
-  if (lon > 310 && lon < 322 && lat > -36 && lat < -10) vNorth -= 0.5;                  // Brazil Current
-  if (lon > 292 && lon < 302 && lat > -52 && lat < -38) vNorth += 0.4;                  // Falklands Current
-  return { uEast: uEast * 1.35, vNorth: vNorth * 1.35 };
+  uEast += 0.55 * band(-58, -38, 5);    // West Wind Drift / Antarctic Circumpolar (east)
+  uEast += 0.35 * band(38, 50);         // North Pacific Drift (east)
+  for (const s of STREAMS) {
+    const p = streamPush(s, lat, lon);
+    if (!p) continue;
+    // A boundary current replaces most of the broad drift under it.
+    const f = Math.hypot(p.u, p.v) / s.kn;
+    uEast = uEast * (1 - 0.7 * f) + p.u;
+    vNorth = vNorth * (1 - 0.7 * f) + p.v;
+  }
+  return { uEast, vNorth };
 }
 
 MISSIONS.cook.landfalls = LANDFALLS;

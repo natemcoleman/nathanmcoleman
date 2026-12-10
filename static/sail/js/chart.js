@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261210d';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261210e';
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;
@@ -66,6 +66,8 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   const closeBtn = document.getElementById('chart-close-btn');
   const overlayBtn = document.getElementById('chart-overlay-btn');
   const soundingsBtn = document.getElementById('chart-soundings-btn');
+  const linesBtn = document.getElementById('chart-lines-btn');
+  const saveBtn = document.getElementById('chart-save-btn');
   const centerBtn = document.getElementById('chart-center-btn');
   const plotBanner = document.getElementById('chart-plot-banner');
   const plotTargetEl = document.getElementById('chart-plot-target');
@@ -93,6 +95,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   let openState = false;
   let showVectors = false;
   let showSoundings = true;
+  let showSightLines = localStorage.getItem('meridian_sight_lines') !== 'off';
   let camLat = -33.5;
   let camLon = 173.0;
   let pxPerDeg = 50;
@@ -192,6 +195,38 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       pxPerDeg = earthTheater && earthTheater.isActive() ? 18 : 52;
     }
     clampCamera();
+  }
+
+  // Download the chart as it is drawn now, with a small caption strip.
+  function saveChartImage() {
+    const W = canvas.width, H = canvas.height;
+    const scale = W / Math.max(1, wrap.clientWidth);
+    const band = Math.round(40 * scale);
+    const out = document.createElement('canvas');
+    out.width = W; out.height = H + band;
+    const o = out.getContext('2d');
+    o.drawImage(canvas, 0, 0);
+    o.fillStyle = '#2c2419'; o.fillRect(0, H, W, band);
+    o.fillStyle = '#f4d58d';
+    o.font = `700 ${Math.round(15 * scale)}px Inter, sans-serif`;
+    o.textBaseline = 'middle';
+    const tag = (document.getElementById('chart-theater-tag')?.textContent || 'Nautical chart').replace(/^NAUTICAL CHART · /, '');
+    o.fillText(`Charted in Meridian · ${tag}`, Math.round(14 * scale), H + band / 2);
+    o.textAlign = 'right';
+    o.font = `${Math.round(13 * scale)}px Inter, sans-serif`;
+    o.fillText('nathanmcoleman.com/sail', W - Math.round(14 * scale), H + band / 2);
+    const d = new Date();
+    const name = `meridian-chart-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.png`;
+    out.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      saveBtn.textContent = 'Saved ✓';
+      setTimeout(() => { saveBtn.textContent = 'Save Image'; }, 1800);
+    }, 'image/png');
   }
 
   function close() {
@@ -333,6 +368,17 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     soundingsBtn.textContent = `Soundings & Reefs: ${showSoundings ? 'ON' : 'OFF'}`;
     soundingsBtn.classList.toggle('on', showSoundings);
   });
+  const syncLinesBtn = () => {
+    linesBtn.textContent = `Sight Lines: ${showSightLines ? 'ON' : 'OFF'}`;
+    linesBtn.classList.toggle('on', showSightLines);
+  };
+  syncLinesBtn();
+  linesBtn.addEventListener('click', () => {
+    showSightLines = !showSightLines;
+    try { localStorage.setItem('meridian_sight_lines', showSightLines ? 'on' : 'off'); } catch (e) { /* private mode */ }
+    syncLinesBtn();
+  });
+  saveBtn.addEventListener('click', saveChartImage);
   closeBtn.addEventListener('click', close);
   plotCancelBtn.addEventListener('click', () => {
     pendingSight = null;
@@ -462,7 +508,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
           const p = P(fix.lat, fix.lon);
           m.strokeStyle = '#991b1b'; m.lineWidth = 2;
           m.beginPath(); m.moveTo(p.x - 4, p.y - 4); m.lineTo(p.x + 4, p.y + 4); m.moveTo(p.x + 4, p.y - 4); m.lineTo(p.x - 4, p.y + 4); m.stroke();
-        } else {
+        } else if (showSightLines) {
           const y = P(fix.lat, cLon).y;
           m.strokeStyle = 'rgba(161, 98, 7, 0.75)'; m.lineWidth = 1.5;
           m.beginPath(); m.moveTo(0, y); m.lineTo(w, y); m.stroke();
@@ -628,7 +674,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
 
       // Draw live Solar Declination line (subsolar parallel)
       const sunLineY = latLonToXY(solarDecDeg, camLon).y;
-      if (sunLineY >= -20 && sunLineY <= h + 20) {
+      if ((showSightLines || pendingSight) && sunLineY >= -20 && sunLineY <= h + 20) {
         ctx.strokeStyle = '#b45309';
         ctx.lineWidth = 1.8;
         ctx.setLineDash([6, 4]);
@@ -784,6 +830,18 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
 
       for (const fix of plottedFixes) {
         const { y } = latLonToXY(fix.lat, camLon);
+        if (!showSightLines) {
+          // Lines hidden: keep only the small red cross of each full fix.
+          if (typeof fix.lon === 'number') {
+            const { x } = latLonToXY(fix.lat, fix.lon);
+            ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(x - 6, y - 6); ctx.lineTo(x + 6, y + 6);
+            ctx.moveTo(x + 6, y - 6); ctx.lineTo(x - 6, y + 6);
+            ctx.stroke();
+          }
+          continue;
+        }
         ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
         ctx.fillStyle = '#854d0e'; ctx.font = '700 11px "JetBrains Mono", monospace';

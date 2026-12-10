@@ -1,26 +1,26 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261210d';
+import { createSoundEngine } from './audio.js?v=20261210e';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
   setRealWorldScale,
-} from './world.js?v=20261210d';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261210d';
-import { createEarthTheater } from './earth_theater.js?v=20261210d';
-import { createOcean } from './ocean.js?v=20261210d';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261210d';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261210d';
-import { createSextant, formatClock } from './sextant.js?v=20261210d';
-import { createSpyglass } from './spyglass.js?v=20261210d';
-import { createChart } from './chart.js?v=20261210d';
-import { createLogbook } from './logbook.js?v=20261210d';
-import { createLunarInstrument } from './lunar.js?v=20261210d';
-import { createExpedition } from './expedition.js?v=20261210d';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261210d';
-import { createGunnery } from './guns.js?v=20261210d';
-import { createIce, iceAt } from './ice.js?v=20261210d';
+} from './world.js?v=20261210e';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261210e';
+import { createEarthTheater } from './earth_theater.js?v=20261210e';
+import { createOcean } from './ocean.js?v=20261210e';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261210e';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261210e';
+import { createSextant, formatClock } from './sextant.js?v=20261210e';
+import { createSpyglass } from './spyglass.js?v=20261210e';
+import { createChart } from './chart.js?v=20261210e';
+import { createLogbook } from './logbook.js?v=20261210e';
+import { createLunarInstrument } from './lunar.js?v=20261210e';
+import { createExpedition } from './expedition.js?v=20261210e';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261210e';
+import { createGunnery } from './guns.js?v=20261210e';
+import { createIce, iceAt } from './ice.js?v=20261210e';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -2226,5 +2226,5 @@ window.addEventListener('resize', () => {
 
 requestAnimationFrame(animate);
 // Small hook for automated testing in a headless browser
-window.__meridian = { getSun: () => lastSky.sun, ship, guns, getCamYaw: () => camYaw, setCamYaw(v) { camYaw = v; gunCam = null; }, spyglass, getWarp: () => timeWarp, getTutStep: () => tutStep, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), getFogGrid: () => fogGrid, markFound(id) { const lf = LF().find((l) => l.id === id); if (lf) markLandfallFound(lf, "test"); }, setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
+window.__meridian = { getSun: () => lastSky.sun, ship, guns, chart, getCamYaw: () => camYaw, setCamYaw(v) { camYaw = v; gunCam = null; }, spyglass, getWarp: () => timeWarp, getTutStep: () => tutStep, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), getFogGrid: () => fogGrid, markFound(id) { const lf = LF().find((l) => l.id === id); if (lf) markLandfallFound(lf, "test"); }, setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
 window.__meridianReady = true;
