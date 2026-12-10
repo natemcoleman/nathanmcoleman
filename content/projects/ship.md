@@ -2,7 +2,7 @@
 title: "Ship"
 description: "Learn to sail"
 draft: false
-weight: 30
+weight: 1
 tags: ["Games"]
 # The card links straight to the page below; no separate project page is built.
 searchHidden: true

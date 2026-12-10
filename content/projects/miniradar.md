@@ -2,7 +2,7 @@
 title: "Mini Radar"
 description: "Configure a mini desktop radar"
 draft: false
-weight: 30
+weight: 2
 tags: ["3D printing"]
 # The card links straight to the page below; no separate project page is built.
 searchHidden: true
