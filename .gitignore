@@ -9,10 +9,4 @@ node_modules/
 static/rover/*.tif
 # Full-size NASA Earth downloads for /rover/ (web copies are generated from these)
 static/rover/*_source.*
-static/sail/assets/theaters/d1.jpg
 static/sail/assets/theaters/bath.jpg
-static/sail/assets/theaters/b2.jpg
-static/sail/assets/theaters/b1.jpg
-static/sail/assets/theaters/a2.jpg
-static/sail/assets/theaters/a1.jpg
-static/sail/assets/theaters/d2.jpg
