@@ -34,6 +34,7 @@ export function createOcean() {
     uDeepColor: { value: new THREE.Color(0x07243d) },
     uShallowColor: { value: new THREE.Color(0x13547a) },
     uFogColor: { value: new THREE.Color(0x88aec9) },
+    uFogRange: { value: new THREE.Vector2(3200, 6800) },
   };
 
   const mat = new THREE.ShaderMaterial({
@@ -60,7 +61,7 @@ export function createOcean() {
       }
     `,
     fragmentShader: `
-      uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uDeepColor; uniform vec3 uShallowColor; uniform vec3 uFogColor;
+      uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uDeepColor; uniform vec3 uShallowColor; uniform vec3 uFogColor; uniform vec2 uFogRange;
       varying vec3 vWorldPos; varying vec3 vNormal; varying float vCrest;
       void main() {
         vec3 N = normalize(vNormal);
@@ -74,7 +75,7 @@ export function createOcean() {
         vec3 col = mix(base, uFogColor * 1.15, fresnel * 0.55);
         col += uSunColor * spec * 1.15;
         col = mix(col, vec3(0.88, 0.94, 0.98), vCrest * 0.25);
-        float fog = smoothstep(3200.0, 6800.0, length(vWorldPos.xz - cameraPosition.xz));
+        float fog = smoothstep(uFogRange.x, uFogRange.y, length(vWorldPos.xz - cameraPosition.xz));
         gl_FragColor = vec4(mix(col, uFogColor, fog), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

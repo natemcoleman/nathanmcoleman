@@ -1,22 +1,27 @@
 import * as THREE from 'three';
-import { METERS_PER_DEG, DEG2RAD } from './world.js?v=20261210g';
+import { METERS_PER_DEG, DEG2RAD } from './world.js?v=20261210h';
 
-// "Go Ashore": a free-flying camera for looking at the land near the ship.
-// The ship waits at the origin while you fly; drag to look, W/A/S/D to move,
-// scroll to rise or sink, click any hill to glide to it, Esc to go back.
-const LEASH_M = 50000;      // the terrain patch is rebuilt around the camera while ashore
-const MIN_AGL = 6;          // metres above the ground or sea
-const MAX_ALT = 6000;
+// "Go Ashore": a camera that leaves the ship to look at the land nearby.
+// It works like the ship camera: it circles a point on the ground (the focus).
+// Drag turns around that point (drag right = turn right), scroll zooms in and out,
+// W/A/S/D slide the focus over the land, and a click on any spot glides the focus
+// there, so that spot ends up in the middle of the screen. Esc goes back to the ship.
+const LEASH_M = 50000;      // the terrain patch is rebuilt around the focus while ashore
+const MIN_AGL = 8;          // metres above the ground or sea
+const MIN_DIST = 250, MAX_DIST = 12000;
 
 export function createAshore({ camera, renderer, earthTheater, getShipState }) {
   let active = false;
-  const pos = new THREE.Vector3();
-  let yaw = 0, pitch = -0.15;
-  let glide = null;         // { from, to, yaw0, yaw1, pitch0, pitch1, t, dur }
+  const focus = new THREE.Vector3();
+  let yaw = 0;              // direction the camera looks, 0 = north, clockwise
+  let pitch = 0.35;         // how steeply the camera looks down at the focus
+  let dist = 3000;          // camera distance from the focus
+  let glide = null;         // { from, to, dist0, dist1, yaw0, yaw1, t, dur }
   let down = null;          // pointer-down point, for telling a click from a drag
   let lastTerrainVersion = -1;
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
+  const camPos = new THREE.Vector3();
 
   function toLatLon(x, z) {
     const s = getShipState();
@@ -27,62 +32,59 @@ export function createAshore({ camera, renderer, earthTheater, getShipState }) {
     const h = earthTheater.getTerrainHeightAt(lat, lon);
     return Math.max(h ?? 0, 1.5);
   }
-
-  function lookYawPitch(from, at) {
-    const dx = at.x - from.x, dz = at.z - from.z;
-    return { yaw: Math.atan2(dx, -dz), pitch: Math.atan2(at.y - from.y, Math.hypot(dx, dz)) };
-  }
-
-  function wrapAngle(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
-
-  // Fly to a viewpoint short of `target`, looking at it.
-  function glideToward(target, standOff = 900) {
-    const dx = target.x - pos.x, dz = target.z - pos.z;
-    const dist = Math.hypot(dx, dz);
-    const back = Math.min(standOff, dist * 0.6);
-    const to = new THREE.Vector3(target.x - (dx / (dist || 1)) * back, 0, target.z - (dz / (dist || 1)) * back);
-    to.y = Math.max(target.y + Math.max(120, back * 0.3), groundAt(to.x, to.z) + 60);
-    clampToLeash(to);
-    const look = lookYawPitch(to, target);
-    glide = {
-      from: pos.clone(), to,
-      yaw0: yaw, yaw1: yaw + wrapAngle(look.yaw - yaw),
-      pitch0: pitch, pitch1: THREE.MathUtils.clamp(look.pitch, -1.2, 0.3),
-      t: 0, dur: THREE.MathUtils.clamp(pos.distanceTo(to) / 2500, 1.2, 4),
-    };
-  }
+  const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   function clampToLeash(v) {
     const r = Math.hypot(v.x, v.z);
-    if (r > LEASH_M) { v.x *= LEASH_M / r; v.z *= LEASH_M / r; return true; }
-    return false;
+    if (r > LEASH_M) { v.x *= LEASH_M / r; v.z *= LEASH_M / r; }
   }
 
-  function enter(startPos) {
+  function glideTo(target, { newDist = dist, newYaw = yaw } = {}) {
+    const to = target.clone();
+    clampToLeash(to);
+    to.y = groundAt(to.x, to.z);
+    const d = focus.distanceTo(to);
+    glide = {
+      from: focus.clone(), to,
+      dist0: dist, dist1: THREE.MathUtils.clamp(newDist, MIN_DIST, MAX_DIST),
+      yaw0: yaw, yaw1: yaw + wrapAngle(newYaw - yaw),
+      t: 0, dur: THREE.MathUtils.clamp(d / 3000, 1.0, 3.5),
+    };
+  }
+
+  function enter(startCamPos) {
     active = true;
     glide = null;
-    pos.copy(startPos);
+    // Start exactly where the ship camera is: circling the ship.
+    focus.set(0, 0, 0);
+    const dx = -startCamPos.x, dz = -startCamPos.z;
+    yaw = Math.atan2(dx, -dz);
+    dist = THREE.MathUtils.clamp(startCamPos.length(), MIN_DIST, MAX_DIST);
+    pitch = THREE.MathUtils.clamp(Math.atan2(startCamPos.y, Math.hypot(dx, dz)), 0.15, 0.6);
+    // Then glide over to the most striking land nearby: the highest ground within about 12 km,
+    // with nearer hills preferred, seen from the ship's side.
     const s = getShipState();
-    // Face the nearest land and glide toward its coast.
+    const cosLat = Math.cos(s.lat * DEG2RAD);
     let best = null;
-    for (let k = 0; k < 24; k++) {
-      const b = (k / 24) * Math.PI * 2;
-      const hit = earthTheater.raycastLandAlongBearing(s.lat, s.lon, b, 15000, 150, 100);
-      if (hit && (!best || hit.distMeters < best.d)) best = { b, d: hit.distMeters };
+    for (let k = 0; k < 32; k++) {
+      const b = (k / 32) * Math.PI * 2;
+      for (let d = 400; d <= 12000; d += 300) {
+        const e = earthTheater.sampleElevationMeters(s.lat + (Math.cos(b) * d) / METERS_PER_DEG, s.lon + (Math.sin(b) * d) / (METERS_PER_DEG * cosLat));
+        if (e === null || e <= 0) continue;
+        const score = e - d * 0.08;
+        if (!best || score > best.score) best = { b, d, score };
+      }
     }
     if (best) {
-      const d = best.d + 1500; // look a little inland of the shore
-      const x = Math.sin(best.b) * d, z = -Math.cos(best.b) * d;
-      const target = new THREE.Vector3(x, groundAt(x, z), z);
-      const look = lookYawPitch(pos, target);
-      yaw = look.yaw; pitch = THREE.MathUtils.clamp(look.pitch, -0.6, 0.2);
-      glideToward(target, 2200);
-    } else {
-      yaw = Math.atan2(-pos.x, pos.z); pitch = -0.15;
+      glideTo(new THREE.Vector3(Math.sin(best.b) * best.d, 0, -Math.cos(best.b) * best.d), { newDist: 3500, newYaw: best.b });
+      pitch = Math.max(pitch, 0.3);
     }
   }
 
-  function exit() { active = false; glide = null; down = null; }
+  function exit() {
+    active = false; glide = null; down = null;
+    camera.near = 0.5; camera.updateProjectionMatrix();
+  }
 
   function pickGround(clientX, clientY) {
     const mesh = earthTheater.getTerrainMesh?.();
@@ -108,9 +110,9 @@ export function createAshore({ camera, renderer, earthTheater, getShipState }) {
     down.lx = e.clientX; down.ly = e.clientY;
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
     if (!down.moved) return;
-    glide = null;
-    yaw -= dx * 0.004;
-    pitch = THREE.MathUtils.clamp(pitch + dy * 0.004, -1.45, 1.2);
+    if (glide) { glide.yaw0 += dx * 0.005; glide.yaw1 += dx * 0.005; }
+    yaw += dx * 0.005;                                              // drag right: turn right
+    pitch = THREE.MathUtils.clamp(pitch + dy * 0.004, 0.04, 1.45);  // drag down: look down more
   }
   function pointerUp(e) {
     if (!down) return;
@@ -118,52 +120,55 @@ export function createAshore({ camera, renderer, earthTheater, getShipState }) {
     down = null;
     if (!wasClick) return;
     const p = pickGround(e.clientX, e.clientY);
-    if (p) { p.y = Math.max(p.y, 0); glideToward(p); }
+    if (p) glideTo(p);
   }
   function wheel(e) {
-    glide = null;
-    const agl = pos.y - groundAt(pos.x, pos.z);
-    pos.y += (e.deltaY > 0 ? 1 : -1) * Math.max(15, agl * 0.18);
+    const k = e.deltaY > 0 ? 1.12 : 1 / 1.12;
+    if (glide) glide.dist1 = THREE.MathUtils.clamp(glide.dist1 * k, MIN_DIST, MAX_DIST);
+    else dist = THREE.MathUtils.clamp(dist * k, MIN_DIST, MAX_DIST);
   }
 
-  // Returns the camera position, so the sea and sky can be centred on it.
+  // Places the camera; returns its position, so the sea and sky can be centred on it.
   function update(dtReal, keys) {
     const fwd = (keys['w'] || keys['arrowup'] ? 1 : 0) - (keys['s'] || keys['arrowdown'] ? 1 : 0);
     const side = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
-    const lift = (keys[' '] || keys['r'] ? 1 : 0) - (keys['f'] || keys['c'] ? 1 : 0);
-    if (fwd || side || lift) glide = null;
+    if (fwd || side) glide = null;
 
     if (glide) {
       glide.t = Math.min(1, glide.t + dtReal / glide.dur);
       const k = glide.t * glide.t * (3 - 2 * glide.t);
-      pos.lerpVectors(glide.from, glide.to, k);
-      // Arc over high ground on the way
-      pos.y += Math.sin(Math.PI * k) * Math.min(600, glide.from.distanceTo(glide.to) * 0.08);
+      focus.lerpVectors(glide.from, glide.to, k);
+      dist = glide.dist0 + (glide.dist1 - glide.dist0) * k;
       yaw = glide.yaw0 + (glide.yaw1 - glide.yaw0) * k;
-      pitch = glide.pitch0 + (glide.pitch1 - glide.pitch0) * k;
       if (glide.t >= 1) glide = null;
-    } else {
-      const agl = Math.max(0, pos.y - groundAt(pos.x, pos.z));
-      let speed = THREE.MathUtils.clamp(agl * 1.2, 80, 1500);
+    } else if (fwd || side) {
+      let speed = dist * 0.7;
       if (keys['shift']) speed *= 3;
       const fx = Math.sin(yaw), fz = -Math.cos(yaw);
-      pos.x += (fx * fwd + -fz * side) * speed * dtReal;
-      pos.z += (fz * fwd + fx * side) * speed * dtReal;
-      pos.y += lift * Math.max(60, speed * 0.6) * dtReal;
+      focus.x += (fx * fwd - fz * side) * speed * dtReal;
+      focus.z += (fz * fwd + fx * side) * speed * dtReal;
+      clampToLeash(focus);
     }
-    clampToLeash(pos);
-    pos.y = THREE.MathUtils.clamp(pos.y, groundAt(pos.x, pos.z) + MIN_AGL, MAX_ALT);
+    // The focus rides on the ground, eased so it doesn't jump over every bump
+    const gy = groundAt(focus.x, focus.z);
+    focus.y += (gy - focus.y) * Math.min(1, glide ? 1 : dtReal * 6);
 
-    camera.position.copy(pos);
     const cp = Math.cos(pitch);
-    camera.lookAt(pos.x + Math.sin(yaw) * cp * 100, pos.y + Math.sin(pitch) * 100, pos.z - Math.cos(yaw) * cp * 100);
-    return pos;
+    camPos.set(focus.x - Math.sin(yaw) * cp * dist, focus.y + Math.sin(pitch) * dist, focus.z + Math.cos(yaw) * cp * dist);
+    camPos.y = Math.max(camPos.y, groundAt(camPos.x, camPos.z) + MIN_AGL);
+    camera.position.copy(camPos);
+    camera.lookAt(focus);
+    // High above the land the default near plane (0.5 m) leaves too little depth precision
+    // and the far sea flickers against the sea floor: push it out with height.
+    const near = THREE.MathUtils.clamp((camPos.y - groundAt(camPos.x, camPos.z)) * 0.1, 0.5, 60);
+    if (Math.abs(near - camera.near) > camera.near * 0.15) { camera.near = near; camera.updateProjectionMatrix(); }
+    return camPos;
   }
 
   return {
     isActive: () => active,
-    getFocusLatLon: () => toLatLon(pos.x, pos.z),
-    isNearEdge: () => Math.hypot(pos.x, pos.z) > LEASH_M - 50,
+    // Terrain is built around what you are looking at
+    getFocusLatLon: () => toLatLon(focus.x, focus.z),
     enter, exit, update, pointerDown, pointerMove, pointerUp, wheel,
   };
 }

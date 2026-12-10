@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261210g';
+import { createSoundEngine } from './audio.js?v=20261210h';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
   setRealWorldScale,
-} from './world.js?v=20261210g';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261210g';
-import { createEarthTheater } from './earth_theater.js?v=20261210g';
-import { createOcean } from './ocean.js?v=20261210g';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261210g';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261210g';
-import { createSextant, formatClock } from './sextant.js?v=20261210g';
-import { createSpyglass } from './spyglass.js?v=20261210g';
-import { createChart } from './chart.js?v=20261210g';
-import { createLogbook } from './logbook.js?v=20261210g';
-import { createLunarInstrument } from './lunar.js?v=20261210g';
-import { createExpedition } from './expedition.js?v=20261210g';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261210g';
-import { createGunnery } from './guns.js?v=20261210g';
-import { createIce, iceAt } from './ice.js?v=20261210g';
-import { createAshore } from './ashore.js?v=20261210g';
+} from './world.js?v=20261210h';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261210h';
+import { createEarthTheater } from './earth_theater.js?v=20261210h';
+import { createOcean } from './ocean.js?v=20261210h';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261210h';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261210h';
+import { createSextant, formatClock } from './sextant.js?v=20261210h';
+import { createSpyglass } from './spyglass.js?v=20261210h';
+import { createChart } from './chart.js?v=20261210h';
+import { createLogbook } from './logbook.js?v=20261210h';
+import { createLunarInstrument } from './lunar.js?v=20261210h';
+import { createExpedition } from './expedition.js?v=20261210h';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261210h';
+import { createGunnery } from './guns.js?v=20261210h';
+import { createIce, iceAt } from './ice.js?v=20261210h';
+import { createAshore } from './ashore.js?v=20261210h';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -1653,6 +1653,7 @@ function leaveAshore() {
   if (!freeCam.isActive()) return;
   freeCam.exit();
   ocean.mesh.position.set(0, 0, 0);
+  ocean.uniforms.uFogRange.value.set(3200, 6800);
   sky.setCenter(0, 0);
   document.body.classList.remove('ashore');
 }
@@ -2156,6 +2157,7 @@ function animate(now) {
     const p = freeCam.update(dtReal, keys);
     // The sea plane (14 km) and sky dome (11 km) are built around the ship: bring them along.
     ocean.mesh.position.set(p.x, 0, p.z);
+    ocean.uniforms.uFogRange.value.set(9000, 32000); // you can see much further from up high
     ocean.update(waveTime, ship.state.worldOffsetX + p.x, ship.state.worldOffsetZ + p.z, lastSky.sun.dir, lastSky.colors);
     sky.setCenter(p.x, p.z);
   } else {
