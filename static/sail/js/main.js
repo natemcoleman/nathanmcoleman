@@ -1,26 +1,26 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261209d';
+import { createSoundEngine } from './audio.js?v=20261210b';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
   setRealWorldScale,
-} from './world.js?v=20261209d';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261209d';
-import { createEarthTheater } from './earth_theater.js?v=20261209d';
-import { createOcean } from './ocean.js?v=20261209d';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261209d';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261209d';
-import { createSextant, formatClock } from './sextant.js?v=20261209d';
-import { createSpyglass } from './spyglass.js?v=20261209d';
-import { createChart } from './chart.js?v=20261209d';
-import { createLogbook } from './logbook.js?v=20261209d';
-import { createLunarInstrument } from './lunar.js?v=20261209d';
-import { createExpedition } from './expedition.js?v=20261209d';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261209d';
-import { createGunnery } from './guns.js?v=20261209d';
-import { createIce, iceAt } from './ice.js?v=20261209d';
+} from './world.js?v=20261210b';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261210b';
+import { createEarthTheater } from './earth_theater.js?v=20261210b';
+import { createOcean } from './ocean.js?v=20261210b';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261210b';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261210b';
+import { createSextant, formatClock } from './sextant.js?v=20261210b';
+import { createSpyglass } from './spyglass.js?v=20261210b';
+import { createChart } from './chart.js?v=20261210b';
+import { createLogbook } from './logbook.js?v=20261210b';
+import { createLunarInstrument } from './lunar.js?v=20261210b';
+import { createExpedition } from './expedition.js?v=20261210b';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261210b';
+import { createGunnery } from './guns.js?v=20261210b';
+import { createIce, iceAt } from './ice.js?v=20261210b';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -310,6 +310,7 @@ function markLandfallFound(lf, how) {
   const nextLf = nextLandfall();
   if (nextLf && nextLf.startFrom && nextLf.voyage !== lf.voyage) {
     const sf = nextLf.startFrom;
+    earthTheater.ensureTilesAround(sf.lat, sf.lon);
     if (autoTask) stopAutoTask();
     setWarp(1);
     setTimeout(() => {
@@ -516,6 +517,8 @@ async function activateTheaterById(id, { restore = true } = {}) {
     setTheaterLabels(T.title);
     ship.setTier(0);
     if (restore) loadPacificSave();
+    // Detailed heights around the ship before she sails, so the coast doesn't shift under her
+    await Promise.race([earthTheater.ensureTilesAround(ship.state.lat, ship.state.lon), new Promise((res) => setTimeout(res, 8000))]);
     syncProgressContext();
     clampTierToUnlocked();
     // Cook sailed the Endeavour from the start

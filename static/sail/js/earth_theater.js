@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261209d';
+import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261210b';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -9,26 +9,130 @@ export function createEarthTheater(scene) {
   let coastOverlayCanvas = null;
   let cachedGlobalImg = null;
   let cachedGlobalUrl = null;
-  // Real-world land colours: NASA Blue Marble (topography & bathymetry, public domain),
-  // 2576×1288, the same image the Moon Rover game uses for its Earth.
-  const COLOR_MAP_URL = './assets/theaters/earth_color_2576.jpg';
-  let colorPixels = null, colorW = 0, colorH = 0;
+  // Detailed real-world heights: NASA Blue Marble topography (about 1 km per pixel), cut into
+  // 10°×10° tiles by tools/sail/make_height_tiles.py, with the coastline from the colour map.
+  // 8-bit: 0..19 sea (19 at the shore), 20 low land, 21..255 land at (v - 20) × 28 m.
+  // Tiles near the ship load in the background; elsewhere the coarse GEBCO image is used.
+  const HEIGHT_TILE_DIR = './assets/tiles/height';
+  let heightIndex = null;                              // { D, ppd, mPer, has: Uint8Array(648) }
+  const heightTiles = new Array(648).fill(null);       // { px: Uint8Array, n, used } | 'loading' | 'failed'
+  const tileSlot = (lat0, lon0, D) => ((lat0 + 90) / D) * (360 / D) + (lon0 + 180) / D;
+  const decodeHeight = (v) => (v < 20 ? -8 - (19 - v) * 11.5 : v === 20 ? 1.5 : (v - 20) * heightIndex.mPer);
+  async function loadHeightIndex() {
+    if (heightIndex) return;
+    try {
+      const j = await (await fetch(`${HEIGHT_TILE_DIR}/index.json`)).json();
+      const D = j.tileDeg, has = new Uint8Array((180 / D) * (360 / D));
+      for (const k of j.tiles) { const [a, b] = k.split('_').map(Number); has[tileSlot(a, b, D)] = 1; }
+      heightIndex = { D, ppd: j.pxPerDeg, mPer: j.mPerLevel, has };
+    } catch { /* GEBCO only */ }
+  }
+  function loadHeightTile(slot, lat0, lon0) {
+    heightTiles[slot] = 'loading';
+    return loadImage(`${HEIGHT_TILE_DIR}/${lat0}_${lon0}.png`).then((img) => {
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      const rgba = ctx.getImageData(0, 0, img.width, img.height).data;
+      const px = new Uint8Array(img.width * img.height);
+      for (let i = 0; i < px.length; i++) px[i] = rgba[i * 4];
+      heightTiles[slot] = { px, n: img.width, used: performance.now() };
+      const loaded = heightTiles.map((t, i) => [t, i]).filter(([t]) => t && typeof t === 'object');
+      if (loaded.length > 16) { loaded.sort((a, b) => a[0].used - b[0].used); heightTiles[loaded[0][1]] = null; }
+      anchorLat = null; // rebuild the terrain with the sharper heights
+    }).catch(() => { heightTiles[slot] = 'failed'; });
+  }
+  // Detailed height at a point, or null when no tile covers it (yet)
+  function sampleTileHeight(lat, lon) {
+    if (!heightIndex) return null;
+    const D = heightIndex.D, wl = wrapLon180(lon);
+    const lat0 = Math.floor(lat / D) * D, lon0 = Math.floor(wl / D) * D;
+    if (lat0 < -90 || lat0 >= 90) return null;
+    const slot = tileSlot(lat0, lon0, D);
+    if (!heightIndex.has[slot]) return null;
+    const t = heightTiles[slot];
+    if (!t || typeof t !== 'object') { if (!t) loadHeightTile(slot, lat0, lon0); return null; }
+    const ppd = heightIndex.ppd, N = t.n;
+    const fx = (wl - lon0) * ppd - 0.5, fy = (lat0 + D - lat) * ppd - 0.5;
+    const x0 = Math.max(0, Math.min(N - 2, Math.floor(fx))), y0 = Math.max(0, Math.min(N - 2, Math.floor(fy)));
+    const tx = Math.max(0, Math.min(1, fx - x0)), ty = Math.max(0, Math.min(1, fy - y0));
+    const i = y0 * N + x0;
+    const h00 = decodeHeight(t.px[i]), h10 = decodeHeight(t.px[i + 1]);
+    const h01 = decodeHeight(t.px[i + N]), h11 = decodeHeight(t.px[i + N + 1]);
+    return (h00 * (1 - tx) + h10 * tx) * (1 - ty) + (h01 * (1 - tx) + h11 * tx) * ty;
+  }
+  // Load the detailed tiles in a 3×3 block around a point; resolves when they are in
+  function ensureTilesAround(lat, lon) {
+    if (!heightIndex) return Promise.resolve();
+    const D = heightIndex.D, jobs = [];
+    for (let a = -1; a <= 1; a++) {
+      for (let b = -1; b <= 1; b++) {
+        const la = lat + a * D, lo = wrapLon180(lon + b * D);
+        const lat0 = Math.floor(la / D) * D, lon0 = Math.floor(lo / D) * D;
+        if (lat0 < -90 || lat0 >= 90) continue;
+        const slot = tileSlot(lat0, lon0, D);
+        if (heightIndex.has[slot] && !heightTiles[slot]) jobs.push(loadHeightTile(slot, lat0, lon0));
+        sampleLandColor(la, lo); // starts the colour tile too
+      }
+    }
+    return Promise.all(jobs);
+  }
+
+  // Real-world land colours: NASA Blue Marble Next Generation (public domain), 500 m per
+  // pixel, cut into 10°×10° tiles by tools/sail/make_color_tiles.py. Tiles load around the
+  // ship as she sails; until a tile arrives (or where it has no land) land is coloured by height.
+  const COLOR_TILE_DIR = './assets/tiles/color';
+  let colorIndex = null;               // { tileDeg, pxPerDeg, tiles: Set }
+  const colorTiles = new Map();        // key -> { px, size } | 'loading' | 'failed'
   const SRGB_TO_LINEAR = new Float32Array(256).map((_, i) => Math.pow(i / 255, 2.2));
-  const LAND_BRIGHTEN = 1.7; // the satellite mosaic is dark; lift it toward the game's lighting
+  const LAND_BRIGHTEN = 1.6; // the satellite mosaic is dark; lift it toward the game's lighting
   const landColor = { r: 0, g: 0, b: 0 };
+  function colorTileFor(lat, lon) {
+    if (!colorIndex) return null;
+    const D = colorIndex.tileDeg;
+    const wl = wrapLon180(lon);
+    const lat0 = Math.floor(lat / D) * D, lon0 = Math.floor(wl / D) * D;
+    const key = `${lat0}_${lon0}`;
+    if (!colorIndex.tiles.has(key)) return null;
+    const t = colorTiles.get(key);
+    if (t && typeof t === 'object') { t.used = performance.now(); return { t, lat0, lon0, wl }; }
+    if (!t) loadColorTile(key);
+    return null;
+  }
+  async function loadColorTile(key) {
+    colorTiles.set(key, 'loading');
+    try {
+      const img = await loadImage(`${COLOR_TILE_DIR}/${key}.jpg`);
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      colorTiles.set(key, { px: ctx.getImageData(0, 0, img.width, img.height).data, size: img.width, used: performance.now() });
+      // Keep at most 12 tiles in memory
+      const loaded = [...colorTiles.entries()].filter(([, v]) => typeof v === 'object');
+      if (loaded.length > 12) {
+        loaded.sort((a, b) => a[1].used - b[1].used);
+        colorTiles.delete(loaded[0][0]);
+      }
+      anchorLat = null; // rebuild the terrain with the new colours
+    } catch { colorTiles.set(key, 'failed'); }
+  }
   // Average of the four nearest map pixels that show land (sea pixels are skipped so coasts
-  // don't turn blue). Returns null when all four are sea; the caller then colours by height.
+  // don't turn blue). Returns null for sea or a tile not loaded yet; the caller colours by height.
   function sampleLandColor(lat, lon) {
-    if (!colorPixels) return null;
-    const fx = (((wrapLon180(lon) + 180) / 360) * colorW) - 0.5;
-    const fy = ((90 - lat) / 180) * colorH - 0.5;
+    const hit = colorTileFor(lat, lon);
+    if (!hit) return null;
+    const { t, lat0, lon0, wl } = hit;
+    const ppd = colorIndex.pxPerDeg, N = t.size;
+    const fx = (wl - lon0) * ppd - 0.5, fy = (lat0 + colorIndex.tileDeg - lat) * ppd - 0.5;
     const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
     let r = 0, g = 0, b = 0, wsum = 0;
     for (let k = 0; k < 4; k++) {
       const dx = k & 1, dy = k >> 1;
-      const x = ((x0 + dx) % colorW + colorW) % colorW, y = Math.min(colorH - 1, Math.max(0, y0 + dy));
-      const idx = (y * colorW + x) * 4;
-      const pr = colorPixels[idx], pg = colorPixels[idx + 1], pb = colorPixels[idx + 2];
+      const x = Math.min(N - 1, Math.max(0, x0 + dx)), y = Math.min(N - 1, Math.max(0, y0 + dy));
+      const idx = (y * N + x) * 4;
+      const pr = t.px[idx], pg = t.px[idx + 1], pb = t.px[idx + 2];
       if (pb > pg + 6 && pb > pr + 6) continue; // sea
       const w = (dx ? tx : 1 - tx) * (dy ? ty : 1 - ty) + 1e-4;
       r += SRGB_TO_LINEAR[pr] * w; g += SRGB_TO_LINEAR[pg] * w; b += SRGB_TO_LINEAR[pb] * w; wsum += w;
@@ -40,15 +144,12 @@ export function createEarthTheater(scene) {
     return landColor;
   }
   async function loadColorMap() {
-    if (colorPixels) return;
+    if (colorIndex) return;
     try {
-      const img = await loadImage(COLOR_MAP_URL);
-      const c = document.createElement('canvas');
-      c.width = colorW = img.width; c.height = colorH = img.height;
-      const ctx = c.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0);
-      colorPixels = ctx.getImageData(0, 0, colorW, colorH).data;
-      anchorLat = null; // rebuild the terrain with the new colours
+      const res = await fetch(`${COLOR_TILE_DIR}/index.json`);
+      const j = await res.json();
+      colorIndex = { tileDeg: j.tileDeg, pxPerDeg: j.pxPerDeg, tiles: new Set(j.tiles) };
+      anchorLat = null;
     } catch { /* keep the height-based colours */ }
   }
 
@@ -138,13 +239,14 @@ export function createEarthTheater(scene) {
       const wLon = wrapLon180(lon);
       const u = (wLon + 180) / 360;
       const v = (90 - lat) / 180;
-      const val = sampleRawBilinear(u, v);
-      let elev = val > 2.0
+      const detailed = sampleTileHeight(lat, lon);
+      const val = detailed === null ? sampleRawBilinear(u, v) : 0;
+      let elev = detailed !== null ? detailed : val > 2.0
         ? Math.max(1.5, (val / 255) * manifest.maxElevM)
         // Smooth coastal shelf apron (val 0..2 from bilinear bleed near shore)
         : -220.0 + (val / 2.0) * 212.0;
       // Islets the image is too coarse to show: a cone with a shallow shelf around it
-      if (manifest.islets) {
+      if (manifest.islets && detailed === null) {
         for (const it of manifest.islets) {
           const dLat = lat - it.lat;
           if (dLat > it.r * 2 || dLat < -it.r * 2) continue;
@@ -249,6 +351,7 @@ export function createEarthTheater(scene) {
         cachedGlobalUrl = pngUrl;
       }
       loadColorMap(); // in the background: the land is recoloured when it arrives
+      await loadHeightIndex();
       ingest(
         {
           isGlobalEquirect: true,
@@ -334,6 +437,7 @@ export function createEarthTheater(scene) {
     // At high warp the ship can cross the patch quickly: rebuild at most four times a second
     if (distFromAnchor > 9000 && (anchorLat === null || nowMs - lastRebuildMs > 250)) {
       lastRebuildMs = nowMs;
+      ensureTilesAround(shipLat, shipLon); // keep the next tiles coming ahead of the ship
       // Snap anchor to a fixed 0.1° world grid
       anchorLat = Math.round(shipLat * 10) / 10;
       anchorLon = Math.round(shipLon * 10) / 10;
@@ -395,6 +499,7 @@ export function createEarthTheater(scene) {
 
   return {
     getTerrainHeightAt,
+    ensureTilesAround,
     getTerrainVersion: () => terrainVersion,
     isActive: () => !!manifest,
     getManifest: () => manifest,
