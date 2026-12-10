@@ -20,9 +20,15 @@ from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
 
 def is_sea(r, g, b):
-    """Blue Marble sea: deep navy, or the turquoise of shallow banks (the Bahamas, reefs).
+    """Blue Marble sea: deep navy, the turquoise of shallow banks (the Bahamas, reefs), or very dark
+    water (missed before Dec 2026, which put land across the Patagonian shelf and the Bering Sea).
     Bright pixels (snow, ice, salt flats) are never sea."""
-    return (r < 150) & (((b > g + 6) & (b > r + 6)) | ((b > r + 15) & (b * 5 >= g * 3)))
+    mx = np.maximum(np.maximum(r, g), b)
+    return (((r < 150) & (((b > g + 6) & (b > r + 6)) | ((b > r + 15) & (b * 5 >= g * 3))))
+            # Very dark open ocean (Southern Ocean, Bering Sea, Atlantic shelves) and murky shelf water
+            | ((mx < 70) & (b > r + 5) & (b * 2 >= g))
+            | ((mx < 20) & (b >= g - 1) & (b >= r))
+            | (mx < 12))
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "tools" / "sail" / "source"
 OUT = ROOT / "static" / "sail" / "assets" / "tiles" / "height"

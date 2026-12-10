@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261210h';
+import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261210i';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -133,7 +133,9 @@ export function createEarthTheater(scene) {
       const x = Math.min(N - 1, Math.max(0, x0 + dx)), y = Math.min(N - 1, Math.max(0, y0 + dy));
       const idx = (y * N + x) * 4;
       const pr = t.px[idx], pg = t.px[idx + 1], pb = t.px[idx + 2];
-      if (pr < 150 && ((pb > pg + 6 && pb > pr + 6) || (pb > pr + 15 && pb * 5 >= pg * 3))) continue; // sea, incl. shallow banks
+      const pm = Math.max(pr, pg, pb);
+      if ((pr < 150 && ((pb > pg + 6 && pb > pr + 6) || (pb > pr + 15 && pb * 5 >= pg * 3)))
+        || (pm < 70 && pb > pr + 5 && pb * 2 >= pg) || (pm < 20 && pb >= pg - 1 && pb >= pr) || pm < 12) continue; // sea, incl. shallow banks and very dark water
       const w = (dx ? tx : 1 - tx) * (dy ? ty : 1 - ty) + 1e-4;
       r += SRGB_TO_LINEAR[pr] * w; g += SRGB_TO_LINEAR[pg] * w; b += SRGB_TO_LINEAR[pb] * w; wsum += w;
     }
