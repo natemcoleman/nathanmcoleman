@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { METERS_PER_DEG, DEG2RAD } from './world.js?v=20261210f';
+import { METERS_PER_DEG, DEG2RAD } from './world.js?v=20261210g';
 
 // "Go Ashore": a free-flying camera for looking at the land near the ship.
 // The ship waits at the origin while you fly; drag to look, W/A/S/D to move,
 // scroll to rise or sink, click any hill to glide to it, Esc to go back.
-const LEASH_M = 20000;      // the terrain patch is 60 km wide around a point within 9 km of the ship
+const LEASH_M = 50000;      // the terrain patch is rebuilt around the camera while ashore
 const MIN_AGL = 6;          // metres above the ground or sea
 const MAX_ALT = 6000;
 
@@ -162,6 +162,7 @@ export function createAshore({ camera, renderer, earthTheater, getShipState }) {
 
   return {
     isActive: () => active,
+    getFocusLatLon: () => toLatLon(pos.x, pos.z),
     isNearEdge: () => Math.hypot(pos.x, pos.z) > LEASH_M - 50,
     enter, exit, update, pointerDown, pointerMove, pointerUp, wheel,
   };

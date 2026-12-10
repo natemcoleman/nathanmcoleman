@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261210f';
+import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261210g';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -40,7 +40,7 @@ export function createEarthTheater(scene) {
       heightTiles[slot] = { px, n: img.width, used: performance.now() };
       const loaded = heightTiles.map((t, i) => [t, i]).filter(([t]) => t && typeof t === 'object');
       if (loaded.length > 16) { loaded.sort((a, b) => a[0].used - b[0].used); heightTiles[loaded[0][1]] = null; }
-      anchorLat = null; // rebuild the terrain with the sharper heights
+      terrainDirty = true; // rebuild the terrain with the sharper heights
     }).catch(() => { heightTiles[slot] = 'failed'; });
   }
   // Detailed height at a point, or null when no tile covers it (yet)
@@ -115,7 +115,7 @@ export function createEarthTheater(scene) {
         loaded.sort((a, b) => a[1].used - b[1].used);
         colorTiles.delete(loaded[0][0]);
       }
-      anchorLat = null; // rebuild the terrain with the new colours
+      terrainDirty = true; // rebuild the terrain with the new colours
     } catch { colorTiles.set(key, 'failed'); }
   }
   // Average of the four nearest map pixels that show land (sea pixels are skipped so coasts
@@ -149,17 +149,20 @@ export function createEarthTheater(scene) {
       const res = await fetch(`${COLOR_TILE_DIR}/index.json`);
       const j = await res.json();
       colorIndex = { tileDeg: j.tileDeg, pxPerDeg: j.pxPerDeg, tiles: new Set(j.tiles) };
-      anchorLat = null;
+      terrainDirty = true;
     } catch { /* keep the height-based colours */ }
   }
 
-  // The patch around the ship is a grid that is finest at the centre (about 55 m between
-  // vertices) and coarser toward its edges (about 700 m), where it is far away and hazy anyway.
+  // The patch around the ship is a grid that is finest at the centre (about 50 m between
+  // vertices) and coarser toward its edges (about 400 m), where it is far away and hazy anyway.
   // 60 km across, so tall coasts show up to about 30 km off on the big real-world map.
-  const SEGMENTS = 220;
+  // Rebuilds are spread over several frames (a few ms each) into a second copy of the grid,
+  // which is swapped in when finished, so the finer grid costs no stutter.
+  const SEGMENTS = 360;
   let terrainVersion = 0;
+  let terrainDirty = false;
   const PATCH_METERS = 60000;
-  const GRID_A = 0.2; // centre spacing as a fraction of an even grid's spacing
+  const GRID_A = 0.3; // centre spacing as a fraction of an even grid's spacing
   const warp = (u) => u * (GRID_A + (1 - GRID_A) * u * u);           // u in [-1, 1]
   const unwarp = (w) => {                                             // inverse, by Newton's method
     let u = w;
@@ -194,6 +197,8 @@ export function createEarthTheater(scene) {
     return n * Math.min(elevM, 1400) * 0.22 * fade;
   }
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array((SEGMENTS + 1) * (SEGMENTS + 1) * 3), 3));
+  // The copy that the next rebuild is written into
+  const backGeo = terrainGeo.clone();
 
   const terrainMesh = new THREE.Mesh(
     terrainGeo,
@@ -431,36 +436,38 @@ export function createEarthTheater(scene) {
   // Lock terrain vertices to fixed world lat/lon coordinates so peaks NEVER morph as the ship moves
   let anchorLat = null, anchorLon = null, lastRebuildMs = 0;
   let builtScale = METERS_PER_DEG;
-  function updateTerrainAroundShip(shipLat, shipLon) {
-    if (!manifest || !pixels) return;
-    if (builtScale !== METERS_PER_DEG) { builtScale = METERS_PER_DEG; anchorLat = null; }
-    const distFromAnchor = anchorLat === null
-      ? Infinity
-      : Math.hypot(...Object.values(latLonDeltaToMeters(shipLat, shipLon, anchorLat, anchorLon)));
+  let job = null; // a rebuild in progress: { geo, anchorLat, anchorLon, cosLat, vScale, i }
+  const SLICE_MS = 4;
 
-    const nowMs = performance.now();
-    // At high warp the ship can cross the patch quickly: rebuild at most four times a second
-    if (distFromAnchor > 9000 && (anchorLat === null || nowMs - lastRebuildMs > 250)) {
-      lastRebuildMs = nowMs;
-      ensureTilesAround(shipLat, shipLon); // keep the next tiles coming ahead of the ship
-      // Snap anchor to a fixed 0.1° world grid
-      anchorLat = Math.round(shipLat * 10) / 10;
-      anchorLon = Math.round(shipLon * 10) / 10;
-
-      const pos = terrainGeo.attributes.position;
-      const col = terrainGeo.attributes.color;
-      const cosLat = Math.cos(anchorLat * DEG2RAD);
+  function startJob(focusLat, focusLon) {
+    ensureTilesAround(focusLat, focusLon); // keep the next tiles coming ahead of the ship
+    // Snap anchor to a fixed 0.1° world grid
+    const aLat = Math.round(focusLat * 10) / 10, aLon = Math.round(focusLon * 10) / 10;
+    job = {
+      geo: terrainMesh.geometry === terrainGeo ? backGeo : terrainGeo,
+      anchorLat: aLat, anchorLon: aLon, cosLat: Math.cos(aLat * DEG2RAD),
       // Land heights. The map is squeezed sideways (a degree is 13.3 km here, 111 km on Earth),
       // so true heights would make every coast a cliff. Real-world map: 60% of the true height
       // (30% was too low to see land easily, Nathan, Dec 2026).
       // The compact tutorial scale keeps 65%.
-      const vScale = METERS_PER_DEG === TUTORIAL_METERS_PER_DEG ? 0.65 : 0.6;
+      vScale: METERS_PER_DEG === TUTORIAL_METERS_PER_DEG ? 0.65 : 0.6,
+      i: 0,
+    };
+  }
 
-      for (let i = 0; i < pos.count; i++) {
+  function runJob(budgetMs) {
+    const { geo, anchorLat: aLat, anchorLon: aLon, cosLat, vScale } = job;
+    const pos = geo.attributes.position;
+    const col = geo.attributes.color;
+    const t0 = performance.now();
+    let i = job.i;
+    while (i < pos.count) {
+      const end = Math.min(pos.count, i + 2000);
+      for (; i < end; i++) {
         const vx = pos.getX(i);
         const vz = pos.getZ(i);
-        const vLat = anchorLat - vz / METERS_PER_DEG;
-        const vLon = anchorLon + vx / (METERS_PER_DEG * cosLat);
+        const vLat = aLat - vz / METERS_PER_DEG;
+        const vLon = aLon + vx / (METERS_PER_DEG * cosLat);
         const elevM = sampleElevationMeters(vLat, vLon);
 
         const shown = elevM + landDetail(vLat, vLon, elevM);
@@ -482,11 +489,42 @@ export function createEarthTheater(scene) {
         else if (shown < 1600) col.setXYZ(i, 0.43, 0.41, 0.37);
         else col.setXYZ(i, 0.88, 0.90, 0.93);
       }
-      pos.needsUpdate = true;
-      col.needsUpdate = true;
-      terrainGeo.computeVertexNormals();
-      terrainVersion++;
+      if (performance.now() - t0 > budgetMs) break;
     }
+    job.i = i;
+    if (i < pos.count) return;
+    // Finished: show it. (The material is flat-shaded, so no vertex normals are needed.)
+    pos.needsUpdate = true;
+    col.needsUpdate = true;
+    terrainMesh.geometry = geo;
+    anchorLat = job.anchorLat;
+    anchorLon = job.anchorLon;
+    job = null;
+    terrainVersion++;
+  }
+
+  // The patch is built around `focus` (the ship, or the Go Ashore camera) and placed relative to the ship,
+  // which is always the scene origin.
+  function updateTerrainAroundShip(shipLat, shipLon, focusLat = shipLat, focusLon = shipLon) {
+    if (!manifest || !pixels) return;
+    if (builtScale !== METERS_PER_DEG) { builtScale = METERS_PER_DEG; anchorLat = null; }
+    const nowMs = performance.now();
+    if (anchorLat === null) {
+      // Nothing usable on screen yet: build it all now
+      startJob(focusLat, focusLon);
+      runJob(Infinity);
+      terrainDirty = false;
+      lastRebuildMs = nowMs;
+    } else if (!job) {
+      const distFromAnchor = Math.hypot(...Object.values(latLonDeltaToMeters(focusLat, focusLon, anchorLat, anchorLon)));
+      // At high warp the ship can cross the patch quickly: start a rebuild at most four times a second
+      if ((distFromAnchor > 9000 || terrainDirty) && nowMs - lastRebuildMs > 250) {
+        lastRebuildMs = nowMs;
+        terrainDirty = false;
+        startJob(focusLat, focusLon);
+      }
+    }
+    if (job) runJob(SLICE_MS);
 
     // Translate the rigid terrain mesh smoothly relative to the ship
     const { dx, dz } = latLonDeltaToMeters(anchorLat, anchorLon, shipLat, shipLon);
@@ -502,7 +540,7 @@ export function createEarthTheater(scene) {
     const fx = ((unwarp(dx / half) + 1) / 2) * SEGMENTS, fz = ((unwarp(dz / half) + 1) / 2) * SEGMENTS;
     if (fx < 0 || fz < 0 || fx >= SEGMENTS || fz >= SEGMENTS) return null;
     const c0 = Math.floor(fx), r0 = Math.floor(fz), tx = fx - c0, tz = fz - r0;
-    const pos = terrainGeo.attributes.position;
+    const pos = terrainMesh.geometry.attributes.position;
     const h = (r, c) => pos.getY(r * (SEGMENTS + 1) + c);
     return (h(r0, c0) * (1 - tx) + h(r0, c0 + 1) * tx) * (1 - tz) + (h(r0 + 1, c0) * (1 - tx) + h(r0 + 1, c0 + 1) * tx) * tz;
   }
