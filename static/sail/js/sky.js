@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, RAD2DEG } from './world.js?v=20261210e';
+import { DEG2RAD, RAD2DEG } from './world.js?v=20261210f';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -192,6 +192,8 @@ export function createSky(scene) {
   };
 
   return {
+    // Keep the dome, Sun, Moon and stars around a camera that has left the ship (Go Ashore).
+    setCenter(x, z) { group.position.set(x, 0, z); },
     update(latDeg, lonDeg, gmtHours, dayOfYear = 280) {
       const sun = getSunState(latDeg, lonDeg, gmtHours, dayOfYear);
       const moon = getMoonState(latDeg, lonDeg, gmtHours, dayOfYear);

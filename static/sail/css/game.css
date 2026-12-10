@@ -503,3 +503,16 @@ body:has(#lunar-overlay:not(.hidden)) .action-row { visibility: hidden; }
 .sex-side .side-note { color: #e2e8f0; line-height: 1.45; margin-top: 2px; min-height: 3em; }
 body.touch-ui .sex-side { display: none; }
 @media (max-width: 1100px) { .sex-side { display: none; } }
+
+/* Go Ashore: free camera over the land. Everything but its own bar steps aside. */
+#ashore-bar { display: none; }
+body.ashore #hud-root > *:not(#ashore-bar) { display: none !important; }
+body.ashore #ashore-bar {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center;
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+  max-width: min(980px, calc(100vw - 32px)); padding: 10px 14px; pointer-events: auto;
+}
+body.ashore #ashore-bar .ashore-title { font-weight: 700; color: #f4d58d; }
+body.ashore #ashore-bar .ashore-help { opacity: 0.9; }
+body.ashore #ashore-bar kbd { margin: 0 1px; }
+body.ashore canvas { cursor: grab; }

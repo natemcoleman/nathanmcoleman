@@ -84,6 +84,14 @@ export function createOcean() {
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
+  // A flat skirt of the same sea out to the horizon (the wave plane is only 14 km across),
+  // a little lower so wave troughs never show it.
+  const skirtGeo = new THREE.PlaneGeometry(90000, 90000, 6, 6);
+  skirtGeo.rotateX(-Math.PI / 2);
+  const skirt = new THREE.Mesh(skirtGeo, mat);
+  skirt.position.y = -2;
+  skirt.frustumCulled = false;
+  mesh.add(skirt);
 
   return {
     mesh,

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261210e';
+import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261210f';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -473,6 +473,9 @@ export function createEarthTheater(scene) {
         const snowLine = Math.abs(vLat) > 64 ? -1 : Math.abs(vLat) > 52 ? 260 : Infinity;
         const real = elevM > 0 && manifest.isGlobalEquirect ? sampleLandColor(vLat, vLon) : null;
         if (real) col.setXYZ(i, real.r, real.g, real.b);
+        // Sea floor past the edge of the 14 km sea plane is seen from afar (and from Go Ashore):
+        // colour it like deep water, not sand, so the horizon doesn't show a beige band.
+        else if (elevM <= -40) col.setXYZ(i, 0.04, 0.2, 0.33);
         else if (elevM <= 2.5) col.setXYZ(i, 0.85, 0.76, 0.56);
         else if (shown >= snowLine) col.setXYZ(i, 0.9, 0.93, 0.96);
         else if (shown < 550) col.setXYZ(i, 0.29, 0.45, 0.28);
@@ -506,6 +509,7 @@ export function createEarthTheater(scene) {
 
   return {
     getTerrainHeightAt,
+    getTerrainMesh: () => terrainMesh,
     ensureTilesAround,
     getTerrainVersion: () => terrainVersion,
     isActive: () => !!manifest,

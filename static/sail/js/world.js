@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261210e';
+import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261210f';
 
 // World scale. The tutorial keeps its compact scale (3,180 game metres per degree of latitude).
 // The real-world voyages use 13,320 m/°: with the game clock (1 game hour = 120 simulated

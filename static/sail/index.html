@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261210e" />
+  <link rel="stylesheet" href="css/game.css?v=20261210f" />
 </head>
 <body>
 
@@ -198,6 +198,7 @@
         <button id="act-auto-survey-btn" class="chip-btn hidden">◀ Follow Coast: Land on Left</button>
         <button id="act-follow-right-btn" class="chip-btn hidden">Follow Coast: Land on Right ▶</button>
         <button id="act-auto-sound-btn" class="chip-btn hidden">Auto-Sound Reefs</button>
+        <button id="act-ashore-btn" class="chip-btn hidden" title="Leave the ship for a while and fly over the land nearby">Go Ashore</button>
         <button id="act-lead-btn" data-tut-from="sound" class="chip-btn">Lead Line [L]</button>
         <button id="act-lunar-btn" class="chip-btn hidden">Lunar [M]</button>
         <button id="act-noon-btn" data-tut-from="warp" class="chip-btn hidden">Warp to Noon</button>
@@ -217,6 +218,11 @@
         <button class="warp-btn" data-warp="60" title="Key 3">60×</button>
         <button class="warp-btn" data-warp="300" title="Key 4">300×</button>
       </div>
+    </div>
+    <div id="ashore-bar" class="hud-panel">
+      <div class="ashore-title">Ashore: the ship waits for you</div>
+      <div class="ashore-help mono tiny">Drag to look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move (<kbd>Shift</kbd> faster) · Scroll or <kbd>Space</kbd>/<kbd>F</kbd> to rise and sink · <b>Click a hill to fly there</b></div>
+      <button id="ashore-back-btn" class="btn-mini">Back to Ship [Esc]</button>
     </div>
   </div>
 
@@ -483,7 +489,7 @@
     } else {
       const s = document.createElement('script');
       s.type = 'module';
-      s.src = 'js/main.js?v=20261210e';
+      s.src = 'js/main.js?v=20261210f';
       document.body.appendChild(s);
     }
   </script>

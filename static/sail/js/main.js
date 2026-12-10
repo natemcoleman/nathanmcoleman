@@ -1,26 +1,27 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261210e';
+import { createSoundEngine } from './audio.js?v=20261210f';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
   setRealWorldScale,
-} from './world.js?v=20261210e';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261210e';
-import { createEarthTheater } from './earth_theater.js?v=20261210e';
-import { createOcean } from './ocean.js?v=20261210e';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261210e';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261210e';
-import { createSextant, formatClock } from './sextant.js?v=20261210e';
-import { createSpyglass } from './spyglass.js?v=20261210e';
-import { createChart } from './chart.js?v=20261210e';
-import { createLogbook } from './logbook.js?v=20261210e';
-import { createLunarInstrument } from './lunar.js?v=20261210e';
-import { createExpedition } from './expedition.js?v=20261210e';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261210e';
-import { createGunnery } from './guns.js?v=20261210e';
-import { createIce, iceAt } from './ice.js?v=20261210e';
+} from './world.js?v=20261210f';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261210f';
+import { createEarthTheater } from './earth_theater.js?v=20261210f';
+import { createOcean } from './ocean.js?v=20261210f';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261210f';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261210f';
+import { createSextant, formatClock } from './sextant.js?v=20261210f';
+import { createSpyglass } from './spyglass.js?v=20261210f';
+import { createChart } from './chart.js?v=20261210f';
+import { createLogbook } from './logbook.js?v=20261210f';
+import { createLunarInstrument } from './lunar.js?v=20261210f';
+import { createExpedition } from './expedition.js?v=20261210f';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261210f';
+import { createGunnery } from './guns.js?v=20261210f';
+import { createIce, iceAt } from './ice.js?v=20261210f';
+import { createAshore } from './ashore.js?v=20261210f';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -1239,11 +1240,13 @@ let gunCam = null; // { target, back, until }: a short look over the side when t
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (!started || sextant.isActive() || chart.isOpen() || logbook.isOpen()) return;
+  if (freeCam.isActive()) { freeCam.pointerDown(e); return; }
   dragCam = true;
   gunCam = null;
   camPtr = { x: e.clientX, y: e.clientY };
 });
 window.addEventListener('pointermove', (e) => {
+  if (freeCam.isActive()) { freeCam.pointerMove(e); return; }
   if (!dragCam) return;
   const dx = e.clientX - camPtr.x, dy = e.clientY - camPtr.y;
   camPtr = { x: e.clientX, y: e.clientY };
@@ -1253,9 +1256,10 @@ window.addEventListener('pointermove', (e) => {
     camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.004, 0.06, 1.15);
   }
 });
-window.addEventListener('pointerup', () => { dragCam = false; });
+window.addEventListener('pointerup', (e) => { dragCam = false; if (freeCam.isActive()) freeCam.pointerUp(e); });
 renderer.domElement.addEventListener('wheel', (e) => {
   if (!started || sextant.isActive() || chart.isOpen() || spyglass.isActive() || logbook.isOpen()) return;
+  if (freeCam.isActive()) { freeCam.wheel(e); return; }
   camDist = THREE.MathUtils.clamp(camDist * (e.deltaY > 0 ? 1.08 : 0.92), 18, 95);
 }, { passive: true });
 
@@ -1267,6 +1271,12 @@ window.addEventListener('keydown', (e) => {
   sfx.init();
   const k = e.key.toLowerCase();
   keys[k] = true;
+  // Go Ashore owns the keyboard: W/A/S/D fly, Space/R up, F/C down, Esc goes back to the ship.
+  if (freeCam.isActive()) {
+    if (k === ' ' || k === 'tab') e.preventDefault();
+    if (k === 'escape') leaveAshore();
+    return;
+  }
 
   if (k === 'tab') {
     e.preventDefault();
@@ -1625,6 +1635,30 @@ actAutoSoundBtn.addEventListener('click', () => {
   else if (nearbyUnsoundedIsland) startAutoTask('sound', nearbyUnsoundedIsland);
 });
 
+// Go Ashore: fly a free camera over the land near the ship (the ship waits).
+const freeCam = createAshore({ camera, renderer, earthTheater, getShipState: () => ship.state });
+const actAshoreBtn = document.getElementById('act-ashore-btn');
+function enterAshore() {
+  if (freeCam.isActive() || !earthTheater.isActive() || !nearCoast) return;
+  if (autoTask) stopAutoTask();
+  if (spyglass.isActive()) spyglass.close();
+  if (sextant.isActive()) sextant.close();
+  if (chart.isOpen()) chart.close();
+  setWarp(1);
+  gunCam = null;
+  freeCam.enter(camera.position.clone());
+  document.body.classList.add('ashore');
+}
+function leaveAshore() {
+  if (!freeCam.isActive()) return;
+  freeCam.exit();
+  ocean.mesh.position.set(0, 0, 0);
+  sky.setCenter(0, 0);
+  document.body.classList.remove('ashore');
+}
+actAshoreBtn.addEventListener('click', enterAshore);
+document.getElementById('ashore-back-btn').addEventListener('click', leaveAshore);
+
 const menuSheet = document.getElementById('menu-sheet');
 const menuBackdrop = document.getElementById('menu-backdrop');
 const closeMenu = () => { menuSheet.classList.add('hidden'); menuBackdrop.classList.add('hidden'); };
@@ -1952,7 +1986,7 @@ function animate(now) {
   const dtReal = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
-  const paused = !started || chart.isOpen() || logbook.isOpen() || isMissionIntroOpen();
+  const paused = !started || chart.isOpen() || logbook.isOpen() || isMissionIntroOpen() || freeCam.isActive();
   const sextantClockMult = sextant.getNoonTrackMultiplier(lastSky.sun);
   const simMult = paused ? 0 : (sextant.isActive() ? sextantClockMult : lunar.isActive() ? 1 : timeWarp);
   const dtSim = dtReal * simMult;
@@ -2115,6 +2149,12 @@ function animate(now) {
     sextant.update(dtReal, waveTime, ship.state, lastSky.sun, gmtHours);
   } else if (spyglass.isActive()) {
     spyglass.update(camera, ship.state, lastSky.sun, tier.spyglassRange);
+  } else if (freeCam.isActive()) {
+    const p = freeCam.update(dtReal, keys);
+    // The sea plane (14 km) and sky dome (11 km) are built around the ship: bring them along.
+    ocean.mesh.position.set(p.x, 0, p.z);
+    ocean.update(waveTime, ship.state.worldOffsetX + p.x, ship.state.worldOffsetZ + p.z, lastSky.sun.dir, lastSky.colors);
+    sky.setCenter(p.x, p.z);
   } else {
     if (gunCam) {
       const goal = performance.now() < gunCam.until ? gunCam.target : gunCam.back;
@@ -2199,6 +2239,8 @@ function animate(now) {
     actAutoSurveyBtn.classList.toggle('hidden', !showAutoSurvey);
     if (showAutoSurvey) actAutoSurveyBtn.textContent = useRealEarth ? '◀ Follow Coast: Land on Left' : `Auto-Survey ${nearbyUnchartedIsland.name}`;
     actFollowRightBtn.classList.toggle('hidden', !(showAutoSurvey && useRealEarth));
+
+    actAshoreBtn.classList.toggle('hidden', !(useRealEarth && nearCoast && !autoTask && !inFirstPersonOptic && !chart.isOpen()));
 
     const showAutoSound = !autoTask && !inFirstPersonOptic && isAutoSoundUnlocked() && soundTarget;
     actAutoSoundBtn.classList.toggle('hidden', !showAutoSound);
