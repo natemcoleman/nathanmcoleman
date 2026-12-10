@@ -1,4 +1,4 @@
-"""Cut the NASA Blue Marble colour map (static/sail/assets/theaters/world.jpg, 21600x10800,
+"""Cut the NASA Blue Marble colour map (tools/sail/source/world.jpg, 21600x10800,
 60 px per degree) into 10x10 degree JPEG tiles the game loads around the ship.
 
 Run from the repo root:  python tools/sail/make_color_tiles.py
@@ -13,7 +13,7 @@ from PIL import Image
 
 Image.MAX_IMAGE_PIXELS = None
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "static" / "sail" / "assets" / "theaters" / "world.jpg"
+SRC = ROOT / "tools" / "sail" / "source" / "world.jpg"
 OUT = ROOT / "static" / "sail" / "assets" / "tiles" / "color"
 TILE_DEG = 10
 

@@ -1,6 +1,6 @@
 """Build the detailed land-height tiles for Meridian's real-world map.
 
-Sources (in static/sail/assets/theaters/):
+Sources (in tools/sail/source/, kept out of the published site):
   a1.jpg a2.jpg b1.jpg b2.jpg d1.jpg d2.jpg  NASA Blue Marble topography, 90x90 degree tiles,
       10800 px (120 px/degree), about 26 m of height per grey level, 0 = sea level/ocean.
       (c1/c2, 0-90 E, are not used by any voyage; the game falls back to GEBCO there.)
@@ -19,7 +19,7 @@ from PIL import Image
 
 Image.MAX_IMAGE_PIXELS = None
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "static" / "sail" / "assets" / "theaters"
+SRC = ROOT / "tools" / "sail" / "source"
 OUT = ROOT / "static" / "sail" / "assets" / "tiles" / "height"
 PPD = 60                 # output pixels per degree (matches world.jpg)
 TILE_DEG = 10
