@@ -3,7 +3,7 @@
 // They are never a way to attack people ashore. Enemy ships (Kenney pirate models) only appear when switched on in the Menu, in voyages that list a
 // `threats` entry: Spanish warships for Drake and the Wager, Portuguese caravels for Columbus.
 import * as THREE from 'three';
-import { METERS_PER_DEG, SPEED_FACTOR, TUTORIAL_METERS_PER_DEG, DEG2RAD, ISLANDS, latLonDeltaToMeters, loadKenneyModel } from './world.js?v=20261210i';
+import { METERS_PER_DEG, SPEED_FACTOR, TUTORIAL_METERS_PER_DEG, DEG2RAD, ISLANDS, latLonDeltaToMeters, loadKenneyModel } from './world.js?v=20261211a';
 
 const SOUND_MPS = 343;
 const RELOAD_S = 6;          // real seconds between your broadsides

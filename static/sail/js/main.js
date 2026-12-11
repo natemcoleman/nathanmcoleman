@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261210i';
+import { createSoundEngine } from './audio.js?v=20261211a';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
   setRealWorldScale,
-} from './world.js?v=20261210i';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261210i';
-import { createEarthTheater } from './earth_theater.js?v=20261210i';
-import { createOcean } from './ocean.js?v=20261210i';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261210i';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261210i';
-import { createSextant, formatClock } from './sextant.js?v=20261210i';
-import { createSpyglass } from './spyglass.js?v=20261210i';
-import { createChart } from './chart.js?v=20261210i';
-import { createLogbook } from './logbook.js?v=20261210i';
-import { createLunarInstrument } from './lunar.js?v=20261210i';
-import { createExpedition } from './expedition.js?v=20261210i';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261210i';
-import { createGunnery } from './guns.js?v=20261210i';
-import { createIce, iceAt } from './ice.js?v=20261210i';
-import { createAshore } from './ashore.js?v=20261210i';
+} from './world.js?v=20261211a';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261211a';
+import { createEarthTheater } from './earth_theater.js?v=20261211a';
+import { createOcean } from './ocean.js?v=20261211a';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261211a';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261211a';
+import { createSextant, formatClock } from './sextant.js?v=20261211a';
+import { createSpyglass } from './spyglass.js?v=20261211a';
+import { createChart } from './chart.js?v=20261211a';
+import { createLogbook } from './logbook.js?v=20261211a';
+import { createLunarInstrument } from './lunar.js?v=20261211a';
+import { createExpedition } from './expedition.js?v=20261211a';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261211a';
+import { createGunnery } from './guns.js?v=20261211a';
+import { createIce, iceAt } from './ice.js?v=20261211a';
+import { createAshore } from './ashore.js?v=20261211a';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -118,6 +118,20 @@ const LF = () => voyage.mission.landfalls;
 const REGIONS = () => voyage.mission.regions;
 
 function nextLandfall() { return LF().find((l) => !voyage.found.has(l.id)) || null; }
+// Only the current voyage's landfalls (and earlier ones) count. Columbus's voyages revisit the same
+// waters: sailing to Dominica on voyage 2 passes Martinique (voyage 4), and counting it early
+// sent the ship home to Spain for voyage 4 (Nathan, Dec 2026).
+// A voyage's last landfall (usually the voyage home) only counts once the rest of that voyage
+// is done: voyage 2 starts off Cádiz, which is also where it ends.
+function landfallOpen(lf) {
+  const n = nextLandfall();
+  if (n && lf.voyage && n.voyage && lf.voyage > n.voyage) return false;
+  if (lf.voyage) {
+    const same = LF().filter((l) => l.voyage === lf.voyage);
+    if (same.length > 1 && same[same.length - 1] === lf && same.some((l) => l !== lf && !voyage.found.has(l.id))) return false;
+  }
+  return true;
+}
 
 // Historical fleets (Columbus, Drake, the Wager): the story decides which ship you sail and
 // what each ship is called. Each voyage has its own fleet and flagship; a landfall with
@@ -220,7 +234,7 @@ function checkVoyageProgress(force = false) {
   const now = performance.now();
   // Landfalls: sighted once the ship is within ~0.6° (≈ 2 km at game scale)
   for (const lf of LF()) {
-    if (voyage.found.has(lf.id)) continue;
+    if (voyage.found.has(lf.id) || !landfallOpen(lf)) continue;
     // Some landfalls are reached by crossing a latitude (the Antarctic Circle, the edge of the ice)
     // anywhere within a band of longitude, rather than by finding one spot
     if (lf.reach) {
@@ -688,7 +702,7 @@ function handleMarkBearing({ island, landHit = null, bearingRad, bearingDeg, aut
       });
       if (rumor) markRumorFound(rumor);
       const lf = LF().find((l) => {
-        if (voyage.found.has(l.id)) return false;
+        if (voyage.found.has(l.id) || !landfallOpen(l)) return false;
         const d = latLonDeltaToMeters(l.lat, l.lon, landHit.lat, landHit.lon);
         return Math.hypot(d.dx, d.dz) < 0.45 * METERS_PER_DEG;
       });
@@ -1168,6 +1182,8 @@ function loadPacificSave() {
     manualSoundingsDone = Math.max(manualSoundingsDone, d.manualSoundingsDone ?? 0);
     manualBearingsDone = d.manualBearingsDone ?? 0;
     (d.found || []).forEach((id) => voyage.found.add(id));
+    // Repair saves from before landfallOpen(): drop later voyages' landfalls found too early
+    for (const l of LF()) if (voyage.found.has(l.id) && !landfallOpen(l)) voyage.found.delete(l.id);
     (d.charted || []).forEach((id) => voyage.charted.add(id));
     (d.rumors || []).forEach((id) => voyage.rumorsFound.add(id));
     syncProgressContext();

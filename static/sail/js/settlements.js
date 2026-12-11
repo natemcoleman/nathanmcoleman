@@ -2,7 +2,7 @@
 // Cook and Drake found it. All procedural (no extra downloads), built from simple shapes at a scale
 // that reads well through the spyglass.
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261210i';
+import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261211a';
 
 const M = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...opts });
 const MAT = {
