@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261211a';
-import { createSextantSideView } from './sextant_side.js?v=20261211a';
+import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261211b';
+import { createSextantSideView } from './sextant_side.js?v=20261211b';
 
 export function formatClock(hours) {
   const norm = ((hours % 24) + 24) % 24;
@@ -285,7 +285,12 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
       // Longitude from Chronometer GMT vs Local Solar Time (15° per hour), as continuous degrees East
       let deltaHours = lastSun.localHours - lastGmtHours;
       if (deltaHours < 0) deltaHours += 24;
-      const measuredLon = deltaHours * 15;
+      let measuredLon = deltaHours * 15;
+      // Same continuous °E scale as the chart (east of Greenwich is 360°+ on the Atlantic maps)
+      if (lastShip) {
+        while (measuredLon - lastShip.drLon > 180) measuredLon -= 360;
+        while (lastShip.drLon - measuredLon > 180) measuredLon += 360;
+      }
       const lonOffsetFrom180 = measuredLon - 180; // signed offset from 180° meridian on chart
 
       lastSight = {

@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261211a" />
+  <link rel="stylesheet" href="css/game.css?v=20261211b" />
 </head>
 <body>
 
@@ -56,6 +56,11 @@
           <option value="pacific-drake">Francis Drake: Coast of South America, 1578–1579</option>
           <option value="atlantic-columbus">Christopher Columbus: The Four Voyages, 1492–1504</option>
           <option value="atlantic-wager">HMS Wager: Cape Horn and the Wreck, 1740–1742</option>
+          <option value="atlantic-crusoe">Robinson Crusoe: Shipwrecked, 1651–1687 (from the novel)</option>
+          <option value="atlantic-magellan">Magellan and Elcano: Around the World, 1519–1522</option>
+          <option value="pacific-bligh">Bligh and the Bounty's Launch, 1789</option>
+          <option value="atlantic-darwin">Darwin on the Beagle, 1831–1836</option>
+          <option value="atlantic-shackleton">Shackleton: The James Caird, 1916</option>
         </select>
       </div>
       <details class="advanced-details">
@@ -193,6 +198,7 @@
     <div id="ui-actions">
       <button id="act-kedge-btn" class="chip-btn kedge-btn hidden">Kedge Off</button>
       <button id="act-gun-btn" data-tut-from="never" class="chip-btn gun-btn">Fire Gun [G]</button>
+      <button id="act-run-btn" class="chip-btn run-btn hidden" title="Sail away from the enemy ship with time kept sped up">Run For It [R]</button>
       <div class="action-row">
         <button id="act-harbor-btn" data-tut-from="board" class="chip-btn hidden">New Ship Ready: Board Her</button>
         <button id="act-auto-survey-btn" class="chip-btn hidden">◀ Follow Coast: Land on Left</button>
@@ -410,6 +416,11 @@
         <button class="btn-primary" data-mission-theater="pacific-drake">Francis Drake: Coast of South America, 1578–1579</button>
         <button class="btn-primary" data-mission-theater="atlantic-columbus">Christopher Columbus: The Four Voyages, 1492–1504</button>
         <button class="btn-primary" data-mission-theater="atlantic-wager">HMS Wager: Cape Horn and the Wreck, 1740–1742</button>
+        <button class="btn-primary" data-mission-theater="atlantic-crusoe">Robinson Crusoe: Shipwrecked, 1651–1687 (from the novel)</button>
+        <button class="btn-primary" data-mission-theater="atlantic-magellan">Magellan and Elcano: Around the World, 1519–1522</button>
+        <button class="btn-primary" data-mission-theater="pacific-bligh">Bligh and the Bounty's Launch, 1789</button>
+        <button class="btn-primary" data-mission-theater="atlantic-darwin">Darwin on the Beagle, 1831–1836</button>
+        <button class="btn-primary" data-mission-theater="atlantic-shackleton">Shackleton: The James Caird, 1916</button>
         <button id="tut-done-stay" class="chip-btn">Keep exploring these islands</button>
       </div>
       <p class="small muted">You can switch voyages any time from the Menu (☰, top right).</p>
@@ -489,7 +500,7 @@
     } else {
       const s = document.createElement('script');
       s.type = 'module';
-      s.src = 'js/main.js?v=20261211a';
+      s.src = 'js/main.js?v=20261211b';
       document.body.appendChild(s);
     }
   </script>

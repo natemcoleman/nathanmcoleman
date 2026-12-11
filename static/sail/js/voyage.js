@@ -32,6 +32,8 @@ export const PACIFIC_MAP = {
       [-53.62, 287.70, 0.13], [-53.45, 287.35, 0.14], [-53.25, 287.00, 0.14], [-53.05, 286.55, 0.12], [-52.88, 285.90, 0.1],
       [-52.74, 285.35, 0.1], [-52.55, 284.90, 0.12] ] },
     { name: 'Strait of Le Maire', w: 0.08, pts: [[-54.45, 295.05], [-54.80, 295.00], [-55.15, 294.95]] },
+    // The silty brown water of the River Plate reads as land on the colour map
+    { name: 'Río de la Plata', w: 0.2, pts: [[-35.45, 305.0, 0.45], [-35.15, 303.9, 0.28], [-34.8, 302.7, 0.2], [-34.55, 301.75, 0.1]] },
   ],
 };
 
@@ -360,7 +362,7 @@ export const WAGER_LANDFALLS = [
   { id: 'wager-island', name: 'Wager Island (the wreck)', lat: -47.68, lon: 285.05, voyage: 1, year: 1741,
     clue: 'Separated from the squadron, Captain Cheap heads north for the rendezvous. Land is closer than he thinks (~47.7° S, 75° W).',
     notes: 'On 14 May 1741 the Wager struck rocks in the Gulf of Penas. The castaways fought hunger and each other; the crew mutinied against Captain Cheap.',
-    shipAfter: 0, lost: [1, 2], shipName: 'Speedwell (longboat)', shipToast: 'The Wager is wrecked. The carpenter lengthens her longboat, the Speedwell, and you sail on in her.' },
+    shipAfter: 0, lost: [1, 2], boat: true, shipName: 'Speedwell (longboat)', shipToast: 'The Wager is wrecked. The carpenter lengthens her longboat, the Speedwell, and you sail on in her.' },
   { id: 'wager-pilar', name: 'Cape Pilar (Strait of Magellan)', lat: -52.72, lon: 285.32, voyage: 1, year: 1741,
     clue: 'Gunner Bulkeley takes the longboat Speedwell south to the western mouth of the Strait of Magellan (~52.7° S).',
     notes: 'In October 1741 eighty-one men crammed into the lengthened longboat to sail home the long way round. Cheap, Byron and a few others stayed behind and eventually reached Chiloé.' },
@@ -377,6 +379,272 @@ export const WAGER_REGIONS = [
   { id: 'wager-patagonia', name: 'Patagonian Coast', minLat: -52.0, maxLat: -40.0, minLon: 291.0, maxLon: 298.5, need: 0.4 },
   { id: 'fuego', name: 'Tierra del Fuego & Cape Horn', minLat: -56.2, maxLat: -53.5, minLon: 290.0, maxLon: 297.0, need: 0.3 },
   { id: 'penas', name: 'Gulf of Penas', minLat: -49.5, maxLat: -45.5, minLon: 284.0, maxLon: 286.6, need: 0.3 },
+];
+
+// Robinson Crusoe (Defoe, 1719). Fiction, so the route is a best guess from the novel: Hull, the
+// storm in Yarmouth Roads, capture by a Sallee rover, escape down the African coast, rescue off
+// Cape Verde, a plantation in Brazil, the wreck on an island near the mouth of the Orinoco (often
+// placed at Tobago), and home to England 28 years later. Longitudes past 360° are east of Greenwich.
+export const CRUSOE_THEATER = {
+  ...PACIFIC_MAP,
+  id: 'atlantic-crusoe',
+  missionId: 'crusoe',
+  title: 'Robinson Crusoe: Shipwrecked (1651–1687)',
+  // Off Spurn Head at the mouth of the Humber, outward bound from Hull
+  startLat: 53.50, startLon: 360.40,
+  startHeading: 2.85, // ≈ 165°, south-southeast down the coast
+  startDayOfYear: 244, // 1 September 1651
+};
+
+export const CRUSOE_LANDFALLS = [
+  { id: 'yarmouth', name: 'Yarmouth Roads', lat: 52.62, lon: 361.78, voyage: 1, year: 1651,
+    clue: 'Run south down the coast from Hull to the anchorage off Great Yarmouth (~52.6° N, 1.8° E).',
+    notes: 'Against his father\'s wishes, young Robinson Crusoe went to sea at Hull on 1 September 1651. In a great storm in Yarmouth Roads the ship foundered, and the crew barely escaped in the boat.',
+    shipAfter: 0, lost: [1], boat: true, shipName: 'Ship\'s boat', shipToast: 'The ship founders in the storm. The crew row for the shore in her boat, and Crusoe swears never to go to sea again.' },
+  { id: 'sale', name: 'Sallee (Salé), Morocco', lat: 34.04, lon: 353.17, voyage: 2, year: 1652,
+    clue: 'Sail south for the coast of Guinea. Off the coast of Morocco, near Sallee (~34° N, 6.8° W), a rover gives chase.',
+    notes: 'Crusoe\'s ship was taken by a Turkish rover of Sallee, and he was made a slave in the town for two years.',
+    startFrom: { lat: 51.25, lon: 361.55, heading: 3.9, dayOfYear: 160,
+      toast: 'Voyage 1 complete! Crusoe cannot keep away from the sea. In 1652 he sails from London on a trading voyage to Guinea, in West Africa.' },
+    shipAfter: 0, boat: true, shipName: 'Fishing boat', lost: [1], shipToast: 'Two years a slave in Sallee. Sent out fishing in his master\'s boat, Crusoe escapes south with the boy Xury.' },
+  { id: 'cape-blanc', name: 'Coast of Africa (Cape Blanc)', lat: 20.77, lon: 342.95, voyage: 2, year: 1654,
+    clue: 'Keep the African coast on your left and run south to Cape Blanc (~20.8° N, 17° W).',
+    notes: 'Crusoe and Xury crept down the coast for weeks, landing at night for water and hearing great beasts roar in the dark.' },
+  { id: 'cape-verde', name: 'Off Cape Verde', lat: 14.72, lon: 342.52, voyage: 2, year: 1654,
+    clue: 'Continue south to the great cape of Africa, Cape Verde (~14.7° N, 17.5° W), where ships pass.',
+    notes: 'A Portuguese ship bound for Brazil picked up the little boat. Her captain treated Crusoe kindly and would take nothing for his passage.',
+    shipAfter: 2, shipName: 'Portuguese ship', shipToast: 'A Portuguese ship bound for Brazil takes you aboard. Her kind captain carries you across the Atlantic.' },
+  { id: 'bahia', name: 'All Saints\' Bay, Brazil', lat: -12.97, lon: 321.48, voyage: 2, year: 1654,
+    clue: 'Cross the Atlantic with the Portuguese captain to All Saints\' Bay in Brazil (~13° S, 38.5° W).',
+    notes: 'Crusoe bought land, grew tobacco and sugar, and for four years did well as a planter.' },
+  // Third voyage (1659): a trading voyage from Brazil to Guinea that ends on the island
+  { id: 'crusoe-line', name: 'Crossing the Line', lat: 0.5, lon: 326.0, voyage: 3, year: 1659,
+    reach: { lat: 0.5, lonMin: 312, lonMax: 340 },
+    toast: 'You have crossed the equator, heading north for Africa as Crusoe did in September 1659.',
+    clue: 'On 1 September 1659 Crusoe sails from Brazil for Guinea. Head north along the coast and cross the equator.',
+    startFrom: { lat: -13.10, lon: 321.75, heading: 0.3, dayOfYear: 244,
+      toast: 'Voyage 2 complete! After four good years as a planter, Crusoe agrees to sail for Guinea on 1 September 1659, eight years to the day after he left Hull.' },
+    notes: 'Twelve days after crossing the Line, a hurricane drove the ship far to the northwest, toward the Caribbean.' },
+  { id: 'island', name: 'The Island of Despair', lat: 11.20, lon: 299.35, voyage: 3, year: 1659,
+    clue: 'A hurricane drives you northwest. Find the island near the mouth of the great Orinoco River (~11.2° N, 60.7° W).',
+    notes: 'On 30 September 1659 the ship ran aground and Crusoe alone reached the shore. He lived on the island for 28 years, and in 1680 he rescued a man he named Friday.',
+    shipAfter: 2, lost: [1], shipName: 'English ship', shipToast: 'The ship is wrecked and Crusoe alone reaches the shore. 28 years later, in December 1686, an English ship anchors off the island and takes him and Friday home.' },
+  { id: 'england', name: 'Home to England', lat: 51.22, lon: 361.48, voyage: 3, year: 1687,
+    clue: 'Sail home across the Atlantic to the Downs off the coast of Kent (~51.2° N, 1.5° E).',
+    notes: 'Crusoe reached England on 11 June 1687, after 35 years away. His Brazilian plantation had made him rich.' },
+];
+
+export const CRUSOE_REGIONS = [
+  { id: 'barbary', name: 'Coast of Barbary (Morocco)', minLat: 29.0, maxLat: 35.8, minLon: 349.5, maxLon: 354.5, need: 0.35 },
+  { id: 'sahara-coast', name: 'Coast of Africa', minLat: 14.5, maxLat: 27.5, minLon: 341.5, maxLon: 347.0, need: 0.3 },
+  { id: 'crusoe-island', name: 'The Island', minLat: 10.9, maxLat: 11.6, minLon: 298.9, maxLon: 299.8, need: 0.45 },
+];
+
+// Magellan and Elcano (1519–1522): the first voyage around the world. The map has no Indian
+// Ocean, so the crossing from Timor to the Cape of Good Hope happens between voyages.
+export const MAGELLAN_THEATER = {
+  ...PACIFIC_MAP,
+  id: 'atlantic-magellan',
+  missionId: 'magellan',
+  title: 'Magellan and Elcano: Around the World (1519–1522)',
+  // Off Sanlúcar de Barrameda at the mouth of the Guadalquivir
+  startLat: 36.55, startLon: 353.35,
+  startHeading: 3.9, // ≈ 225°, southwest for the Canaries
+  startDayOfYear: 263, // 20 September 1519
+};
+
+export const MAGELLAN_LANDFALLS = [
+  { id: 'tenerife', name: 'Tenerife, Canary Islands', lat: 28.47, lon: 343.75, voyage: 1, year: 1519,
+    clue: 'Run southwest to the Canary Islands (~28.5° N, 16.3° W) for water, wood and meat.',
+    notes: 'Five ships and about 270 men sailed under Ferdinand Magellan, a Portuguese captain serving the King of Spain. His orders: find a way west to the Spice Islands.' },
+  { id: 'rio', name: 'Bay of Santa Lucía (Rio de Janeiro)', lat: -22.92, lon: 316.82, voyage: 1, year: 1519,
+    clue: 'Cross the equator and make for the great bay on the coast of Brazil (~22.9° S, 43.2° W).',
+    notes: 'The fleet rested for two weeks in December 1519, trading knives and bells with the Tupi people for food.' },
+  { id: 'plata', name: 'Río de la Plata', lat: -34.95, lon: 303.6, voyage: 1, year: 1520,
+    clue: 'Run south down the coast to the wide mouth of the River Plate (~35° S, 56° W). Is it the passage to the west?',
+    notes: 'Magellan spent weeks exploring the huge estuary, hoping it was the strait. It was only a river.' },
+  { id: 'magellan-san-julian', name: 'Port San Julián, Patagonia', lat: -49.30, lon: 292.30, voyage: 1, year: 1520,
+    clue: 'Winter is coming. Find a sheltered harbour on the Patagonian coast (~49.3° S, 67.7° W).',
+    notes: 'Three captains mutinied here in April 1520. Magellan crushed the mutiny, and the fleet wintered among the people the sailors called Patagonians, the giants.' },
+  { id: 'magellan-virgins', name: 'Cape of the Eleven Thousand Virgins', lat: -52.33, lon: 291.65, voyage: 1, year: 1520,
+    clue: 'Sail south to a cape at the mouth of a narrow strait (~52.3° S, 68.4° W).',
+    notes: 'Reached on 21 October 1520, the feast of St Ursula and her eleven thousand virgins. Beyond it lay the strait that now bears Magellan\'s name.' },
+  { id: 'cape-deseado', name: 'Cape Deseado: the Pacific', lat: -52.72, lon: 285.32, voyage: 1, year: 1520,
+    clue: 'Thread the strait westward to the open sea (~52.7° S, 74.7° W). Watch the chart: the channel twists.',
+    notes: 'On 28 November 1520 the three remaining ships came out into a calm ocean, and Magellan named it the Pacific. Magellan wept for joy.' },
+  { id: 'guam', name: 'Guam, Marianas', lat: 13.45, lon: 144.65, voyage: 1, year: 1521,
+    clue: 'Cross the vast Pacific, far bigger than anyone imagined, to an island near 13.5° N, 144.7° E.',
+    notes: 'After 98 days at sea the crews were eating leather and sawdust, and many had died of scurvy. On 6 March 1521 they reached Guam.' },
+  { id: 'cebu', name: 'Cebu, the Philippines', lat: 10.30, lon: 124.05, voyage: 1, year: 1521,
+    clue: 'Sail on west to the islands of the Philippines and the port of Cebu (~10.3° N, 124° E).',
+    notes: 'On 27 April 1521 Magellan was killed fighting Lapulapu\'s warriors on nearby Mactan. The survivors burned the Concepción, as there were too few men to sail her.' },
+  { id: 'tidore', name: 'Tidore, the Spice Islands', lat: 0.68, lon: 127.40, voyage: 1, year: 1521,
+    clue: 'At last, the goal: the clove islands of the Moluccas, near the equator (~0.7° N, 127.4° E).',
+    notes: 'In November 1521 the ships loaded cloves worth a fortune in Europe.',
+    shipAfter: 1, lost: [2], shipName: 'Victoria', shipToast: 'The Trinidad is leaking badly and must stay behind for repairs. Juan Sebastián Elcano takes the little Victoria home the long way, west.' },
+  { id: 'magellan-timor', name: 'Timor', lat: -9.10, lon: 125.20, voyage: 1, year: 1522,
+    clue: 'Sail south through the islands to Timor (~9° S, 125° E), the last stop before the open Indian Ocean.',
+    notes: 'Elcano took on food at Timor and sailed on 11 February 1522, keeping far south to avoid the Portuguese.' },
+  { id: 'magellan-cape-verde', name: 'Santiago, Cape Verde', lat: 14.92, lon: 336.50, voyage: 2, year: 1522,
+    clue: 'Starving after the Indian Ocean and the Cape of Good Hope, run north to the Portuguese Cape Verde Islands (~14.9° N, 23.5° W).',
+    notes: 'The crew found their ship\'s log was a day behind the islanders\' calendar: sailing west around the world had cost them a day.',
+    startFrom: { lat: 6.0, lon: 341.0, heading: 0.1, dayOfYear: 182,
+      toast: 'Elcano crosses the Indian Ocean and rounds the Cape of Good Hope, beyond the edge of this chart. July 1522: the Victoria is in the Atlantic again.' } },
+  { id: 'magellan-home', name: 'Sanlúcar de Barrameda', lat: 36.78, lon: 353.65, voyage: 2, year: 1522,
+    clue: 'Home! Sail northeast to Spain and the mouth of the Guadalquivir (~36.8° N, 6.4° W).',
+    notes: 'On 6 September 1522 the Victoria came home with 18 men, the first ship to sail around the world.' },
+];
+
+export const MAGELLAN_REGIONS = [
+  { id: 'magellan-strait', name: 'Strait of Magellan', minLat: -54.2, maxLat: -52.0, minLon: 285.0, maxLon: 292.0, need: 0.25 },
+  { id: 'philippines', name: 'The Philippines', minLat: 9.0, maxLat: 11.5, minLon: 123.0, maxLon: 126.0, need: 0.3 },
+  { id: 'moluccas', name: 'The Spice Islands', minLat: -0.5, maxLat: 1.5, minLon: 127.0, maxLon: 128.5, need: 0.35 },
+];
+
+// Bligh after the mutiny on the Bounty (1789): 3,600 nautical miles in an open launch
+export const BLIGH_THEATER = {
+  ...PACIFIC_MAP,
+  id: 'pacific-bligh',
+  missionId: 'bligh',
+  title: 'Bligh and the Bounty\'s Launch (1789)',
+  // Where the mutineers set the launch adrift, about 30 miles from Tofua
+  startLat: -20.25, startLon: 185.60,
+  startHeading: 5.6, // ≈ 320°, northwest toward Tofua
+  startDayOfYear: 118, // 28 April 1789
+};
+
+export const BLIGH_LANDFALLS = [
+  { id: 'tofua', name: 'Tofua, Tonga', lat: -19.75, lon: 184.92, voyage: 1, year: 1789,
+    clue: 'Row and sail to the volcano island of Tofua (~19.8° S, 175.1° W) for water and food.',
+    notes: 'Islanders attacked the landing party, and quartermaster John Norton was killed covering the escape. Bligh decided to stop nowhere else until Timor.' },
+  { id: 'fiji', name: 'Through the Fiji Islands', lat: -17.10, lon: 178.40, voyage: 1, year: 1789,
+    clue: 'Sail west through the unknown Fiji Islands (~17° S, 178.4° E). War canoes may give chase.',
+    notes: 'Bligh charted the islands as the launch passed. Two large canoes chased them, and the men rowed hard until rain squalls hid them.' },
+  { id: 'banks-islands', name: 'The Banks Islands', lat: -13.85, lon: 167.55, voyage: 1, year: 1789,
+    clue: 'Keep west-northwest to a group of islands near 13.9° S, 167.6° E. Each man gets an ounce of bread a day.',
+    notes: 'Bligh was the first European to see these islands. Soaked by rain and freezing at night, the men lived on a few mouthfuls of bread and water.' },
+  { id: 'restoration-island', name: 'Restoration Island', lat: -12.62, lon: 143.46, voyage: 1, year: 1789,
+    clue: 'Find a gap in the Great Barrier Reef and land on a small island off New Holland (~12.6° S, 143.5° E).',
+    notes: 'On 29 May 1789, the anniversary of King Charles II\'s restoration, the men landed, ate oysters and berries, and slept on dry land.' },
+  { id: 'torres-strait', name: 'Torres Strait', lat: -10.55, lon: 141.90, voyage: 1, year: 1789,
+    clue: 'Pass north of Cape York through the Torres Strait (~10.6° S, 141.9° E) into the open sea.',
+    notes: 'Bligh threaded the reefs and islands of the strait, and the launch came out into the Arafura Sea.' },
+  { id: 'coupang', name: 'Coupang, Timor', lat: -10.17, lon: 123.58, voyage: 1, year: 1789,
+    clue: 'The last stretch: sail west to the Dutch town of Coupang on Timor (~10.2° S, 123.6° E).',
+    notes: 'On 14 June 1789, after 47 days and 3,618 nautical miles, all 18 men reached Coupang. It is one of the greatest feats of navigation ever made.' },
+];
+
+export const BLIGH_REGIONS = [
+  { id: 'fiji-isles', name: 'The Fiji Islands', minLat: -19.0, maxLat: -16.0, minLon: 177.0, maxLon: 181.0, need: 0.3 },
+  { id: 'cape-york', name: 'Cape York and the Barrier Reef', minLat: -13.5, maxLat: -10.0, minLon: 141.5, maxLon: 144.0, need: 0.3 },
+];
+
+// Darwin on HMS Beagle (1831–1836). The Indian Ocean leg is off the map, so voyage 2 starts near St Helena.
+export const DARWIN_THEATER = {
+  ...PACIFIC_MAP,
+  id: 'atlantic-darwin',
+  missionId: 'darwin',
+  title: 'Darwin on the Beagle (1831–1836)',
+  // Leaving Plymouth Sound
+  startLat: 50.20, startLon: 355.80,
+  startHeading: 3.9, // ≈ 225°, southwest down-Channel
+  startDayOfYear: 361, // 27 December 1831
+};
+
+export const DARWIN_LANDFALLS = [
+  { id: 'porto-praya', name: 'Porto Praya, Cape Verde', lat: 14.90, lon: 336.50, voyage: 1, year: 1832,
+    clue: 'Run south past the Canaries to Santiago in the Cape Verde Islands (~14.9° N, 23.5° W).',
+    notes: 'Darwin\'s first tropical island. He saw a white band of seashells high in the cliffs and began to think the land itself had risen.' },
+  { id: 'darwin-bahia', name: 'Bahia, Brazil', lat: -12.97, lon: 321.48, voyage: 1, year: 1832,
+    clue: 'Cross the equator to Bahia on the coast of Brazil (~13° S, 38.5° W).',
+    notes: 'Darwin walked into the rainforest and wrote that it was "a chaos of delight". He was horrified by the slavery he saw in Brazil.' },
+  { id: 'darwin-rio', name: 'Rio de Janeiro', lat: -22.92, lon: 316.82, voyage: 1, year: 1832,
+    clue: 'Follow the coast south to Rio de Janeiro (~22.9° S, 43.2° W).',
+    notes: 'Darwin spent three months ashore here collecting beetles, spiders and plants.' },
+  { id: 'bahia-blanca', name: 'Bahía Blanca, Argentina', lat: -39.0, lon: 298.05, voyage: 1, year: 1832,
+    clue: 'Sail south past the River Plate to Bahía Blanca (~39° S, 62.2° W).',
+    notes: 'At Punta Alta Darwin dug giant fossil bones out of the cliffs: ground sloths and armadillo-like beasts as big as cars.' },
+  { id: 'good-success', name: 'Tierra del Fuego', lat: -54.80, lon: 294.95, voyage: 1, year: 1832,
+    clue: 'Round the end of the continent to Good Success Bay in Tierra del Fuego (~54.8° S, 65.1° W).',
+    notes: 'The Beagle brought home three Fuegians FitzRoy had taken to England. Darwin was astonished by the people living almost naked in the cold.' },
+  { id: 'falklands', name: 'The Falkland Islands', lat: -51.55, lon: 302.10, voyage: 1, year: 1833,
+    clue: 'Sail northeast to the Falkland Islands (~51.6° S, 57.9° W).',
+    notes: 'Britain had just taken the islands. Darwin studied the fossils and the strange tame foxes.' },
+  { id: 'darwin-valparaiso', name: 'Valparaíso, Chile', lat: -33.03, lon: 288.37, voyage: 1, year: 1834,
+    clue: 'Round Cape Horn into the Pacific and sail north up the coast of Chile to Valparaíso (~33° S, 71.6° W).',
+    notes: 'Darwin rode into the Andes and found fossil seashells at 12,000 feet. In 1835 he felt a great earthquake raise the coast by several feet.' },
+  { id: 'galapagos', name: 'The Galápagos Islands', lat: -0.90, lon: 270.40, voyage: 1, year: 1835,
+    clue: 'Sail northwest to the volcanic islands on the equator (~0.9° S, 89.6° W).',
+    notes: 'Giant tortoises, marine iguanas and mockingbirds that differed from island to island. Years later they helped Darwin see how species change.' },
+  { id: 'darwin-tahiti', name: 'Tahiti', lat: -17.49, lon: 210.51, voyage: 1, year: 1835,
+    clue: 'Cross the Pacific to Tahiti (~17.5° S, 149.5° W).',
+    notes: 'Darwin admired the Tahitians and climbed into the mountains, and saw the coral reefs that inspired his theory of how atolls form.' },
+  { id: 'bay-of-islands', name: 'Bay of Islands, New Zealand', lat: -35.25, lon: 174.10, voyage: 1, year: 1835,
+    clue: 'Sail southwest to the Bay of Islands in New Zealand (~35.3° S, 174.1° E).' ,
+    notes: 'The Beagle spent Christmas 1835 here.' },
+  { id: 'darwin-sydney', name: 'Sydney', lat: -33.85, lon: 151.27, voyage: 1, year: 1836,
+    clue: 'Cross the Tasman Sea to Sydney (~33.9° S, 151.3° E).',
+    notes: 'Darwin was impressed by the growing town but thought he would not like to live there.' },
+  { id: 'hobart', name: 'Hobart, Van Diemen\'s Land', lat: -42.95, lon: 147.40, voyage: 1, year: 1836,
+    clue: 'Sail south to Hobart in Van Diemen\'s Land, now Tasmania (~43° S, 147.4° E).',
+    notes: 'Darwin climbed Mount Wellington above the town.' },
+  { id: 'king-george-sound', name: 'King George Sound', lat: -35.05, lon: 117.95, voyage: 1, year: 1836,
+    clue: 'Sail west along the south coast of New Holland to King George Sound (~35° S, 117.9° E).',
+    notes: 'The Beagle\'s last stop in Australia, in March 1836. Ahead lay the Indian Ocean and the long road home.' },
+  { id: 'st-helena', name: 'St Helena', lat: -15.95, lon: 354.28, voyage: 2, year: 1836,
+    clue: 'Find the lonely island of St Helena in the South Atlantic (~16° S, 5.7° W).',
+    notes: 'Darwin walked to Napoleon\'s grave and studied the island\'s rocks.',
+    startFrom: { lat: -18.5, lon: 357.5, heading: 5.6, dayOfYear: 185,
+      toast: 'The Beagle crosses the Indian Ocean (the Cocos Islands, Mauritius, the Cape of Good Hope), beyond the edge of this chart. July 1836: she is back in the Atlantic.' } },
+  { id: 'ascension', name: 'Ascension Island', lat: -7.93, lon: 345.60, voyage: 2, year: 1836,
+    clue: 'Sail northwest to Ascension Island (~7.9° S, 14.4° W).',
+    notes: 'A bare volcanic island used by the Royal Navy. Darwin later helped plant trees there.' },
+  { id: 'darwin-bahia-2', name: 'Bahia again', lat: -12.97, lon: 321.48, voyage: 2, year: 1836,
+    clue: 'FitzRoy turns back west to Bahia (~13° S, 38.5° W) to check his chronometers\' longitudes.',
+    notes: 'The detour closed the Beagle\'s chain of longitudes all the way around the world.' },
+  { id: 'darwin-azores', name: 'Terceira, Azores', lat: 38.65, lon: 332.78, voyage: 2, year: 1836,
+    clue: 'Head north to the Azores (~38.7° N, 27.2° W).',
+    notes: 'The last stop before England.' },
+  { id: 'falmouth', name: 'Falmouth, England', lat: 50.12, lon: 354.90, voyage: 2, year: 1836,
+    clue: 'Home: sail northeast to Falmouth in Cornwall (~50.1° N, 5.1° W).',
+    notes: 'The Beagle reached Falmouth on 2 October 1836 after almost five years. Darwin hurried home and never left England again.' },
+];
+
+export const DARWIN_REGIONS = [
+  { id: 'darwin-fuego', name: 'Tierra del Fuego', minLat: -56.0, maxLat: -53.5, minLon: 290.0, maxLon: 296.0, need: 0.25 },
+  { id: 'galapagos-isles', name: 'The Galápagos Islands', minLat: -1.6, maxLat: 0.7, minLon: 268.4, maxLon: 270.8, need: 0.35 },
+];
+
+// Shackleton's James Caird (1916): Elephant Island to South Georgia in a 23-foot boat, then the rescue
+export const SHACKLETON_THEATER = {
+  ...PACIFIC_MAP,
+  id: 'atlantic-shackleton',
+  missionId: 'shackleton',
+  title: 'Shackleton: The Voyage of the James Caird (1916)',
+  // Just off Point Wild, Elephant Island
+  startLat: -60.85, startLon: 305.10,
+  startHeading: 0.8, // ≈ 45°, northeast
+  startDayOfYear: 115, // 24 April 1916
+};
+
+export const SHACKLETON_LANDFALLS = [
+  { id: 'scotia-sea', name: 'Halfway across the Scotia Sea', lat: -57.5, lon: 314.0, voyage: 1, year: 1916,
+    reach: { lat: -57.5, lonMin: 300, lonMax: 330, dir: 'north' },
+    toast: 'Halfway! In the worst seas on Earth, Worsley has fixed the position with only a few glimpses of the Sun. South Georgia is 400 miles on.',
+    clue: 'Run northeast with the westerly gales. Steer by the compass: Worsley got only four sun sights in sixteen days.',
+    notes: 'Six men lived for days soaked and frozen in the tiny boat, chipping ice off her so she would not capsize.' },
+  { id: 'king-haakon', name: 'King Haakon Bay, South Georgia', lat: -54.17, lon: 322.75, voyage: 1, year: 1916,
+    clue: 'Make landfall on South Georgia (~54.2° S, 37.3° W). Miss it, and the next land is Africa.',
+    notes: 'On 10 May 1916 the James Caird landed. Shackleton, Worsley and Crean then crossed the unmapped mountains on foot to the whaling station at Stromness.' },
+  { id: 'elephant-rescue', name: 'Elephant Island: the rescue', lat: -61.05, lon: 305.00, voyage: 2, year: 1916,
+    clue: 'Sail the Chilean tug Yelcho from Punta Arenas back to Elephant Island (~61° S, 55° W).',
+    notes: 'On 30 August 1916 the Yelcho reached Point Wild. Every one of the 22 men left there was alive.',
+    startFrom: { lat: -53.20, lon: 289.10, heading: 2.0, dayOfYear: 237,
+      toast: 'Three attempts to reach Elephant Island are beaten back by the ice. August 1916: Shackleton sails from Punta Arenas in the Chilean Navy tug Yelcho.' } },
+];
+
+export const SHACKLETON_REGIONS = [
+  { id: 'south-georgia', name: 'South Georgia', minLat: -55.0, maxLat: -53.8, minLon: 321.5, maxLon: 324.5, need: 0.25 },
 ];
 
 export const MISSIONS = {
@@ -406,6 +674,33 @@ export const MISSIONS = {
     fleet: { 1: { names: ['Tryal', 'HMS Wager', 'HMS Centurion'], flag: 1 } },
     intro: 'September 1740: Anson\'s squadron sails to raid Spain\'s Pacific empire, and the Wager is its weakest ship. Open the Chart for your orders.',
     threats: { ship: 'Spanish warship', model: 'ship-pirate-large', height: 23, knots: 8.4, rate: 0.1 } },
+  crusoe: { id: 'crusoe', theater: CRUSOE_THEATER, landfalls: CRUSOE_LANDFALLS, regions: CRUSOE_REGIONS, label: 'ROBINSON CRUSOE', saveKey: 'meridian_sail_crusoe_v1',
+    intro: 'September 1651: against his father\'s wishes, young Robinson Crusoe goes to sea from Hull. Defoe\'s novel is fiction, so this route is a best guess from the book.',
+    fleet: {
+      1: { names: ['Ship\'s boat', 'Hull ship', 'Hull ship'], flag: 1 },
+      2: { names: ['Fishing boat', 'Guinea trader', 'Portuguese ship'], flag: 1 },
+      3: { names: ['Ship\'s boat', 'Guinea ship', 'English ship'], flag: 1 },
+    },
+    threats: { ship: 'Sallee rover', model: 'ship-pirate-medium', height: 19, knots: 8.2, rate: 0.06 } },
+  magellan: { id: 'magellan', theater: MAGELLAN_THEATER, landfalls: MAGELLAN_LANDFALLS, regions: MAGELLAN_REGIONS, label: 'MAGELLAN & ELCANO', saveKey: 'meridian_sail_magellan_v1',
+    intro: 'September 1519: five Spanish ships under Ferdinand Magellan sail to find a way west to the Spice Islands. No one has ever sailed around the world.',
+    fleet: {
+      1: { names: ['Santiago', 'Victoria', 'Trinidad'], flag: 2 },
+      2: { names: ['Victoria', 'Victoria', 'Victoria'], flag: 1, lost: [0, 2] },
+    },
+    threats: { ship: 'Portuguese warship', model: 'ship-pirate-large', height: 23, knots: 8.2, rate: 0.03 } },
+  bligh: { id: 'bligh', theater: BLIGH_THEATER, landfalls: BLIGH_LANDFALLS, regions: BLIGH_REGIONS, label: 'THE BOUNTY\'S LAUNCH', saveKey: 'meridian_sail_bligh_v1',
+    intro: '28 April 1789: mutineers have seized HMS Bounty and set Lieutenant William Bligh and 18 men adrift in her 23-foot launch, with a compass, a quadrant and five days\' food. Timor is 3,600 miles away.',
+    fleet: { 1: { names: ['Bounty\'s launch', 'Bounty', 'Bounty'], flag: 0, boat: true, lost: [1, 2] } } },
+  darwin: { id: 'darwin', theater: DARWIN_THEATER, landfalls: DARWIN_LANDFALLS, regions: DARWIN_REGIONS, label: 'DARWIN ON THE BEAGLE', saveKey: 'meridian_sail_darwin_v1',
+    intro: 'December 1831: HMS Beagle sails from Plymouth to survey the coasts of South America. Aboard is a 22-year-old naturalist, Charles Darwin.',
+    fleet: { 1: { names: ['Beagle\'s whaleboat', 'HMS Beagle', 'HMS Beagle'], flag: 1 }, 2: { names: ['Beagle\'s whaleboat', 'HMS Beagle', 'HMS Beagle'], flag: 1 } } },
+  shackleton: { id: 'shackleton', theater: SHACKLETON_THEATER, landfalls: SHACKLETON_LANDFALLS, regions: SHACKLETON_REGIONS, label: 'THE JAMES CAIRD', saveKey: 'meridian_sail_shackleton_v1',
+    intro: 'April 1916: Shackleton\'s ship Endurance has been crushed by the Antarctic ice, and his 28 men are stranded on Elephant Island. With five men he sets out in the 23-foot James Caird for South Georgia, 800 miles away.',
+    fleet: {
+      1: { names: ['James Caird', 'James Caird', 'James Caird'], flag: 0, boat: true, lost: [1, 2] },
+      2: { names: ['Yelcho', 'Yelcho', 'Yelcho'], flag: 1, lost: [0, 2] },
+    } },
 };
 
 // Rumoured islands for free exploration on the real-world map, shared by every mission.

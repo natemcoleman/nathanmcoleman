@@ -3,7 +3,7 @@
 // They are never a way to attack people ashore. Enemy ships (Kenney pirate models) only appear when switched on in the Menu, in voyages that list a
 // `threats` entry: Spanish warships for Drake and the Wager, Portuguese caravels for Columbus.
 import * as THREE from 'three';
-import { METERS_PER_DEG, SPEED_FACTOR, TUTORIAL_METERS_PER_DEG, DEG2RAD, ISLANDS, latLonDeltaToMeters, loadKenneyModel } from './world.js?v=20261211a';
+import { METERS_PER_DEG, SPEED_FACTOR, TUTORIAL_METERS_PER_DEG, DEG2RAD, ISLANDS, latLonDeltaToMeters, loadKenneyModel } from './world.js?v=20261211b';
 
 const SOUND_MPS = 343;
 const RELOAD_S = 6;          // real seconds between your broadsides
@@ -130,6 +130,7 @@ export function createGunnery({ scene, sfx, ship, earthTheater, getWind, toast, 
     mountedFor = hull;
     gunMount.clear();
     cannons.length = 0;
+    if (ship.isBoat?.()) return; // an open boat carries no guns
     // Measure the hull with the ship upright, in the hull group's own frame
     const saveRoot = ship.root.rotation.clone(), saveHull = ship.hullGroup.rotation.clone(), savePos = ship.root.position.clone();
     ship.root.rotation.set(0, 0, 0); ship.hullGroup.rotation.set(0, 0, 0); ship.root.position.set(0, 0, 0);
@@ -400,6 +401,11 @@ export function createGunnery({ scene, sfx, ship, earthTheater, getWind, toast, 
       toast(`You have lost the ${enemy.name} astern.`);
       removeEnemy();
       return;
+    } else if ((enemy.chase = (enemy.chase || 0) + dtSim) > 4 * 3600 && dist > 2500) {
+      // A long stern chase: after about four hours without closing in, she gives up
+      toast(`The ${enemy.name} gives up the chase and bears away.`);
+      removeEnemy();
+      return;
     } else {
       let want = brg;
       if (enemy.hull < 35) { enemy.mode = 'fleeing'; want = brg + Math.PI; }
@@ -447,6 +453,7 @@ export function createGunnery({ scene, sfx, ship, earthTheater, getWind, toast, 
   // context: { nearVillage: {name, european, spanishEnemy} | null }
   let lastFireSide = 1;
   function fire(context = {}) {
+    if (ship.isBoat?.()) { toast('An open boat carries no guns. If an enemy comes, run for it [R].'); return null; }
     const now = performance.now();
     if (now < readyAt) { toast(`The gun crews are still reloading (${Math.ceil((readyAt - now) / 1000)} s).`); return null; }
     readyAt = now + RELOAD_S * 1000;

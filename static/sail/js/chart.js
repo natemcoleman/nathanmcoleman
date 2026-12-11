@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261211a';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261211b';
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;
@@ -285,11 +285,17 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
           if (pendingSight.hasChronometer && typeof pendingSight.measuredLon === 'number') {
             plotStage = 'lon';
             camLat = pendingSight.measuredLat;
-            camLon = (180 + pendingSight.measuredLon) * 0.5;
             pxPerDeg = 42;
             const dirStr = pendingSight.measuredLon < 180 ? 'west' : 'east';
             const deltaDeg = Math.abs(pendingSight.measuredLon - 180).toFixed(1);
-            plotTargetEl.textContent = `Latitude drawn. Now longitude: move the pointer ${deltaDeg}° ${dirStr} of the 180° line, to ${formatLon(pendingSight.measuredLon)}, and click.`;
+            if (Math.abs(pendingSight.measuredLon - 180) < 30) {
+              camLon = (180 + pendingSight.measuredLon) * 0.5;
+              plotTargetEl.textContent = `Latitude drawn. Now longitude: move the pointer ${deltaDeg}° ${dirStr} of the 180° line, to ${formatLon(pendingSight.measuredLon)}, and click.`;
+            } else {
+              // Far from the 180° line (the Atlantic): just point at the longitude
+              camLon = pendingSight.measuredLon;
+              plotTargetEl.textContent = `Latitude drawn. Now longitude: move the pointer along your latitude line to ${formatLon(pendingSight.measuredLon)}, and click.`;
+            }
           } else {
             const sight = pendingSight;
             pendingSight = null;

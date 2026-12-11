@@ -3,9 +3,9 @@ import {
   DEG2RAD, METERS_PER_DEG, SPEED_FACTOR, ISLANDS,
   latLonDeltaToMeters, getWindAt, getCurrentAt,
   loadKenneyModel, onModelsUpdatedListeners, progressContext,
-} from './world.js?v=20261211a';
-import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261211a';
-import { iceAt } from './ice.js?v=20261211a';
+} from './world.js?v=20261211b';
+import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261211b';
+import { iceAt } from './ice.js?v=20261211b';
 
 // `furl` is how much canvas is shown: 1 = fully set, small = rolled up tight under the yard.
 export const SAIL_STATES = [
@@ -109,6 +109,7 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
   scene.add(root);
 
   let tierIdx = 0;
+  let boatMode = false; // an open boat (longboat, launch, James Caird): Kenney rowboat with a mast and lugsail
   let currentHullMesh = buildProceduralShip(0);
   hullGroup.add(currentHullMesh);
   let loadedAssetName = 'Procedural Cutter';
@@ -156,9 +157,39 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
     applyFurl(furlAmount);
     loadedAssetName = `Procedural ${tier.name}`;
 
+    if (boatMode) {
+      loadKenneyModel('boat-row-large', 2.3).then((boat) => {
+        if (!boat || !boatMode) return;
+        hullGroup.remove(currentHullMesh);
+        const g = new THREE.Group();
+        boat.rotation.y = MODEL_YAW_OFFSET;
+        g.add(boat);
+        const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9 });
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 7.5, 8), wood);
+        mast.position.set(0, 4.2, -0.6);
+        const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.6, 6), wood);
+        yard.rotation.z = Math.PI / 2 - 0.25;
+        yard.position.set(0, 7.2, -0.35);
+        // A lugsail hung from the yard; named like the Kenney sails so it furls with the sail setting
+        const sailGeo = new THREE.PlaneGeometry(3.4, 4.6);
+        sailGeo.translate(0, -2.3, 0);
+        const sail = new THREE.Mesh(sailGeo, new THREE.MeshStandardMaterial({ color: 0xe8dcc0, emissive: 0x4a4436, roughness: 0.95, side: THREE.DoubleSide }));
+        sail.name = 'sail-boat';
+        sail.rotation.y = 0.12; // set nearly square across the boat, as a longboat's lugsail was off the wind
+        sail.position.set(0, 7.3, -0.3);
+        g.add(mast, yard, sail);
+        g.position.y = -0.3;
+        hullGroup.add(g);
+        currentHullMesh = g;
+        sailNodes = collectSails(g);
+        applyFurl(furlAmount);
+        loadedAssetName = 'Kenney boat-row-large.glb + mast';
+      });
+      return;
+    }
     loadKenneyModel(tier.glbName, tier.height).then((model) => {
       const badge = document.getElementById('asset-badge');
-      if (!model || SHIP_TIERS[tierIdx].id !== tier.id) return;
+      if (!model || SHIP_TIERS[tierIdx].id !== tier.id || boatMode) return;
       hullGroup.remove(currentHullMesh);
       model.rotation.y = MODEL_YAW_OFFSET;
       model.position.y = -0.6;
@@ -288,6 +319,12 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
       loadCurrentTierMesh();
     },
     getAssetName: () => loadedAssetName,
+    isBoat: () => boatMode,
+    setBoat(on) {
+      if (!!on === boatMode) return;
+      boatMode = !!on;
+      loadCurrentTierMesh();
+    },
 
     stepSail(delta) {
       const prev = state.sailIdx;

@@ -349,6 +349,7 @@ body.touch-ui #key-hints { display: none !important; }
 .tray-btn { position: relative; }
 .tray-dot { position: absolute; top: 4px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
 .kedge-btn { border-color: var(--coral); color: #fecaca; }
+.run-btn { border-color: var(--gold, #f5d78e); color: #fde68a; }
 
 body.touch-ui .hud-panel { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); }
 
