@@ -1,57 +1,60 @@
-// Vercel Function: /api/radar-preview
-// Link previews for shared Mini Desktop Radar configurator links (/radar/?h=...&f=...&t=...&screen=...).
-// Message apps (iMessage, WhatsApp, Slack, Discord, Facebook, X...) don't run JavaScript, so they never see
-// the colors the configurator applies. vercel.json sends only those preview bots here; this returns a tiny
-// page whose og:image is the matching render in static/radar/previews (made by tools/radar-previews/render.py).
-// Real visitors never reach this function and get the normal Hugo page.
+// Vercel Function: /api/radar-preview  (vercel.json routes /radar/ here)
+// Serves the normal configurator page, with the link-preview image swapped to match the link's
+// configuration (/radar/?h=...&f=...&t=...&screen=...). Message apps (iMessage, WhatsApp, Slack,
+// Discord...) don't run JavaScript, so this is the only way their previews can show the right colors.
+// Images live in static/radar/previews (made by tools/radar-previews/render.py).
+// If anything goes wrong, it redirects to the plain static page so the configurator always loads.
 
 const SITE = 'https://www.nathanmcoleman.com';
 const PREVIEW_DIR = '/radar/previews';
-const DEFAULTS = { h: '111b20', f: '111b20', t: 'classic', screen: 'flat' };
+const DEFAULT_IMAGE = `${SITE}${PREVIEW_DIR}/h-111b20_f-111b20_flat_classic.jpg`;
 const THEMES = ['classic', 'modern', 'off'];
 const SCREENS = ['flat', 'domed'];
+const COLOR_DEFAULT = '111b20';
 
-const hex = (v, fallback) => (/^[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : fallback);
+const hex = (v) => (/^[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : COLOR_DEFAULT);
 const pick = (v, list, fallback) => (list.includes(v) ? v : fallback);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-export function previewPage(search) {
-  const p = new URLSearchParams(search);
+export function imageFor(params) {
+  const p = new URLSearchParams(params);
+  if (!['h', 'f', 't', 'screen'].some((k) => p.has(k))) return DEFAULT_IMAGE;
   const screen = p.get('screen') === 'rounded' ? 'domed' : p.get('screen');
-  const h = hex(p.get('h'), DEFAULTS.h);
-  const f = hex(p.get('f'), DEFAULTS.f);
-  const t = pick(p.get('t'), THEMES, DEFAULTS.t);
-  const s = pick(screen, SCREENS, DEFAULTS.screen);
+  const s = pick(screen, SCREENS, 'flat');
+  const t = pick(p.get('t'), THEMES, 'classic');
+  return `${SITE}${PREVIEW_DIR}/h-${hex(p.get('h'))}_f-${hex(p.get('f'))}_${s}_${t}.jpg`;
+}
 
-  const image = `${SITE}${PREVIEW_DIR}/h-${h}_f-${f}_${s}_${t}.jpg`;
-  const query = p.toString();
-  const pageUrl = `${SITE}/radar/${query ? '?' + query : ''}`;
-  const title = 'My Mini Desktop Radar build';
-  const description = 'See this custom Mini Desktop Radar configuration in 3D, then build your own.';
-
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<title>${esc(title)}</title>
-<meta name="description" content="${esc(description)}">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Dragonfly Development">
-<meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="${esc(description)}">
-<meta property="og:url" content="${esc(pageUrl)}">
-<meta property="og:image" content="${esc(image)}">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="${esc(title)}">
-<meta name="twitter:description" content="${esc(description)}">
-<meta name="twitter:image" content="${esc(image)}">
-<link rel="canonical" href="${esc(pageUrl)}">
-</head><body><a href="${esc(pageUrl)}">${esc(title)}</a></body></html>`;
+export function personalize(html, search) {
+  const image = esc(imageFor(search));
+  const query = new URLSearchParams(search).toString();
+  const pageUrl = esc(`${SITE}/radar/${query ? '?' + query : ''}`);
+  return html
+    .split(esc(DEFAULT_IMAGE)).join(image)
+    .split(DEFAULT_IMAGE).join(image)
+    .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${pageUrl}$2`);
 }
 
 export default {
   async fetch(request) {
-    return new Response(previewPage(new URL(request.url).search), {
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
-    });
+    const url = new URL(request.url);
+    const staticPage = new URL('/radar/index.html', url.origin);
+    try {
+      const res = await fetch(staticPage, { headers: { accept: 'text/html' } });
+      if (!res.ok) throw new Error(`static page returned ${res.status}`);
+      const html = personalize(await res.text(), url.search);
+      return new Response(html, {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          // Cached per full URL (query included); Vercel clears it on every deploy
+          'Cache-Control': 'public, max-age=0, must-revalidate',
+          'CDN-Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=86400',
+        },
+      });
+    } catch (err) {
+      console.error('radar-preview fallback:', err);
+      staticPage.search = url.search;
+      return Response.redirect(staticPage.toString(), 307);
+    }
   },
 };

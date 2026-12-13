@@ -1,15 +1,5 @@
 {
   "routes": [
-    {
-      "src": "/radar/?",
-      "has": [
-        {
-          "type": "header",
-          "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|Twitterbot|Slackbot|Slack-ImgProxy|Discordbot|WhatsApp|TelegramBot|LinkedInBot|SkypeUriPreview|Applebot|Pinterestbot|redditbot|Embedly|vkShare|Iframely|Mastodon|Bluesky|Signal).*"
-        }
-      ],
-      "dest": "/api/radar-preview"
-    }
+    { "src": "/radar/?", "dest": "/api/radar-preview" }
   ]
 }
