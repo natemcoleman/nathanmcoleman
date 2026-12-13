@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/static/sail/vendor/three-r187/three.module.js"}}</script>
+<style>html,body{margin:0;background:#F7F6F3}</style>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from '/static/sail/vendor/three-r187/addons/loaders/GLTFLoader.js';
+
+const W = 1200, H = 630;
+const BG = '#F7F6F3';
+
+// ---- Same color math as the configurator's hexToRgba ----
+function hexToLinear(hex) {
+  const c = [1, 3, 5].map(i => parseInt(hex.substring(i, i + 2), 16) / 255);
+  return c.map(v => Math.pow(v, 2.2) * 0.4);
+}
+
+// ---- Neutral studio environment (three.js RoomEnvironment layout, close to model-viewer's "neutral") ----
+function makeRoom() {
+  const scene = new THREE.Scene();
+  const geo = new THREE.BoxGeometry(); geo.deleteAttribute('uv');
+  const roomMat = new THREE.MeshStandardMaterial({ side: THREE.BackSide });
+  const boxMat = new THREE.MeshStandardMaterial();
+  const main = new THREE.PointLight(0xffffff, 900, 28, 2); main.position.set(0.418, 16.199, 0.3); scene.add(main);
+  const room = new THREE.Mesh(geo, roomMat); room.position.set(-0.757, 13.219, 0.717); room.scale.set(31.713, 28.305, 28.591); scene.add(room);
+  const boxes = [
+    [[-10.906, 2.009, 1.846], -0.195, [2.328, 7.905, 4.651]],
+    [[-5.607, -0.754, -0.758], 0.994, [1.97, 1.534, 3.955]],
+    [[6.167, 0.857, 7.803], 0.561, [3.927, 6.285, 3.687]],
+    [[-2.017, 0.018, 6.124], 0.333, [2.002, 4.566, 2.064]],
+    [[2.291, -0.756, -2.621], -0.286, [1.546, 1.552, 1.496]],
+    [[-2.193, -0.369, -5.547], 0.516, [3.875, 3.487, 2.986]],
+  ];
+  for (const [p, ry, s] of boxes) {
+    const m = new THREE.Mesh(geo, boxMat); m.position.set(...p); m.rotation.set(0, ry, 0); m.scale.set(...s); scene.add(m);
+  }
+  const lights = [
+    [50, [-16.116, 14.37, 8.208], [0.1, 2.428, 2.739]],
+    [50, [-16.109, 18.021, -8.207], [0.1, 2.425, 2.751]],
+    [17, [14.904, 12.198, -1.832], [0.15, 4.265, 6.331]],
+    [43, [-0.462, 8.89, 14.52], [4.38, 5.441, 0.088]],
+    [20, [3.235, 11.486, -12.541], [2.5, 2.0, 0.1]],
+    [100, [0.0, 20.0, 0.0], [1.0, 0.1, 1.0]],
+  ];
+  for (const [i, p, s] of lights) {
+    const mat = new THREE.MeshBasicMaterial(); mat.color.setScalar(i);
+    const m = new THREE.Mesh(geo, mat); m.position.set(...p); m.scale.set(...s); scene.add(m);
+  }
+  return scene;
+}
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.toneMapping = THREE.NeutralToneMapping;   // model-viewer tone-mapping="commerce"
+renderer.toneMappingExposure = 1.2;                 // exposure="1.2"
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(makeRoom(), 0.04).texture;
+
+// ---- Load model ----
+const gltf = await new GLTFLoader().loadAsync('/static/radar/radar_v15_both.glb');
+const model = gltf.scene;
+scene.add(model);
+
+const mats = new Map();
+model.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) mats.set(m.name, m); });
+const byName = n => mats.get(n);
+window.materialNames = [...mats.keys()];
+
+const PLUG = '0.000000_1.000000_0.000000_0.000000_0.000000';
+const FACE = '0.000000_0.000000_1.000000_0.000000_0.000000';
+const BODY = '1.000000_1.000000_0.000000_0.000000_0.000000';
+for (const n of [PLUG, FACE, BODY]) {
+  const m = byName(n); if (!m) continue;
+  m.color.setRGB(...hexToLinear('#2c2c2c')); m.roughness = 0.5; m.metalness = 0;
+}
+const screens = { flat: byName('screen_flat'), domed: byName('screen_domed') };
+for (const m of Object.values(screens)) {
+  m.roughness = 0.05; m.metalness = 0.8;
+  m.transparent = false; m.alphaTest = 0; m.depthWrite = true;
+}
+const screenMeshes = { flat: [], domed: [] };
+model.traverse(o => {
+  if (!o.isMesh) return;
+  for (const [k, m] of Object.entries(screens)) if ([].concat(o.material).includes(m)) screenMeshes[k].push(o);
+});
+
+// ---- Textures ----
+async function imageTexture(url) {
+  const t = await new THREE.TextureLoader().loadAsync(url);
+  t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+async function videoFrameTexture(url, time) {
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.src = url;
+  await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; });
+  v.currentTime = time;
+  await new Promise(res => v.onseeked = res);
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  window.videoFrameDataURL = c.toDataURL('image/png');
+  const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const textures = {
+  modern: await imageTexture('/static/radar/modern_large3.jpg'),
+};
+window.loadClassic = async (time) => { textures.classic = await videoFrameTexture('/static/radar/classic_radar_v9.webm', time); };
+
+// ---- Framing ----
+const box = new THREE.Box3().setFromObject(model);
+const center = box.getCenter(new THREE.Vector3());
+const size = box.getSize(new THREE.Vector3());
+window.modelInfo = { center: center.toArray(), size: size.toArray() };
+
+// Soft contact shadow, like model-viewer's shadow-intensity="1"
+{
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'); const grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grd.addColorStop(0, 'rgba(0,0,0,0.42)'); grd.addColorStop(0.55, 'rgba(0,0,0,0.18)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+  plane.rotation.x = -Math.PI / 2;
+  plane.position.set(center.x, box.min.y + size.y * 0.002, center.z);
+  plane.scale.set(size.x * 1.5, size.z * 1.5 + size.x * 0.3, 1);
+  plane.renderOrder = -1;
+  scene.add(plane);
+}
+
+const camera = new THREE.PerspectiveCamera(26, W / H, 0.001, 1000);
+window.setView = ({ theta = -25, phi = 72, distance = 3.2, offsetX = 0, offsetY = 0 } = {}) => {
+  const r = Math.max(size.x, size.y, size.z) * distance;
+  const t = THREE.MathUtils.degToRad(theta), p = THREE.MathUtils.degToRad(phi);
+  camera.position.set(center.x + r * Math.sin(p) * Math.sin(t), center.y + r * Math.cos(p), center.z + r * Math.sin(p) * Math.cos(t));
+  camera.lookAt(center.x + offsetX * size.x, center.y + offsetY * size.y, center.z);
+};
+window.setView();
+
+// ---- Apply one configuration, same rules as applyScreenState() ----
+window.renderConfig = ({ housing, faceplate, screen, theme }) => {
+  byName(BODY).color.setRGB(...hexToLinear('#' + housing));
+  byName(FACE).color.setRGB(...hexToLinear('#' + faceplate));
+  for (const k of ['flat', 'domed']) screenMeshes[k].forEach(m => m.visible = k === screen);
+  const m = screens[screen];
+  if (theme === 'off') {
+    m.color.setRGB(0, 0, 0); m.emissive.setRGB(0, 0, 0); m.map = null; m.emissiveMap = null;
+  } else if (theme === 'classic') {
+    m.map = textures.classic; m.emissiveMap = textures.classic;
+    m.color.setRGB(0, 0, 0); m.emissive.setRGB(1, 1, 1);
+  } else {
+    m.map = textures.modern; m.emissiveMap = textures.modern;
+    m.color.setRGB(1, 1, 1); m.emissive.setRGB(1.5, 1.5, 1.5);
+  }
+  m.needsUpdate = true;
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL('image/jpeg', 0.86);
+};
+window.ready = true;
+</script>
+</body></html>
