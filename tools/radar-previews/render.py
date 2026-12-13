@@ -4,7 +4,7 @@ Usage (from the repo root):
     pip install playwright && python -m playwright install chromium
     python tools/radar-previews/render.py
 
-Then commit static/radar/previews/. /middleware.js points shared /radar/ links at these images.
+Then commit static/radar/previews/. api/radar-preview.mjs (routed in vercel.json) points shared /radar/ links at these images.
 
 Reads the active colors straight from layouts/_default/configurator/single.html,
 so adding a color there and re-running this keeps the previews in sync.
