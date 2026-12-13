@@ -1336,6 +1336,36 @@
         // Replace the current URL silently
         const newURL = `${window.location.pathname}?${params.toString()}`;
         window.history.replaceState({}, '', newURL);
+        updatePreviewMeta(params);
+    }
+
+    // Keep the link-preview tags in sync with the current build. Safari's share sheet (and other
+    // in-browser sharing) builds the preview from these tags in the page, not by re-fetching the URL.
+    // Image naming matches static/radar/previews and api/radar-preview.mjs.
+    function updatePreviewMeta(params) {
+        const h = (params.get('h') || '111b20').toLowerCase();
+        const f = (params.get('f') || '111b20').toLowerCase();
+        const t = params.get('t') || 'classic';
+        const screen = params.get('screen') || 'flat';
+        const origin = 'https://www.nathanmcoleman.com';
+        const image = `${origin}/radar/previews/h-${h}_f-${f}_${screen}_${t}.jpg`;
+        const pageUrl = `${origin}/radar/?${params.toString()}`;
+
+        const setMeta = (attr, key, value) => {
+            let tag = document.head.querySelector(`meta[${attr}="${key}"]`);
+            if (!tag) {
+                tag = document.createElement('meta');
+                tag.setAttribute(attr, key);
+                document.head.appendChild(tag);
+            }
+            tag.setAttribute('content', value);
+        };
+        setMeta('property', 'og:image', image);
+        setMeta('name', 'twitter:image', image);
+        setMeta('property', 'og:url', pageUrl);
+
+        let canonical = document.head.querySelector('link[rel="canonical"]');
+        if (canonical) canonical.href = pageUrl;
     }
     
     // B. Share Button Logic (Copy to Clipboard)
