@@ -1,28 +1,28 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261216a';
+import { createSoundEngine } from './audio.js?v=20261216b';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
   setRealWorldScale,
-} from './world.js?v=20261216a';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261216a';
-import { createEarthTheater } from './earth_theater.js?v=20261216a';
-import { createOcean } from './ocean.js?v=20261216a';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261216a';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261216a';
-import { createSextant, formatClock } from './sextant.js?v=20261216a';
-import { createSpyglass } from './spyglass.js?v=20261216a';
-import { createChart } from './chart.js?v=20261216a';
-import { createLogbook } from './logbook.js?v=20261216a';
-import { createLunarInstrument } from './lunar.js?v=20261216a';
-import { createExpedition } from './expedition.js?v=20261216a';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261216a';
-import { createGunnery } from './guns.js?v=20261216a';
-import { createIce, iceAt } from './ice.js?v=20261216a';
-import { createAshore } from './ashore.js?v=20261216a';
-import { createSurvey } from './survey.js?v=20261216a';
+} from './world.js?v=20261216b';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261216b';
+import { createEarthTheater } from './earth_theater.js?v=20261216b';
+import { createOcean } from './ocean.js?v=20261216b';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261216b';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261216b';
+import { createSextant, formatClock } from './sextant.js?v=20261216b';
+import { createSpyglass } from './spyglass.js?v=20261216b';
+import { createChart } from './chart.js?v=20261216b';
+import { createLogbook } from './logbook.js?v=20261216b';
+import { createLunarInstrument } from './lunar.js?v=20261216b';
+import { createExpedition } from './expedition.js?v=20261216b';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261216b';
+import { createGunnery } from './guns.js?v=20261216b';
+import { createIce, iceAt } from './ice.js?v=20261216b';
+import { createAshore } from './ashore.js?v=20261216b';
+import { createSurvey } from './survey.js?v=20261216b';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -556,7 +556,7 @@ function openMissionIntro(mission) {
   };
   document.getElementById('mi-tag').innerHTML = `<span class="dot-sage"></span>${card.tag}`;
   document.getElementById('mi-title').textContent = card.title;
-  document.getElementById('mi-body').textContent = card.body;
+  document.getElementById('mi-body').textContent = `${card.body} Your chart starts with what was known then: brown coasts from earlier voyages (not always in the right place) and dotted rumours.`;
   const keys = isTouchUI() ? ' (Sail + sets sail; drag in the bottom-left corner to steer)' : ' (W sets sail; A and D steer)';
   document.getElementById('mi-goal').textContent = card.goal + keys;
   document.getElementById('mi-go').textContent = 'Make Sail';
@@ -581,6 +581,7 @@ document.getElementById('mi-chart').addEventListener('click', () => { missionInt
 async function activateTheaterById(id, { restore = true } = {}) {
   stopAutoTask();
   chart.clearAll();
+  chart.setPeriodChart([]);
   voyage.active = false;
   missionIntroPending = false;
   // The real-world voyages use the big, true-to-the-calendar scale; the tutorial stays compact
@@ -611,6 +612,10 @@ async function activateTheaterById(id, { restore = true } = {}) {
     }
     voyage.active = true;
     voyage.mission = mission;
+    // The charts these navigators carried: earlier coasts (with their errors) and rumours
+    fetch(`./assets/period_charts/${mission.id}.json?v=20261216b`).then((r) => (r.ok ? r.json() : [])).then((f) => {
+      if (voyage.mission === mission) chart.setPeriodChart(f);
+    }).catch(() => {});
     guns.setThreat(enemiesOn ? mission.threats : null);
     realSettlements.setLandfalls(mission.landfalls);
     voyage.found.clear();

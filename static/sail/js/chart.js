@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261216a';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261216b';
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;
@@ -94,6 +94,74 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   // Where your chart puts a landfall or rumoured island: where you THOUGHT you were when you saw
   // it. Old saves (from before Dec 2026) have no such record and fall back to the true spot.
   const chartedAt = (key, lat, lon) => (survey && survey.pointPos(key)) || { lat, lon };
+
+  // The period chart: what the mission's navigators already had on paper when they sailed.
+  // Brown coasts from earlier voyages (with their errors) and dotted rumours (js: assets/period_charts).
+  let periodChart = [];
+  let periodLabels = [];   // label boxes drawn last frame, for the hover notes
+  const PERIOD_INK = 'rgba(107, 59, 24, 0.85)';
+  function tracePeriodLines(c, P, f) {
+    for (const ln of f.lines) {
+      c.beginPath();
+      ln.forEach((pt, i) => { const p = P(pt[0], pt[1]); if (i === 0) c.moveTo(p.x, p.y); else c.lineTo(p.x, p.y); });
+      c.stroke();
+    }
+  }
+  function drawPeriodChart(c, P, k, w, h, withLabels, labelFits) {
+    if (!periodChart.length) return;
+    c.save();
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    for (const f of periodChart) {
+      const rumor = f.kind === 'rumored';
+      c.strokeStyle = PERIOD_INK;
+      c.lineWidth = withLabels ? (rumor ? 1.8 : 1.5) : 1.1;
+      c.setLineDash(rumor ? [2, 5] : []);
+      tracePeriodLines(c, P, f);
+    }
+    c.setLineDash([]);
+    if (withLabels) {
+      periodLabels = [];
+      c.font = 'italic 600 11px Inter, sans-serif';
+      for (const f of periodChart) {
+        const p = P(f.at[0], f.at[1]);
+        if (p.x < -200 || p.x > w + 20 || p.y < -20 || p.y > h + 20) continue;
+        const text = f.kind === 'rumored' ? `? ${f.label}` : f.label;
+        // Small islands' labels only when zoomed in a little
+        if (k < 6 && f.kind === 'charted' && f.lines.length > 0 && f.lines.every((l) => l.length < 12)) continue;
+        if (!labelFits(p.x, p.y, text)) continue;
+        c.fillStyle = 'rgba(244, 236, 216, 0.6)';
+        const tw = c.measureText(text).width;
+        c.fillRect(p.x - 2, p.y - 11, tw + 4, 14);
+        c.fillStyle = f.kind === 'rumored' ? '#4c1d95' : '#6b3b18';
+        c.fillText(text, p.x, p.y);
+        periodLabels.push({ x0: p.x - 2, x1: p.x + tw + 2, y0: p.y - 12, y1: p.y + 4, f });
+      }
+    }
+    c.restore();
+  }
+  // Hovering a period-chart label shows its note
+  function drawPeriodNote(c, w, h) {
+    if (hoverLat === null || pendingSight) return;
+    const hp = latLonToXY(hoverLat, hoverLon);
+    const hit = periodLabels.find((r) => hp.x >= r.x0 && hp.x <= r.x1 && hp.y >= r.y0 && hp.y <= r.y1);
+    if (!hit) return;
+    const words = hit.f.note.split(' ');
+    c.font = '12px Inter, sans-serif';
+    const lines = []; let cur = '';
+    for (const wd of words) {
+      const t = cur ? `${cur} ${wd}` : wd;
+      if (c.measureText(t).width > 300 && cur) { lines.push(cur); cur = wd; } else cur = t;
+    }
+    if (cur) lines.push(cur);
+    const bw = 316, bh = 22 + lines.length * 16;
+    const x = Math.min(w - bw - 8, hp.x + 12), y = Math.min(h - bh - 8, hp.y + 14);
+    c.fillStyle = 'rgba(250, 244, 228, 0.97)'; c.fillRect(x, y, bw, bh);
+    c.strokeStyle = '#6b3b18'; c.lineWidth = 1.2; c.strokeRect(x, y, bw, bh);
+    c.fillStyle = '#3b2412'; c.font = '700 12px Inter, sans-serif';
+    c.fillText(hit.f.kind === 'rumored' ? `Rumour: ${hit.f.label}` : `Old chart: ${hit.f.label}`, x + 8, y + 16);
+    c.font = '12px Inter, sans-serif';
+    lines.forEach((ln, i) => c.fillText(ln, x + 8, y + 32 + i * 16));
+  }
 
   // Your own marks on the chart. The one you pick (the newest, or click one) gets the blue
   // arrow on the minimap, so you can steer for a rumour or any spot you choose.
@@ -195,7 +263,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     modal.classList.remove('hidden');
     syncCompareBtn();
     legendEl.textContent = survey && survey.isActive()
-      ? 'Coast is drawn where you thought you were when you saw it · Dark ink = charted after a fix · Faint ink = charted by guesswork (dead reckoning) · A new fix pulls your recent coast into place'
+      ? 'Brown lines = charts from earlier voyages (may be wrong) · Dotted = rumours (point at a label to read it) · Green = your own survey, drawn where you thought you were: dark after a fix, faint by guesswork'
       : 'Gold lines = positions from the Sun and stars · Blue lines = spyglass bearings · Numbers = depth in fathoms';
     resize();
     pendingSight = sightForManualPlot;
@@ -421,6 +489,8 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     isOpen: () => openState,
     open, close,
     syncCompareBtn,
+    xyOf: (lat, lon) => latLonToXY(lat, lon), // for tests
+    setPeriodChart(features) { periodChart = Array.isArray(features) ? features : []; periodLabels = []; },
     // A fix pulled this leg's survey into place: move the bearings and soundings drawn on it too
     applyLegShift(shift) {
       for (const list of [bearingRays, soundings]) {
@@ -504,7 +574,8 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
         if (tl.y > 0) m.fillRect(0, 0, w, tl.y);
         if (br.y < h) m.fillRect(0, br.y, w, h - br.y);
       }
-      // Your survey: the coast as you charted it
+      // What was already charted when the voyage began, then your survey over it
+      if (useRealEarth) drawPeriodChart(m, P, k, w, h, false, null);
       if (surveying) survey.draw(m, P, k, w, h);
 
       // Only the two lines that matter at a glance: the Equator and the 180th meridian
@@ -674,6 +745,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
         if (br.y < h) ctx.fillRect(Math.max(0, tl.x), br.y, Math.min(w, br.x) - Math.max(0, tl.x), h - br.y);
       }
       // Your survey: the coast inked where you believed you were, then (after a voyage) the modern map
+      if (useRealEarth) drawPeriodChart(ctx, latLonToXY, pxPerDeg, w, h, true, labelFits);
       if (surveying) {
         survey.draw(ctx, latLonToXY, pxPerDeg, w, h);
         if (showCompare) survey.drawCompare(ctx, latLonToXY, pxPerDeg, w, h);
@@ -986,6 +1058,8 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
           );
         }
       }
+
+      drawPeriodNote(ctx, w, h);
 
       if (surveying && showCompare) {
         const text = 'RED = the modern coastline · your own survey is in green and brown ink';

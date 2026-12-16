@@ -12,7 +12,7 @@
 //
 // Ink shows confidence: coast charted soon after a fix is dark, coast charted on a long run of
 // dead reckoning is faint. Faint ink always goes under dark ink where they overlap.
-import { THEATER, revealFog } from './world.js?v=20261216a';
+import { THEATER, revealFog } from './world.js?v=20261216b';
 
 const PPD = 20;          // survey pixels per degree (the chart's land layer is 20 px/°)
 const TILE_DEG = 10;
