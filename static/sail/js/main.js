@@ -1,27 +1,28 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261211b';
+import { createSoundEngine } from './audio.js?v=20261216a';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt,
   setRealWorldScale,
-} from './world.js?v=20261211b';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261211b';
-import { createEarthTheater } from './earth_theater.js?v=20261211b';
-import { createOcean } from './ocean.js?v=20261211b';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261211b';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261211b';
-import { createSextant, formatClock } from './sextant.js?v=20261211b';
-import { createSpyglass } from './spyglass.js?v=20261211b';
-import { createChart } from './chart.js?v=20261211b';
-import { createLogbook } from './logbook.js?v=20261211b';
-import { createLunarInstrument } from './lunar.js?v=20261211b';
-import { createExpedition } from './expedition.js?v=20261211b';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261211b';
-import { createGunnery } from './guns.js?v=20261211b';
-import { createIce, iceAt } from './ice.js?v=20261211b';
-import { createAshore } from './ashore.js?v=20261211b';
+} from './world.js?v=20261216a';
+import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261216a';
+import { createEarthTheater } from './earth_theater.js?v=20261216a';
+import { createOcean } from './ocean.js?v=20261216a';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261216a';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261216a';
+import { createSextant, formatClock } from './sextant.js?v=20261216a';
+import { createSpyglass } from './spyglass.js?v=20261216a';
+import { createChart } from './chart.js?v=20261216a';
+import { createLogbook } from './logbook.js?v=20261216a';
+import { createLunarInstrument } from './lunar.js?v=20261216a';
+import { createExpedition } from './expedition.js?v=20261216a';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261216a';
+import { createGunnery } from './guns.js?v=20261216a';
+import { createIce, iceAt } from './ice.js?v=20261216a';
+import { createAshore } from './ashore.js?v=20261216a';
+import { createSurvey } from './survey.js?v=20261216a';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -46,6 +47,8 @@ const ocean = createOcean();
 scene.add(ocean.mesh);
 
 const earthTheater = createEarthTheater(scene);
+// Your own chart of the real coasts, inked where you believed you were (js/survey.js)
+const survey = createSurvey({ earthTheater });
 const realSettlements = createRealSettlements(scene, earthTheater);
 
 const ship = createShip(scene, {
@@ -290,6 +293,7 @@ function surveyAt(lat, lon, radiusDeg) {
 function markRumorFound(r) {
   if (voyage.rumorsFound.has(r.id)) return;
   voyage.rumorsFound.add(r.id);
+  survey.addPoint(`rumor:${r.id}`, r.lat, r.lon, ship.state);
   revealFog(fogGrid, r.lat, r.lon, 0.5);
   sfx.playShipBell(false);
   showToast(`Rumour confirmed: ${r.name} at ${formatLatLon(r.lat, r.lon)}! Logged in your Captain's Log.`);
@@ -302,21 +306,66 @@ function markRumorFound(r) {
 // autopilot surveys, and the survey gets drawn in the wrong place on the chart.
 function applyCoastalFix() {
   const st = ship.state;
+  const before = { lat: st.drLat, lon: st.drLon };
   st.drLat = st.lat;
   st.drLon = st.lon;
   st.drUncertaintyDeg = 0.04;
   st.drTrack.push({ lat: st.lat, lon: st.lon, fix: true });
   if (st.drTrack.length > 260) st.drTrack.shift();
+  noteFix(before, true);
 }
+
+// A fix just moved where you think you are. On the real maps, the coast you charted since your
+// last fix (and the dashed track, bearings and soundings with it) is pulled into place: none of it
+// at the last fix, all of the correction at this one, as a running survey was corrected.
+function noteFix(before, full) {
+  const st = ship.state;
+  const dLat = st.drLat - before.lat, dLon = st.drLon - before.lon;
+  const shift = survey.fix(dLat, dLon, st.drUncertaintyDeg, full);
+  if (!survey.isActive()) return;
+  chart.applyLegShift(shift);
+  // The dashed track: from the previous fix up to the point before this one
+  const tr = st.drTrack;
+  const end = tr.length - 1; // this fix
+  let start = end - 1;
+  while (start > 0 && !tr[start].fix) start--;
+  const seg = [0];
+  for (let i = start + 1; i < end; i++) seg.push(seg[seg.length - 1] + Math.hypot(tr[i].lat - tr[i - 1].lat, (tr[i].lon - tr[i - 1].lon) * Math.cos(tr[i].lat * DEG2RAD)));
+  const last = tr[end - 1];
+  const total = end - 1 > start ? seg[seg.length - 1] + Math.hypot(before.lat - last.lat, (before.lon - last.lon) * Math.cos(before.lat * DEG2RAD)) : 0;
+  if (total <= 1e-6) return;
+  for (let i = start + 1; i < end; i++) {
+    const f = seg[i - start] / total;
+    tr[i] = { ...tr[i], lat: tr[i].lat + dLat * f, lon: tr[i].lon + dLon * f };
+  }
+}
+
+// "Compare to Modern Map" opens up once a voyage (or the whole mission) is done
+function compareAllowed() {
+  if (!isPacific()) return false;
+  if (forceCompare) return true;
+  const lfs = LF();
+  if (!lfs.length || !nextLandfall()) return lfs.length > 0;
+  const byVoyage = new Map();
+  for (const l of lfs) { const v = l.voyage || 1; if (!byVoyage.has(v)) byVoyage.set(v, []); byVoyage.get(v).push(l); }
+  for (const list of byVoyage.values()) if (byVoyage.size > 1 && list.every((l) => voyage.found.has(l.id))) return true;
+  return false;
+}
+let forceCompare = false;
 
 function markLandfallFound(lf, how) {
   if (voyage.found.has(lf.id)) return;
   const hadChrono = isChronometerUnlocked();
   const hadTier2 = SHIP_TIERS[1].isUnlocked(ISLANDS);
   const hadTier3 = SHIP_TIERS[2].isUnlocked(ISLANDS);
+  const couldCompare = compareAllowed();
   voyage.found.add(lf.id);
+  survey.addPoint(`lf:${lf.id}`, lf.lat, lf.lon, ship.state);
   syncProgressContext();
   revealFog(fogGrid, lf.lat, lf.lon, 0.5);
+  if (!couldCompare && compareAllowed()) {
+    setTimeout(() => showToast('Voyage complete! Open the Chart and press "Compare to Modern Map" to see how close your survey came.'), 2600);
+  }
   sfx.playShipBell(true);
   let extra = '';
   if (!hadChrono && isChronometerUnlocked()) {
@@ -363,6 +412,7 @@ function markLandfallFound(lf, how) {
       const st = ship.state;
       st.drLat = st.lat; st.drLon = st.lon; st.drUncertaintyDeg = 0.04;
       st.drTrack = [{ lat: st.lat, lon: st.lon, fix: true }];
+      survey.newLeg();
       if (sf.dayOfYear) dayOfYear = sf.dayOfYear;
       applyStoryShip();
       revealFog(fogGrid, st.lat, st.lon, 0.6);
@@ -401,6 +451,7 @@ const guns = createGunnery({
     if (lf) ship.resetPosition(lf.lat, lf.lon, ship.state.heading);
     else if (T) ship.resetPosition(T.startLat, T.startLon, T.startHeading);
     ship.state.hull = 60;
+    survey.newLeg();
     if (advancedMode) { expedition.state.food *= 0.5; expedition.state.water *= 0.5; }
     setWarp(1);
     updateHullUI();
@@ -571,6 +622,7 @@ async function activateTheaterById(id, { restore = true } = {}) {
     computeRegionCoastCells();
     fogGrid = createFogGrid(T.startLat, T.startLon);
     voyage.surveyGrid = new Uint8Array(fogGrid.length);
+    survey.reset();
     ship.resetPosition(T.startLat, T.startLon, T.startHeading);
     dayOfYear = T.startDayOfYear;
     gmtHours = (((9.0 - T.startLon / 15) % 24) + 24) % 24;
@@ -675,6 +727,8 @@ const logbook = createLogbook({
 const chart = createChart({
   sfx,
   earthTheater,
+  survey,
+  getCompareAllowed: compareAllowed,
   getVoyage: getVoyageView,
   onManualPlotComplete(sight) {
     manualPlotsDone++;
@@ -708,6 +762,8 @@ function handleMarkBearing({ island, landHit = null, bearingRad, bearingDeg, aut
     if (automated) applyCoastalFix();
     const ray = {
       islandId: 'real-coast',
+      leg: survey.legInfo().g,
+      legD: survey.legInfo().d,
       originLat: ship.state.drLat,
       originLon: ship.state.drLon,
       trueOriginLat: ship.state.lat,
@@ -720,6 +776,7 @@ function handleMarkBearing({ island, landHit = null, bearingRad, bearingDeg, aut
     if (!automated) sfx.playChartInk();
     revealFog(fogGrid, landHit.lat, landHit.lon, 0.3);
     surveyAt(landHit.lat, landHit.lon, 0.3);
+    survey.sight(landHit.lat, landHit.lon, 0.3, ship.state);
 
     // Two cross-bearings on the same stretch of coast from well-separated positions fix it firmly
     const prior = chart.getState().bearingRays.filter((r) => r.islandId === 'real-coast' && typeof r.hitLat === 'number');
@@ -733,6 +790,7 @@ function handleMarkBearing({ island, landHit = null, bearingRad, bearingDeg, aut
     if (cross) {
       revealFog(fogGrid, landHit.lat, landHit.lon, 0.6);
       surveyAt(landHit.lat, landHit.lon, 0.6);
+      survey.sight(landHit.lat, landHit.lon, 0.6, ship.state);
       logbook.unlockPrinciple('triangulation');
     }
     if (!automated) {
@@ -842,7 +900,9 @@ function lunarContext() {
 const lunar = createLunarInstrument({
   sfx,
   onPlotLongitude(w) {
+    const drBefore = { lat: ship.state.drLat, lon: ship.state.drLon };
     ship.applyLongitudeFix(w.lonDeg);
+    noteFix(drBefore, false);
     chart.addPlottedFix(ship.state.drLat, w.lonDeg, `Lunar ${formatClock(getLocalSolarHours(gmtHours, ship.state.lon))}`);
     // The lunar also tells you how wrong the deck watch is: reset its Greenwich time
     if (!isChronometerUnlocked()) sandglassDriftHours = ((w.gmt - w.gmtTrue) % 24 + 24) % 24;
@@ -914,7 +974,9 @@ const sextant = createSextant({
 function applySightFix(sight, wasManual) {
   const localClock = formatClock(getLocalSolarHours(gmtHours, ship.state.lon));
   chart.addPlottedFix(sight.measuredLat, sight.measuredLon, localClock);
+  const drBefore = { lat: ship.state.drLat, lon: ship.state.drLon };
   ship.applyCelestialFix(sight.measuredLat, sight.measuredLon);
+  noteFix(drBefore, typeof sight.measuredLon === 'number');
   logbook.unlockPrinciple(sight.isStarSight ? 'pole-star' : 'meridian-altitude');
   if (!sight.hasChronometer && !sight.isStarSight) logbook.unlockPrinciple('running-latitude');
   updateProgressionUI();
@@ -938,7 +1000,7 @@ const islandSoundings = new Map();
 function castLeadLine(isAutomated = false) {
   const { fathoms, seabed, nearestIsland, nearestDist } = sampleDepthFathoms(ship.state.lat, ship.state.lon, earthTheater);
   if (!isAutomated) { sfx.playLeadSplash(); if (TUT_STEPS[tutStep]?.key === 'sound') tutFlag('sound'); }
-  chart.addSounding({ lat: ship.state.drLat, lon: ship.state.drLon, fathoms });
+  chart.addSounding({ lat: ship.state.drLat, lon: ship.state.drLon, fathoms, leg: survey.legInfo().g, legD: survey.legInfo().d });
   logbook.unlockPrinciple('lead-line');
   if (earthTheater.isActive()) {
     revealFog(fogGrid, ship.state.lat, ship.state.lon, 0.2);
@@ -1285,6 +1347,29 @@ function packFog(grid) {
 
 // Saves made before the map was extended to the poles (rows for 60° N to 58° S only)
 const LEGACY_FOG = { maxLat: 60, minLat: -58 };
+// The explored-sea grid of your own chart is mostly empty: store it as run lengths
+// ("cells off, cells on, cells off, ...") so saves stay small.
+function packRuns(grid) {
+  const runs = [];
+  let cur = 0, n = 0;
+  for (let i = 0; i < grid.length; i++) {
+    const v = grid[i] ? 1 : 0;
+    if (v === cur) n++;
+    else { runs.push(n); cur = v; n = 1; }
+  }
+  runs.push(n);
+  return `${grid.length}:${runs.join(',')}`;
+}
+function unpackRuns(str, grid) {
+  const [len, body] = String(str).split(':');
+  if (Number(len) !== grid.length || !body) return false;
+  grid.fill(0);
+  let i = 0, v = 0;
+  for (const r of body.split(',')) { const n = Number(r); if (v) grid.fill(1, i, i + n); i += n; v ^= 1; }
+  bumpFogVersion();
+  return true;
+}
+
 function unpackFog(str, grid) {
   const bin = atob(str);
   if (bin.length !== Math.ceil(grid.length / 8)) {
@@ -1329,6 +1414,11 @@ function loadPacificSave() {
     if (d.fog) unpackFog(d.fog, fogGrid);
     if (d.survey && voyage.surveyGrid) unpackFog(d.survey, voyage.surveyGrid);
     chart.loadState(d.chart);
+    // Your own survey (Dec 2026). Older saves charted coasts at their true spots: keep those.
+    if (!(d.surveyLog && survey.loadState(d.surveyLog) && d.chartFog && unpackRuns(d.chartFog, survey.getFog()))) {
+      survey.reset();
+      survey.migrateFromTruth(fogGrid);
+    }
     logbook.restoreUnlockedIds(d.principles);
     loadExtra(d);
   } catch { /* ignore */ }
@@ -1364,6 +1454,8 @@ function saveProgress() {
         rumors: [...voyage.rumorsFound],
         fog: packFog(fogGrid),
         survey: voyage.surveyGrid ? packFog(voyage.surveyGrid) : null,
+        chartFog: packRuns(survey.getFog()),
+        surveyLog: survey.getState(),
         chart: chart.getState(),
         principles: logbook.getUnlockedIds(),
         ...extraSave(),
@@ -2267,6 +2359,7 @@ function animate(now) {
   scene.fog.color.copy(lastSky.colors.horizon);
 
   revealFog(fogGrid, ship.state.lat, ship.state.lon, tier.fogRadiusDeg);
+  if (isPacific() && !voyage.pendingStart) survey.observe(ship.state, tier.fogRadiusDeg);
   nearbyUnchartedIsland = null;
   nearbyUnsoundedIsland = null;
 
@@ -2456,5 +2549,5 @@ window.addEventListener('resize', () => {
 
 requestAnimationFrame(animate);
 // Small hook for automated testing in a headless browser
-window.__meridian = { getSun: () => lastSky.sun, getAutoTask: () => autoTask, getWarpNow: () => timeWarp, ship, guns, chart, getCamYaw: () => camYaw, setCamYaw(v) { camYaw = v; gunCam = null; }, spyglass, getWarp: () => timeWarp, getTutStep: () => tutStep, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), getFogGrid: () => fogGrid, markFound(id) { const lf = LF().find((l) => l.id === id); if (lf) markLandfallFound(lf, "test"); }, setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
+window.__meridian = { survey, save: () => saveProgress(), testFix(lat, lon = null) { const b = { lat: ship.state.drLat, lon: ship.state.drLon }; ship.applyCelestialFix(lat, lon); chart.addPlottedFix(lat, lon, 'test'); noteFix(b, typeof lon === 'number'); }, setForceCompare(v) { forceCompare = !!v; chart.syncCompareBtn(); }, getSun: () => lastSky.sun, getAutoTask: () => autoTask, getWarpNow: () => timeWarp, ship, guns, chart, getCamYaw: () => camYaw, setCamYaw(v) { camYaw = v; gunCam = null; }, spyglass, getWarp: () => timeWarp, getTutStep: () => tutStep, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), getFogGrid: () => fogGrid, markFound(id) { const lf = LF().find((l) => l.id === id); if (lf) markLandfallFound(lf, "test"); }, setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
 window.__meridianReady = true;

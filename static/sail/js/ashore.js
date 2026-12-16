@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { METERS_PER_DEG, DEG2RAD } from './world.js?v=20261211b';
+import { METERS_PER_DEG, DEG2RAD } from './world.js?v=20261216a';
 
 // "Go Ashore": a camera that leaves the ship to look at the land nearby.
 // It works like the ship camera: it circles a point on the ground (the focus).

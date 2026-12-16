@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261211b';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261216a';
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;
@@ -58,7 +58,7 @@ function drawHorizontalDividers(ctx, x0, x1, y, onTarget) {
   ctx.restore();
 }
 
-export function createChart({ sfx, earthTheater = null, onManualPlotComplete, getVoyage = null }) {
+export function createChart({ sfx, earthTheater = null, onManualPlotComplete, getVoyage = null, survey = null, getCompareAllowed = null }) {
   const modal = document.getElementById('chart-modal');
   const canvas = document.getElementById('chart-canvas');
   const wrap = canvas.parentElement;
@@ -75,6 +75,25 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   const cursorCoordsEl = document.getElementById('chart-cursor-coords');
   const markBtn = document.getElementById('chart-mark-btn');
   const clearMarksBtn = document.getElementById('chart-clear-marks-btn');
+  const compareBtn = document.getElementById('chart-compare-btn');
+  const legendEl = document.getElementById('chart-legend');
+
+  // "Compare to Modern Map": the true coastline in red over your own survey. Only offered once a
+  // voyage is done, so it can't be used to find where you really are mid-voyage.
+  let showCompare = false;
+  const compareAllowed = () => !!(survey && survey.isActive() && getCompareAllowed && getCompareAllowed());
+  function syncCompareBtn() {
+    const ok = compareAllowed();
+    if (!ok) showCompare = false;
+    compareBtn.classList.toggle('hidden', !ok);
+    compareBtn.classList.toggle('on', showCompare);
+    compareBtn.textContent = showCompare ? 'Hide Modern Map' : 'Compare to Modern Map';
+  }
+  compareBtn.addEventListener('click', () => { showCompare = !showCompare; syncCompareBtn(); });
+
+  // Where your chart puts a landfall or rumoured island: where you THOUGHT you were when you saw
+  // it. Old saves (from before Dec 2026) have no such record and fall back to the true spot.
+  const chartedAt = (key, lat, lon) => (survey && survey.pointPos(key)) || { lat, lon };
 
   // Your own marks on the chart. The one you pick (the newest, or click one) gets the blue
   // arrow on the minimap, so you can steer for a rumour or any spot you choose.
@@ -174,6 +193,10 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   function open(shipState, sightForManualPlot = null) {
     openState = true;
     modal.classList.remove('hidden');
+    syncCompareBtn();
+    legendEl.textContent = survey && survey.isActive()
+      ? 'Coast is drawn where you thought you were when you saw it · Dark ink = charted after a fix · Faint ink = charted by guesswork (dead reckoning) · A new fix pulls your recent coast into place'
+      : 'Gold lines = positions from the Sun and stars · Blue lines = spyglass bearings · Numbers = depth in fathoms';
     resize();
     pendingSight = sightForManualPlot;
     plotStage = 'lat';
@@ -397,6 +420,19 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   return {
     isOpen: () => openState,
     open, close,
+    syncCompareBtn,
+    // A fix pulled this leg's survey into place: move the bearings and soundings drawn on it too
+    applyLegShift(shift) {
+      for (const list of [bearingRays, soundings]) {
+        for (const it of list) {
+          if (it.leg === undefined) continue;
+          const d = shift(it.leg, it.legD);
+          if (!d) continue;
+          if (list === bearingRays) { it.originLat += d[0]; it.originLon += d[1]; }
+          else { it.lat += d[0]; it.lon += d[1]; }
+        }
+      }
+    },
     clearAll() {
       plottedFixes.length = 0;
       bearingRays.length = 0;
@@ -446,7 +482,8 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       m.fillStyle = '#d9ccb0';
       m.fillRect(0, 0, w, h);
       const useRealEarth = earthTheater && earthTheater.isActive();
-      if (useRealEarth) {
+      const surveying = useRealEarth && survey && survey.isActive();
+      if (useRealEarth && !surveying) {
         const man = earthTheater.getManifest();
         const coastImg = earthTheater.getCoastOverlayCanvas();
         if (man && coastImg) {
@@ -455,6 +492,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
         }
       }
       const { minLat, maxLat, minLon, maxLon } = THEATER;
+      if (surveying) fogGrid = survey.getFog();
       rebuildFogCanvas(fogGrid, useRealEarth);
       {
         const tl = P(maxLat, minLon), br = P(minLat, maxLon);
@@ -466,6 +504,8 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
         if (tl.y > 0) m.fillRect(0, 0, w, tl.y);
         if (br.y < h) m.fillRect(0, br.y, w, h - br.y);
       }
+      // Your survey: the coast as you charted it
+      if (surveying) survey.draw(m, P, k, w, h);
 
       // Only the two lines that matter at a glance: the Equator and the 180th meridian
       m.lineWidth = 1;
@@ -489,11 +529,13 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       if (voyage && voyage.active) {
         for (const r of voyage.rumors) {
           if (!r.found) continue;
-          const p = P(r.lat, r.lon);
+          const at = chartedAt(`rumor:${r.id}`, r.lat, r.lon);
+          const p = P(at.lat, at.lon);
           m.fillStyle = '#0f766e'; m.beginPath(); m.arc(p.x, p.y, 2.5, 0, Math.PI * 2); m.fill();
         }
         for (const lf of voyage.landfalls) {
-          const p = P(lf.lat, lf.lon);
+          const at = lf.found ? chartedAt(`lf:${lf.id}`, lf.lat, lf.lon) : lf;
+          const p = P(at.lat, at.lon);
           if (lf.id === voyage.nextId) nextLf = { lf, p };
           if (!lf.found) continue;
           m.fillStyle = '#7f1d1d'; m.beginPath(); m.arc(p.x, p.y, 3, 0, Math.PI * 2); m.fill();
@@ -603,7 +645,9 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
 
       // Draw Real NASA Coastline Overlay if a real-world theater is active!
       const useRealEarth = earthTheater && earthTheater.isActive();
-      if (useRealEarth) {
+      const surveying = useRealEarth && survey && survey.isActive();
+      if (surveying) fogGrid = survey.getFog();
+      if (useRealEarth && !surveying) {
         const m = earthTheater.getManifest();
         const coastImg = earthTheater.getCoastOverlayCanvas();
         if (m && coastImg) {
@@ -628,6 +672,11 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
         if (br.x < w) ctx.fillRect(br.x, 0, w - br.x, h);
         if (tl.y > 0) ctx.fillRect(Math.max(0, tl.x), 0, Math.min(w, br.x) - Math.max(0, tl.x), tl.y);
         if (br.y < h) ctx.fillRect(Math.max(0, tl.x), br.y, Math.min(w, br.x) - Math.max(0, tl.x), h - br.y);
+      }
+      // Your survey: the coast inked where you believed you were, then (after a voyage) the modern map
+      if (surveying) {
+        survey.draw(ctx, latLonToXY, pxPerDeg, w, h);
+        if (showCompare) survey.drawCompare(ctx, latLonToXY, pxPerDeg, w, h);
       }
 
       // Graticule + Solar Declination Parallel
@@ -774,7 +823,8 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
         }
         // Rumoured islands: a dotted circle at the vague reported spot until someone actually finds them
         for (const r of voyage.rumors) {
-          const p = latLonToXY(r.found ? r.lat : r.rumorLat, r.found ? r.lon : r.rumorLon);
+          const at = r.found ? chartedAt(`rumor:${r.id}`, r.lat, r.lon) : { lat: r.rumorLat, lon: r.rumorLon };
+          const p = latLonToXY(at.lat, at.lon);
           if (p.x < -200 || p.x > w + 60 || p.y < -60 || p.y > h + 60) continue;
           if (r.found) {
             ctx.fillStyle = '#0f766e';
@@ -793,7 +843,8 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
           }
         }
         for (const lf of voyage.landfalls) {
-          const p = latLonToXY(lf.lat, lf.lon);
+          const at = lf.found ? chartedAt(`lf:${lf.id}`, lf.lat, lf.lon) : lf;
+          const p = latLonToXY(at.lat, at.lon);
           if (p.x < -60 || p.x > w + 60 || p.y < -30 || p.y > h + 30) continue;
           const isNext = lf.id === voyage.nextId;
           if (lf.found) {
@@ -934,6 +985,15 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
             tipPt.x - 95, latPt.y + 25
           );
         }
+      }
+
+      if (surveying && showCompare) {
+        const text = 'RED = the modern coastline · your own survey is in green and brown ink';
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(text).width;
+        ctx.fillStyle = 'rgba(244, 236, 216, 0.92)'; ctx.fillRect(10, h - 34, tw + 16, 22);
+        ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 1.2; ctx.strokeRect(10, h - 34, tw + 16, 22);
+        ctx.fillStyle = '#991b1b'; ctx.fillText(text, 18, h - 19);
       }
 
       drawCompassRose(ctx, w - 58, h - 58, 34);

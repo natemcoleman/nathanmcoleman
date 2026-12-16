@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261211b" />
+  <link rel="stylesheet" href="css/game.css?v=20261216a" />
 </head>
 <body>
 
@@ -370,6 +370,7 @@
           <button id="chart-mark-btn" class="chip-btn" title="Place your own mark; the minimap's blue arrow points to it">Add Mark</button>
           <button id="chart-clear-marks-btn" class="chip-btn hidden">Clear Marks</button>
           <button id="chart-center-btn" class="chip-btn">Center Ship</button>
+          <button id="chart-compare-btn" class="chip-btn hidden" title="Lay the modern coastline (red) over your own survey to see how close you got">Compare to Modern Map</button>
           <button id="chart-save-btn" class="chip-btn" title="Download this chart as a picture to share">Save Image</button>
           <button id="chart-close-btn" class="btn-mini">CLOSE [Tab]</button>
         </div>
@@ -380,7 +381,7 @@
       </div>
       <div class="chart-canvas-wrap"><canvas id="chart-canvas"></canvas></div>
       <div id="chart-status-bar" class="chart-footer mono small">
-        <span>Gold lines = positions from the Sun and stars · Blue lines = spyglass bearings · Numbers = depth in fathoms</span>
+        <span id="chart-legend">Gold lines = positions from the Sun and stars · Blue lines = spyglass bearings · Numbers = depth in fathoms</span>
         <span id="chart-cursor-coords" class="text-gold">--</span>
       </div>
     </div>
@@ -500,7 +501,7 @@
     } else {
       const s = document.createElement('script');
       s.type = 'module';
-      s.src = 'js/main.js?v=20261211b';
+      s.src = 'js/main.js?v=20261216a';
       document.body.appendChild(s);
     }
   </script>
