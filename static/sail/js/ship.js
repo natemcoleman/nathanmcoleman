@@ -3,9 +3,9 @@ import {
   DEG2RAD, METERS_PER_DEG, SPEED_FACTOR, ISLANDS,
   latLonDeltaToMeters, getWindAt, getCurrentAt,
   loadKenneyModel, onModelsUpdatedListeners, progressContext,
-} from './world.js?v=20261216b';
-import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261216b';
-import { iceAt } from './ice.js?v=20261216b';
+} from './world.js?v=20261216c';
+import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261216c';
+import { iceAt } from './ice.js?v=20261216c';
 
 // `furl` is how much canvas is shown: 1 = fully set, small = rolled up tight under the yard.
 export const SAIL_STATES = [
@@ -428,7 +428,8 @@ export function createShip(scene, { sfx, earthTheater = null, onShoalContact }) 
         if (state.sailIdx === 2 && wind.knots > 19 && relAngle < 2.6) { sailEff *= 0.85; state.overpressed = true; }
       }
 
-      const targetKnots = wind.knots * SPEED_FACTOR * tier.speedMult * SAIL_STATES[state.sailIdx].mult * sailEff
+      // In a gale the crew shortens sail: past ~22 kt more wind doesn't make her faster (storms, Dec 2026)
+      const targetKnots = Math.min(wind.knots, 22) * SPEED_FACTOR * tier.speedMult * SAIL_STATES[state.sailIdx].mult * sailEff
         * (state.advanced ? state.crewEff : 1);
       // In advanced mode the ship carries her way longer, which is what lets her tack through the wind.
       state.speedKnots += (targetKnots - state.speedKnots) * Math.min(1, dtReal * (adv ? (targetKnots < state.speedKnots ? 0.35 : 0.9) : 2.5));

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, RAD2DEG } from './world.js?v=20261216b';
+import { DEG2RAD, RAD2DEG } from './world.js?v=20261216c';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -194,12 +194,14 @@ export function createSky(scene) {
   return {
     // Keep the dome, Sun, Moon and stars around a camera that has left the ship (Go Ashore).
     setCenter(x, z) { group.position.set(x, 0, z); },
-    update(latDeg, lonDeg, gmtHours, dayOfYear = 280) {
+    // overcast 0..1: a storm's cloud. Greys the sky and hides the Sun, Moon and stars.
+    update(latDeg, lonDeg, gmtHours, dayOfYear = 280, overcast = 0) {
       const sun = getSunState(latDeg, lonDeg, gmtHours, dayOfYear);
       const moon = getMoonState(latDeg, lonDeg, gmtHours, dayOfYear);
       sunMesh.position.copy(sun.dir).multiplyScalar(9800);
       moonMesh.position.copy(moon.dir).multiplyScalar(9500);
-      moonMesh.visible = moon.altDeg > -3;
+      moonMesh.visible = moon.altDeg > -3 && overcast < 0.5;
+      sunMesh.visible = overcast < 0.5;
       moonUniforms.uSunDir.value.copy(sun.dir);
       sunLight.position.copy(sun.dir).multiplyScalar(500);
 
@@ -212,14 +214,23 @@ export function createSky(scene) {
       colors.waterDeep.setHex(0x030c18).lerp(new THREE.Color(0x072844), day);
       colors.waterShallow.setHex(0x071a2d).lerp(new THREE.Color(0x155b82), day);
 
+      if (overcast > 0) {
+        const grey = new THREE.Color(0x3a4048).lerp(new THREE.Color(0x0a0c10), 1 - day);
+        const k = Math.min(1, overcast * 1.2);
+        colors.zenith.lerp(grey, k);
+        colors.horizon.lerp(grey.clone().multiplyScalar(1.25), k);
+        colors.sun.lerp(new THREE.Color(0x8a9099), k);
+        colors.waterDeep.lerp(new THREE.Color(0x0b1418), k * 0.8);
+        colors.waterShallow.lerp(new THREE.Color(0x1c2a30), k * 0.8);
+      }
       domeUniforms.uZenith.value.copy(colors.zenith);
       domeUniforms.uHorizon.value.copy(colors.horizon);
       sunLight.color.copy(colors.sun);
-      sunLight.intensity = 0.25 + day * 2.2;
-      hemiLight.intensity = 0.4 + day * 0.7;
+      sunLight.intensity = (0.25 + day * 2.2) * (1 - overcast * 0.75);
+      hemiLight.intensity = (0.4 + day * 0.7) * (1 - overcast * 0.3);
 
       moonUniforms.uDay.value = day;
-      starMat.opacity = THREE.MathUtils.clamp(1.0 - day * 1.4, 0, 0.95);
+      starMat.opacity = THREE.MathUtils.clamp(1.0 - day * 1.4, 0, 0.95) * (overcast >= 0.5 ? 0 : 1);
       if (starMat.opacity > 0.02) {
         const arr = starGeo.attributes.position.array;
         for (let i = 0; i < starsData.length; i++) {

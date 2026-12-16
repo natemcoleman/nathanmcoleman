@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261216b';
+import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261216c';
 
 // World scale. The tutorial keeps its compact scale (3,180 game metres per degree of latitude).
 // The real-world voyages use 13,320 m/°: with the game clock (1 game hour = 120 simulated
@@ -87,7 +87,21 @@ export function latLonDeltaToMeters(lat, lon, refLat, refLon) {
   return { dx, dz };
 }
 
+// A storm (js/storms.js) adds its own gale on top of the ordinary winds and currents
+let stormField = null;
+export function setStormField(fn) { stormField = fn; }
+
 export function getWindAt(lat, lon, gmtHours) {
+  const base = baseWindAt(lat, lon, gmtHours);
+  const f = stormField && stormField(lat, lon);
+  if (!f || f.s <= 0) return base;
+  // Blend the direction toward the gale's and add its strength
+  const x = Math.sin(base.dirTo) * (1 - f.s) + Math.sin(f.dirTo) * f.s;
+  const y = Math.cos(base.dirTo) * (1 - f.s) + Math.cos(f.dirTo) * f.s;
+  return { dirTo: (Math.atan2(x, y) + Math.PI * 2) % (Math.PI * 2), knots: base.knots + f.s * f.knots };
+}
+
+function baseWindAt(lat, lon, gmtHours) {
   if (progressContext.mode === 'pacific') return getPacificWind(lat, lon, gmtHours);
   const shift = Math.sin(gmtHours * 0.18) * 0.25;
   const dirTo = (130 * DEG2RAD) + shift + (lat + 34) * 0.03;
@@ -96,6 +110,14 @@ export function getWindAt(lat, lon, gmtHours) {
 }
 
 export function getCurrentAt(lat, lon) {
+  const base = baseCurrentAt(lat, lon);
+  const f = stormField && stormField(lat, lon);
+  if (!f || f.s <= 0) return base;
+  // The gale drives the ship (and the sea) bodily downwind: invisible to dead reckoning
+  return { uEast: base.uEast + Math.sin(f.dirTo) * f.setKnots * f.s, vNorth: base.vNorth + Math.cos(f.dirTo) * f.setKnots * f.s };
+}
+
+function baseCurrentAt(lat, lon) {
   if (progressContext.mode === 'pacific') return getPacificCurrent(lat, lon);
   const uEast = (0.72 + 0.58 * Math.sin((lat + 35) * 0.45)) * 1.35;
   const vNorth = (0.78 * Math.cos((lon - 170) * 0.35) - 0.15) * 1.35;

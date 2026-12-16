@@ -12,7 +12,7 @@
 //
 // Ink shows confidence: coast charted soon after a fix is dark, coast charted on a long run of
 // dead reckoning is faint. Faint ink always goes under dark ink where they overlap.
-import { THEATER, revealFog } from './world.js?v=20261216b';
+import { THEATER, revealFog } from './world.js?v=20261216c';
 
 const PPD = 20;          // survey pixels per degree (the chart's land layer is 20 px/°)
 const TILE_DEG = 10;
@@ -228,10 +228,11 @@ export function createSurvey({ earthTheater }) {
 
     // Called every frame with the ship and the lookout's range: inks what the lookout can see
     observe(st, r) {
-      if (!active()) return;
-      ensureFog();
+      // Distance sailed on this leg is kept everywhere (the tutorial's island uses it too)
       if (lastDR) legDist += Math.hypot(st.drLat - lastDR.lat, (st.drLon - lastDR.lon) * cosd(st.drLat));
       lastDR = { lat: st.drLat, lon: st.drLon };
+      if (!active()) return;
+      ensureFog();
       revealFog(fog, st.drLat, st.drLon, r);
       const ol = st.drLat - st.lat, on = st.drLon - st.lon, lvl = confidenceLevel(st.drUncertaintyDeg);
       const ref = lastStamp || lastProbe;
@@ -270,17 +271,26 @@ export function createSurvey({ earthTheater }) {
     },
     pointPos(key) {
       const p = points.get(key);
-      return p ? { lat: p.tl + p.ol, lon: p.tn + p.on, u: p.u } : null;
+      return p ? { lat: p.tl + p.ol, lon: p.tn + p.on, u: p.u, fixed: !!p.fixed } : null;
     },
+    removePoint(key) { points.delete(key); },
     // Where your chart puts a true spot you can see right now (for a sounding or a bearing)
     believedNow(lat, lon, st) { return { lat: lat + st.drLat - st.lat, lon: lon + st.drLon - st.lon }; },
 
     // A fix moved your believed position by (dLat, dLon). Spread that correction along the leg
     // since your last fix. Returns shift(g, d) for other things drawn on the chart this leg.
     fix(dLat, dLon, newUnc, full = true) {
-      const g = leg, L = Math.max(legDist, 1e-6);
-      const frac = (d) => Math.min(1, Math.max(0, d / L));
+      const g = leg, L = legDist;
+      // (no distance sailed since the last fix: the whole error belongs to now)
+      const frac = (d) => (L < 1e-3 ? 1 : Math.min(1, Math.max(0, d / L)));
       const shift = (gg, d) => (gg === g ? [dLat * frac(d), dLon * frac(d)] : null);
+      for (const p of points.values()) {
+        if (p.g !== g) continue;
+        const k = frac(p.d);
+        p.ol += dLat * k; p.on += dLon * k;
+        p.u = full ? Math.min(p.u, Math.max(newUnc, 0.12)) : p.u;
+        p.fixed = true;
+      }
       if (active() && (Math.abs(dLat) > 1e-5 || Math.abs(dLon) > 1e-5 || full)) {
         const f = ensureFog();
         for (const s of stamps) {
@@ -291,12 +301,6 @@ export function createSurvey({ earthTheater }) {
           s.u = full ? Math.min(s.u, Math.max(newUnc, 0.12)) : Math.min(s.u, Math.max(newUnc, s.u * 0.75));
           markTilesOf(s);
           revealFog(f, s.tl + s.ol, s.tn + s.on, s.r);
-        }
-        for (const p of points.values()) {
-          if (p.g !== g) continue;
-          const k = frac(p.d);
-          p.ol += dLat * k; p.on += dLon * k;
-          p.u = full ? Math.min(p.u, Math.max(newUnc, 0.12)) : p.u;
         }
       }
       leg++; legDist = 0; lastDR = null; lastStamp = null; lastProbe = null;

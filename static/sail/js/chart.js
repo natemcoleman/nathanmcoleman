@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261216b';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261216c';
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;
@@ -870,6 +870,24 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
             ctx.closePath(); ctx.fill(); ctx.stroke();
             ctx.fillStyle = '#1f1a12'; ctx.font = '700 12px Inter, sans-serif';
             ctx.fillText(isl.name, p.x + rPx + 6, p.y + 4);
+          } else if (survey && survey.pointPos(`isl:${isl.id}`)) {
+            // Sighted but not yet charted: drawn faintly where your reckoning puts it
+            const at = survey.pointPos(`isl:${isl.id}`);
+            const q = latLonToXY(at.lat, at.lon);
+            const rPx = Math.max(8, pxPerDeg * 0.16);
+            ctx.fillStyle = at.fixed ? 'rgba(123, 140, 96, 0.85)' : 'rgba(123, 140, 96, 0.35)';
+            ctx.strokeStyle = at.fixed ? '#2c2419' : 'rgba(44, 36, 25, 0.45)';
+            ctx.lineWidth = 2; ctx.setLineDash(at.fixed ? [] : [4, 3]);
+            ctx.beginPath();
+            for (let i = 0; i < 10; i++) {
+              const a = (i / 10) * Math.PI * 2;
+              const wobble = 1 + Math.sin(a * 3 + isl.lon) * 0.22;
+              const vx = q.x + Math.cos(a) * rPx * wobble, vy = q.y + Math.sin(a) * rPx * wobble;
+              if (i === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
+            }
+            ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillStyle = '#1f1a12'; ctx.font = 'italic 700 12px Inter, sans-serif';
+            ctx.fillText(at.fixed ? `${isl.name} (moved into place by your fix)` : `${isl.name} (where you reckon it is)`, q.x + rPx + 6, q.y + 4);
           } else {
             const approx = latLonToXY(isl.lat, isl.lon - 0.5);
             ctx.fillStyle = 'rgba(71, 56, 38, 0.72)';
