@@ -758,8 +758,8 @@ function handleMarkBearing({ island, landHit = null, bearingRad, bearingDeg, aut
     // Real-world coast: the ray is drawn from where you THINK you are (DR), but the coastline
     // you sighted is real, so it is inked at the true hit point.
     if (!landHit) return;
-    // The autopilot's surveyors fix the ship's position off the coast before laying each bearing
-    if (automated) applyCoastalFix();
+    // Follow Coast's bearings are inked from where you think you are, like any other: the
+    // autopilot no longer fixes your position, so your survey drifts until YOU take a fix (Nathan, Dec 2026)
     const ray = {
       islandId: 'real-coast',
       leg: survey.legInfo().g,
@@ -786,7 +786,7 @@ function handleMarkBearing({ island, landHit = null, bearingRad, bearingDeg, aut
       return Math.hypot(d.dx, d.dz) < 0.3 * METERS_PER_DEG && angle > 12 * DEG2RAD;
     });
     chart.addBearingRay(ray);
-    if (cross) applyCoastalFix();
+    if (cross && !automated) applyCoastalFix();
     if (cross) {
       revealFog(fogGrid, landHit.lat, landHit.lon, 0.6);
       surveyAt(landHit.lat, landHit.lon, 0.6);
@@ -1046,7 +1046,7 @@ const autoPill = document.getElementById('autosurvey-pill');
 const autoText = document.getElementById('autosurvey-text');
 
 // Autopilot tasks. Fictional islands: orbit the island. Real coasts: a running survey that keeps
-// the land ~700 m (about 0.2°) off the port beam and follows it around, like Cook's coastal surveys.
+// the land ~1.5 km off the port beam and follows its general line, like Cook's coastal surveys.
 // side: -1 keeps the land on your left (port), +1 on your right (starboard).
 function startAutoTask(mode, island = null, side = -1) {
   const coast = !island;
@@ -1116,19 +1116,68 @@ function rayToCoast(lat, lon, brg, maxM, stepM, startM, skipIslets) {
   return null;
 }
 
+// Follow Coast used to steer off a single ray abeam, so it swerved round every little crag and
+// was hard to follow (Nathan, Dec 2026). Now it looks at the coast along a stretch of ~4 km
+// (five beam rays from points behind and ahead of the ship), steers parallel to the line through
+// them, and eases in or out to hold its distance. Crags smaller than that stretch average out.
+function coastLine(targetDist, side, skip) {
+  const st = ship.state;
+  const cosLat = Math.cos(st.lat * DEG2RAD);
+  const h = st.heading;
+  const pts = [];
+  for (let k = -1; k <= 3; k++) {
+    const along = k * 900;
+    const la = st.lat + (Math.cos(h) * along) / METERS_PER_DEG;
+    const lo = st.lon + (Math.sin(h) * along) / (METERS_PER_DEG * cosLat);
+    const brg = h + side * Math.PI / 2;
+    const d = rayToCoast(la, lo, brg, targetDist * 3, 60, 30, skip);
+    if (d === null) continue;
+    // in metres, ship-centred: x east, y north
+    pts.push({ x: Math.sin(h) * along + Math.sin(brg) * d, y: Math.cos(h) * along + Math.cos(brg) * d, d, k });
+  }
+  if (pts.length < 2) return null;
+  // Least-squares direction of the coast, pointed the way the ship is going
+  const mx = pts.reduce((a, p) => a + p.x, 0) / pts.length, my = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+  let sxx = 0, syy = 0, sxy = 0;
+  for (const p of pts) { sxx += (p.x - mx) ** 2; syy += (p.y - my) ** 2; sxy += (p.x - mx) * (p.y - my); }
+  let dir = 0.5 * Math.atan2(2 * sxy, sxx - syy); // angle from +x (east)
+  let brgLine = Math.PI / 2 - dir;                 // as a compass bearing
+  if (Math.cos(brgLine - h) < 0) brgLine += Math.PI;
+  const ds = pts.map((p) => p.d).sort((a, b) => a - b);
+  const dist = ds[Math.floor(ds.length / 2)];
+  return { brg: brgLine, dist };
+}
+
 function coastFollowSteer(targetDist, side = -1) {
   const { lat, lon, heading } = ship.state;
   // If you started beside a small island, follow that island round as before
   const skip = !!(autoTask && autoTask.skipIslets);
   const ray = (rel, max, skipIt = skip) => rayToCoast(lat, lon, heading + rel, max, 50, 30, skipIt);
-  const ahead = ray(0, targetDist * 1.2, false);
-  if (ahead !== null && ahead < targetDist * 1.1) return -side;
-  const portFwd = ray(side * 0.7, targetDist * 2);
-  if (portFwd !== null && portFwd < targetDist * 0.8) return -side * 0.8;
+  // Safety first: land close ahead or close on the bow
+  const ahead = ray(0, targetDist * 1.1, false);
+  if (ahead !== null && ahead < targetDist * 0.9) return -side;
+  const portFwd = ray(side * 0.6, targetDist * 1.2, false);
+  if (portFwd !== null && portFwd < targetDist * 0.55) return -side * 0.7;
+  // The coast's general line, re-read every ~250 m sailed (this runs every physics step)
+  if (autoTask) {
+    const c = autoTask.line;
+    if (!c || Math.abs(autoTask.traveled - c.at) > 250 || autoTask.simTime - c.t > 30) {
+      autoTask.line = { at: autoTask.traveled, t: autoTask.simTime, v: coastLine(targetDist, side, skip) };
+    }
+  }
+  const line = autoTask ? autoTask.line.v : coastLine(targetDist, side, skip);
+  if (line) {
+    if (autoTask) { autoTask.acquire = null; autoTask.lastCoastSeen = autoTask.simTime; }
+    // Parallel to the coast, angled in (too far off) or out (too close) by up to ~25°
+    const err = THREE.MathUtils.clamp((line.dist - targetDist) / targetDist, -1, 1);
+    const want = line.brg + side * err * 0.45;
+    const diff = Math.atan2(Math.sin(want - heading), Math.cos(want - heading));
+    return THREE.MathUtils.clamp(diff * 1.2, -0.8, 0.8);
+  }
   const port = ray(side * Math.PI / 2, targetDist * 3);
   if (port !== null) {
     if (autoTask) { autoTask.acquire = null; autoTask.lastCoastSeen = autoTask.simTime; }
-    return THREE.MathUtils.clamp(side * (port - targetDist) / (targetDist * 0.8), -1, 1) * 0.9;
+    return THREE.MathUtils.clamp(side * (port - targetDist) / (targetDist * 0.8), -1, 1) * 0.6;
   }
   if (portFwd !== null) return -side * 0.15;
 
@@ -1202,7 +1251,8 @@ function autoSteerFn() {
   if (!autoTask) return null;
   if (autoTask.mode === 'flee') return fleeSteer;
   if (autoTask.coast) {
-    const d = autoTask.mode === 'survey' ? 700 : 450;
+    // Stand well off (Nathan, Dec 2026: 700 m hugged every crag)
+    const d = autoTask.mode === 'survey' ? 1500 : 900;
     return () => coastFollowSteer(d, autoTask.side ?? -1);
   }
   const orbitR = autoTask.mode === 'survey' ? autoTask.island.radius * 2.4 : autoTask.island.radius * 1.65;
@@ -1234,7 +1284,6 @@ function tickAutoTask(dtSim) {
           handleMarkBearing({ island: null, landHit: hit, bearingRad, bearingDeg: Math.round(bearingRad * RAD2DEG) % 360, automated: true });
         }
       } else {
-        applyCoastalFix();
         castLeadLine(true);
       }
       if (!autoTask) return;
@@ -2549,5 +2598,5 @@ window.addEventListener('resize', () => {
 
 requestAnimationFrame(animate);
 // Small hook for automated testing in a headless browser
-window.__meridian = { survey, save: () => saveProgress(), testFix(lat, lon = null) { const b = { lat: ship.state.drLat, lon: ship.state.drLon }; ship.applyCelestialFix(lat, lon); chart.addPlottedFix(lat, lon, 'test'); noteFix(b, typeof lon === 'number'); }, setForceCompare(v) { forceCompare = !!v; chart.syncCompareBtn(); }, getSun: () => lastSky.sun, getAutoTask: () => autoTask, getWarpNow: () => timeWarp, ship, guns, chart, getCamYaw: () => camYaw, setCamYaw(v) { camYaw = v; gunCam = null; }, spyglass, getWarp: () => timeWarp, getTutStep: () => tutStep, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), getFogGrid: () => fogGrid, markFound(id) { const lf = LF().find((l) => l.id === id); if (lf) markLandfallFound(lf, "test"); }, setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
+window.__meridian = { survey, followCoast(side = -1) { startAutoTask("survey", null, side); }, getTrack: () => ship.state.drTrack, save: () => saveProgress(), testFix(lat, lon = null) { const b = { lat: ship.state.drLat, lon: ship.state.drLon }; ship.applyCelestialFix(lat, lon); chart.addPlottedFix(lat, lon, 'test'); noteFix(b, typeof lon === 'number'); }, setForceCompare(v) { forceCompare = !!v; chart.syncCompareBtn(); }, getSun: () => lastSky.sun, getAutoTask: () => autoTask, getWarpNow: () => timeWarp, ship, guns, chart, getCamYaw: () => camYaw, setCamYaw(v) { camYaw = v; gunCam = null; }, spyglass, getWarp: () => timeWarp, getTutStep: () => tutStep, expedition, earthTheater, realSettlements, getTime: () => ({ gmtHours, dayOfYear }), getFogGrid: () => fogGrid, markFound(id) { const lf = LF().find((l) => l.id === id); if (lf) markLandfallFound(lf, "test"); }, setTime(g, d) { gmtHours = g; if (d) dayOfYear = d; } };
 window.__meridianReady = true;
