@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion, wrapLon180 } from './world.js?v=20261216e';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion, wrapLon180 } from './world.js?v=20261216f';
 
 // On the round-the-world map every longitude difference is taken the short way round, so
 // anything within 180° of the chart's centre is drawn there, whichever side of the seam it is on.
@@ -89,7 +89,7 @@ function drawHorizontalDividers(ctx, x0, x1, y, onTarget) {
   ctx.restore();
 }
 
-export function createChart({ sfx, earthTheater = null, onManualPlotComplete, getVoyage = null, survey = null, getCompareAllowed = null }) {
+export function createChart({ sfx, earthTheater = null, onManualPlotComplete, getVoyage = null, survey = null, getCompareAllowed = null, onChartEdited = null }) {
   const modal = document.getElementById('chart-modal');
   const canvas = document.getElementById('chart-canvas');
   const wrap = canvas.parentElement;
@@ -118,9 +118,47 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     if (!ok) showCompare = false;
     compareBtn.classList.toggle('hidden', !ok);
     compareBtn.classList.toggle('on', showCompare);
-    compareBtn.textContent = showCompare ? 'Hide Modern Map' : 'Compare to Modern Map';
+    const free = !!getVoyage?.()?.free;
+    compareBtn.textContent = showCompare ? 'Hide Modern Map' : free ? 'Show Modern Map' : 'Compare to Modern Map';
+    syncEraserBtn();
   }
   compareBtn.addEventListener('click', () => { showCompare = !showCompare; syncCompareBtn(); });
+
+  // The Eraser: rub out your own coastline (the green survey ink) by dragging over it. Coast you
+  // sail past again afterwards is charted again. Real maps only; works in every voyage.
+  const eraserBtn = document.getElementById('chart-eraser-btn');
+  const ERASER_PX = 16;      // radius on screen
+  let eraserMode = false;
+  let erasing = false;
+  let lastErase = null;
+  function syncEraserBtn() {
+    const ok = !!(survey && survey.isActive());
+    if (!ok) eraserMode = false;
+    eraserBtn.classList.toggle('hidden', !ok);
+    eraserBtn.classList.toggle('on', eraserMode);
+    eraserBtn.textContent = eraserMode ? 'Eraser: ON (drag over your coast)' : 'Eraser';
+    wrap.classList.toggle('erasing', eraserMode);
+  }
+  function setEraserMode(on) {
+    eraserMode = on;
+    if (on && markMode) setMarkMode(false);
+    syncEraserBtn();
+  }
+  eraserBtn.addEventListener('click', () => setEraserMode(!eraserMode));
+  function eraseAt(x, y) {
+    const { lat, lon } = xyToLatLon(x, y);
+    const r = ERASER_PX / pxPerDeg;
+    // Fill in along the stroke so a quick drag leaves no gaps
+    if (lastErase) {
+      const n = Math.ceil(Math.hypot(x - lastErase.x, y - lastErase.y) / (ERASER_PX * 0.5));
+      for (let i = 1; i < n; i++) {
+        const q = xyToLatLon(lastErase.x + (x - lastErase.x) * i / n, lastErase.y + (y - lastErase.y) * i / n);
+        survey.erase(q.lat, q.lon, r);
+      }
+    }
+    survey.erase(lat, lon, r);
+    lastErase = { x, y };
+  }
 
   // Where your chart puts a landfall or rumoured island: where you THOUGHT you were when you saw
   // it. Old saves (from before Dec 2026) have no such record and fall back to the true spot.
@@ -202,6 +240,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   let downPtr = null;
   function setMarkMode(on) {
     markMode = on;
+    if (on && eraserMode) setEraserMode(false);
     markBtn.classList.toggle('on', on);
     markBtn.textContent = on ? 'Click the chart to place it…' : 'Add Mark';
     wrap.classList.toggle('marking', on);
@@ -221,6 +260,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   let lastPtr = { x: 0, y: 0 };
   let hoverLat = null;
   let hoverLon = null;
+  let hoverXY = null;
 
   let pendingSight = null;
   let plotStage = 'lat';
@@ -297,7 +337,9 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     openState = true;
     modal.classList.remove('hidden');
     syncCompareBtn();
-    legendEl.textContent = survey && survey.isActive()
+    legendEl.textContent = survey && survey.isActive() && getVoyage?.()?.free
+      ? 'Dotted = rumours (point at a label to read it) · Green = your own survey, drawn where you thought you were: dark after a fix, faint by guesswork · Eraser rubs it out'
+      : survey && survey.isActive()
       ? 'Brown lines = charts from earlier voyages (may be wrong) · Dotted = rumours (point at a label to read it) · Green = your own survey, drawn where you thought you were: dark after a fix, faint by guesswork'
       : 'Gold lines = positions from the Sun and stars · Blue lines = spyglass bearings · Numbers = depth in fathoms';
     resize();
@@ -358,6 +400,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
 
   function close() {
     if (markMode) setMarkMode(false);
+    if (eraserMode) setEraserMode(false);
     openState = false;
     pendingSight = null;
     wrap.classList.remove('plotting');
@@ -387,6 +430,15 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left, y = e.clientY - rect.top;
     downPtr = { x, y };
+
+    if (eraserMode && !pendingSight) {
+      erasing = true;
+      lastErase = null;
+      downPtr = null;
+      eraseAt(x, y);
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
 
     if (markMode && !pendingSight) {
       const { lat, lon } = xyToLatLon(x, y);
@@ -470,6 +522,8 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     hoverLon = lon;
     if (pendingSight && plotStage === 'lat') plotTargetEl.textContent = latPlotHint(lat);
     cursorCoordsEl.textContent = `${formatLat(lat)} · ${formatLon(lon)}`;
+    hoverXY = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    if (erasing) { eraseAt(hoverXY.x, hoverXY.y); return; }
     if (dragging) {
       camLon -= (e.clientX - lastPtr.x) / pxPerDeg;
       camLat += (e.clientY - lastPtr.y) / pxPerDeg;
@@ -478,8 +532,10 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     }
   });
 
+  canvas.addEventListener('pointerleave', () => { hoverXY = null; });
   canvas.addEventListener('pointerup', (e) => {
     dragging = false;
+    if (erasing) { erasing = false; lastErase = null; onChartEdited?.(); return; }
     // A click (not a drag) on one of your marks makes the minimap point to it; click it again to stop
     if (!downPtr || pendingSight) return;
     const rect = canvas.getBoundingClientRect();
@@ -489,7 +545,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
     if (hit) targetMark = targetMark === hit.n ? null : hit.n;
     downPtr = null;
   });
-  canvas.addEventListener('pointercancel', () => { dragging = false; });
+  canvas.addEventListener('pointercancel', () => { dragging = false; erasing = false; lastErase = null; });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     pxPerDeg = Math.max(minZoom(), Math.min(180, pxPerDeg * (e.deltaY > 0 ? 0.9 : 1.12)));
@@ -1113,6 +1169,14 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       }
 
       drawPeriodNote(ctx, w, h);
+      // The eraser's circle under the pointer
+      if (eraserMode && hoverXY) {
+        ctx.save();
+        ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+        ctx.fillStyle = 'rgba(255, 250, 235, 0.35)';
+        ctx.beginPath(); ctx.arc(hoverXY.x, hoverXY.y, ERASER_PX, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
 
       if (surveying && showCompare) {
         const text = 'RED = the modern coastline · your own survey is in green and brown ink';

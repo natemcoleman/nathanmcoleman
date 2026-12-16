@@ -12,7 +12,7 @@
 //
 // Ink shows confidence: coast charted soon after a fix is dark, coast charted on a long run of
 // dead reckoning is faint. Faint ink always goes under dark ink where they overlap.
-import { THEATER, revealFog, lonInMap, wrapLon180 } from './world.js?v=20261216e';
+import { THEATER, revealFog, lonInMap, wrapLon180 } from './world.js?v=20261216f';
 
 // Round-the-world map: stamps, tiles and the land picture all live in the map's own span of
 // longitude (lonInMap); a stamp at the seam is inked into the tiles at both ends.
@@ -28,6 +28,9 @@ export function confidenceLevel(u) { return u < 0.25 ? 0 : u < 0.7 ? 1 : 2; }
 
 export function createSurvey({ earthTheater }) {
   let stamps = [];               // { tl, tn, ol, on, r, u, g, d }
+  // Rubbed out with the chart's Eraser: circles on the chart (where the ink is, not the true
+  // coast), each after the first n stamps, so coast you chart again afterwards shows again
+  let erasures = [];             // { la, lo, r, n }
   let points = new Map();        // key -> { tl, tn, ol, on, u, g, d } (landfalls, rumours)
   let leg = 0, legDist = 0;
   let lastDR = null;             // { lat, lon } for measuring distance sailed on this leg
@@ -130,6 +133,38 @@ export function createSurvey({ earthTheater }) {
     }
   }
 
+  function eraseRange(e) {
+    const { minLon, maxLat } = THEATER;
+    const bx = (lonInMap(e.lo) - minLon) * PPD, by = (maxLat - e.la) * PPD, R = e.r * PPD;
+    return { bx, by, R, i0: Math.floor((bx - R) / TILE_PX), i1: Math.floor((bx + R) / TILE_PX), j0: Math.floor((by - R) / TILE_PX), j1: Math.floor((by + R) / TILE_PX) };
+  }
+  function applyErase(e, onlyKeys = null) {
+    const { bx, by, R, i0, i1, j0, j1 } = eraseRange(e);
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const k = tileKey(i, j);
+        if (onlyKeys && !onlyKeys.has(k)) continue;
+        const t = tiles.get(k);
+        if (!t) continue;
+        const tc = t.getContext('2d');
+        tc.globalCompositeOperation = 'destination-out';
+        tc.beginPath(); tc.arc(bx - i * TILE_PX, by - j * TILE_PX, R, 0, Math.PI * 2); tc.fill();
+        tc.globalCompositeOperation = 'source-over';
+      }
+    }
+  }
+  // Draw the stamps in order, with each erasure at its place among them
+  function replay(L, onlyKeys = null, stampHit = null) {
+    let e = 0;
+    const flush = (upTo) => { while (e < erasures.length && erasures[e].n <= upTo) applyErase(erasures[e++], onlyKeys); };
+    flush(0);
+    stamps.forEach((st, idx) => {
+      if (!stampHit || stampHit(st)) drawStamp(st, L.img, L.man, onlyKeys);
+      flush(idx + 1);
+    });
+    flush(Infinity);
+  }
+
   function landImage() {
     const img = earthTheater.getCoastOverlayCanvas();
     const man = earthTheater.getManifest();
@@ -143,18 +178,18 @@ export function createSurvey({ earthTheater }) {
     if (builtFrom !== L.img) { builtFrom = L.img; dirtyAll = true; }
     if (dirtyAll) {
       tiles.clear(); dirtyTiles.clear(); pending = [];
-      for (const s of stamps) drawStamp(s, L.img, L.man);
+      replay(L);
       dirtyAll = false;
       return true;
     }
     if (dirtyTiles.size) {
       for (const k of dirtyTiles) { const t = tiles.get(k); if (t) t.getContext('2d').clearRect(0, 0, TILE_PX, TILE_PX); }
-      for (const s of stamps) {
+      replay(L, dirtyTiles, (s) => {
         const { i0, i1, j0, j1 } = tileRangeOf(s);
         let hit = false;
         for (let j = j0; j <= j1 && !hit; j++) for (let i = i0; i <= i1 && !hit; i++) hit = dirtyTiles.has(tileKey(i, j));
-        if (hit) drawStamp(s, L.img, L.man, dirtyTiles);
-      }
+        return hit;
+      });
       dirtyTiles.clear();
       pending = [];
     }
@@ -230,7 +265,7 @@ export function createSurvey({ earthTheater }) {
     getFog: () => ensureFog(),
 
     reset() {
-      stamps = []; points = new Map(); leg = 0; legDist = 0;
+      stamps = []; erasures = []; points = new Map(); leg = 0; legDist = 0;
       lastDR = null; lastStamp = null; lastProbe = null;
       fog = null; ensureFog();
       dirtyAll = true; pending = [];
@@ -322,6 +357,17 @@ export function createSurvey({ earthTheater }) {
       return shift;
     },
 
+    // The chart's Eraser: rub out your own coast in a circle of radius r degrees around (lat, lon)
+    erase(lat, lon, r) {
+      if (!active()) return;
+      const last = erasures[erasures.length - 1];
+      if (last && last.n === stamps.length && last.r === r && Math.hypot(last.la - lat, wrapLon180(last.lo - lon)) < r * 0.25) return;
+      const e = { la: lat, lo: lon, r, n: stamps.length };
+      erasures.push(e);
+      if (!dirtyAll && sync()) applyErase(e);
+    },
+    eraseCount: () => erasures.length,
+
     draw(ctx, toXY, pxPerDeg, w, h) {
       if (!active() || !sync()) return;
       drawTiles(ctx, toXY, pxPerDeg, w, h, (i, j) => tiles.get(`${i},${j}`), [...tiles.values()].map((t) => [t._i, t._j]));
@@ -361,7 +407,9 @@ export function createSurvey({ earthTheater }) {
       for (const s of stamps) flat.push(R(s.tl), R(s.tn), R(s.ol), R(s.on), R(s.r), R(s.u), s.g, R(s.d));
       const pts = {};
       for (const [k, p] of points) pts[k] = [R(p.tl), R(p.tn), R(p.ol), R(p.on), R(p.u), p.g, R(p.d)];
-      return { v: 1, leg, legDist: R(legDist), s: flat, p: pts };
+      const ers = [];
+      for (const e of erasures) ers.push(R(e.la), R(e.lo), R(e.r), e.n);
+      return { v: 1, leg, legDist: R(legDist), s: flat, p: pts, e: ers };
     },
     loadState(d) {
       if (!d || d.v !== 1) return false;
@@ -370,6 +418,9 @@ export function createSurvey({ earthTheater }) {
         const a = d.s;
         stamps.push({ tl: a[i], tn: a[i + 1], ol: a[i + 2], on: a[i + 3], r: a[i + 4], u: a[i + 5], g: a[i + 6], d: a[i + 7] });
       }
+      erasures = [];
+      const E = Array.isArray(d.e) ? d.e : [];
+      for (let i = 0; i + 4 <= E.length; i += 4) erasures.push({ la: E[i], lo: E[i + 1], r: E[i + 2], n: E[i + 3] });
       points = new Map();
       for (const [k, a] of Object.entries(d.p || {})) points.set(k, { tl: a[0], tn: a[1], ol: a[2], on: a[3], u: a[4], g: a[5], d: a[6] });
       leg = d.leg ?? 0; legDist = d.legDist ?? 0;

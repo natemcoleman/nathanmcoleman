@@ -3,9 +3,9 @@ import {
   DEG2RAD, METERS_PER_DEG, SPEED_FACTOR, ISLANDS,
   latLonDeltaToMeters, getWindAt, getCurrentAt,
   loadKenneyModel, onModelsUpdatedListeners, progressContext,
-} from './world.js?v=20261216e';
-import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261216e';
-import { iceAt } from './ice.js?v=20261216e';
+} from './world.js?v=20261216f';
+import { sampleWaveHeight, sampleWaveSlope } from './ocean.js?v=20261216f';
+import { iceAt } from './ice.js?v=20261216f';
 
 // `furl` is how much canvas is shown: 1 = fully set, small = rolled up tight under the yard.
 export const SAIL_STATES = [
@@ -41,7 +41,7 @@ export const SHIP_TIERS = [
     spyglassRange: 14500,
     unlockText: 'Chart 2 islands (1 new landfall) · Cook: yours from the start · other voyages: make 3 landfalls',
     isUnlocked: (islands) => (progressContext.mode === 'pacific'
-      ? progressContext.missionId === 'cook' || progressContext.landfallsFound >= 3
+      ? progressContext.missionId === 'cook' || progressContext.missionId === 'free' || progressContext.landfallsFound >= 3
       : islands.filter((i) => i.charted).length >= 2),
     desc: 'Sturdy flat-floored bark modeled on HMS Endeavour. Carries more canvas on broad reaches and cuts sextant deck sway by 30%.',
   },
@@ -57,7 +57,7 @@ export const SHIP_TIERS = [
     spyglassRange: 18000,
     unlockText: 'Chart 3 islands & map 2 coastal reefs · Pacific: 7 landfalls & 2 coasts charted',
     isUnlocked: (islands) => (progressContext.mode === 'pacific'
-      ? progressContext.landfallsFound >= 7 && progressContext.regionsCharted >= 2
+      ? progressContext.missionId === 'free' || (progressContext.landfallsFound >= 7 && progressContext.regionsCharted >= 2)
       : (progressContext.tutorialTier || 0) >= 2
         || (islands.filter((i) => i.charted).length >= 3 && islands.filter((i) => i.reefsMapped).length >= 2)),
     desc: 'Full-rigged expedition ship modeled on HMS Resolution. High crow’s-nest lookout range, fast ocean passages, and 50% steadier deck.',

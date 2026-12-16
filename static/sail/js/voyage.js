@@ -708,7 +708,28 @@ export const SHACKLETON_REGIONS = [
   { id: 'south-georgia', name: 'South Georgia', minLat: -55.0, maxLat: -53.8, minLon: 321.5, maxLon: 324.5, need: 0.25 },
 ];
 
+// Free Sail: no orders and no landfalls. A blank chart with the rumoured islands on it, and the
+// modern map can be laid over it any time (Nate, Dec 2026). Starts off Plymouth, where Cook's
+// Endeavour sailed from in August 1768.
+export const FREE_THEATER = {
+  ...PACIFIC_MAP,
+  id: 'world-free',
+  missionId: 'free',
+  title: 'Free Sail',
+  startLat: 50.05, startLon: 355.75,
+  startHeading: 3.93, // ≈ 225°, southwest down the Channel
+  startDayOfYear: 238, // 26 August
+};
+
 export const MISSIONS = {
+  free: { id: 'free', free: true, theater: FREE_THEATER, landfalls: [], regions: [], label: 'FREE SAIL', saveKey: 'meridian_sail_free_v1',
+    startTier: 1,
+    introCard: {
+      tag: 'FREE SAIL',
+      title: 'The whole world, and no orders',
+      body: 'Sail wherever you like. Your chart starts blank: the coast appears as you see it. Dotted circles mark islands sailors have only heard rumours of. Press "Show Modern Map" on the chart any time to see today\'s coastline, and use the Eraser to rub out any of your own coast you want to chart again.',
+      goal: 'You are in the English Channel off Plymouth. Pick a rumour or a far coast and steer for it.',
+    } },
   cook: { id: 'cook', theater: PACIFIC_THEATER, landfalls: null, regions: null, label: "COOK'S VOYAGES", saveKey: 'meridian_sail_pacific_v2',
     startTier: 1,
     introCard: {

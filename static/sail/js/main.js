@@ -1,29 +1,29 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261216e';
+import { createSoundEngine } from './audio.js?v=20261216f';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
   progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, lonNear, lonInMap, METERS_PER_DEG, getWindAt, setStormField,
   setRealWorldScale,
-} from './world.js?v=20261216e';
-import { PACIFIC_MAP, MISSIONS, RUMORS, season } from './voyage.js?v=20261216e';
-import { createEarthTheater } from './earth_theater.js?v=20261216e';
-import { createOcean } from './ocean.js?v=20261216e';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261216e';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261216e';
-import { createSextant, formatClock } from './sextant.js?v=20261216e';
-import { createSpyglass } from './spyglass.js?v=20261216e';
-import { createChart } from './chart.js?v=20261216e';
-import { createLogbook } from './logbook.js?v=20261216e';
-import { createLunarInstrument } from './lunar.js?v=20261216e';
-import { createExpedition } from './expedition.js?v=20261216e';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261216e';
-import { createGunnery } from './guns.js?v=20261216e';
-import { createIce, iceAt } from './ice.js?v=20261216e';
-import { createAshore } from './ashore.js?v=20261216e';
-import { createSurvey } from './survey.js?v=20261216e';
-import { createStorms } from './storms.js?v=20261216e';
+} from './world.js?v=20261216f';
+import { PACIFIC_MAP, MISSIONS, RUMORS, season } from './voyage.js?v=20261216f';
+import { createEarthTheater } from './earth_theater.js?v=20261216f';
+import { createOcean } from './ocean.js?v=20261216f';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261216f';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261216f';
+import { createSextant, formatClock } from './sextant.js?v=20261216f';
+import { createSpyglass } from './spyglass.js?v=20261216f';
+import { createChart } from './chart.js?v=20261216f';
+import { createLogbook } from './logbook.js?v=20261216f';
+import { createLunarInstrument } from './lunar.js?v=20261216f';
+import { createExpedition } from './expedition.js?v=20261216f';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261216f';
+import { createGunnery } from './guns.js?v=20261216f';
+import { createIce, iceAt } from './ice.js?v=20261216f';
+import { createAshore } from './ashore.js?v=20261216f';
+import { createSurvey } from './survey.js?v=20261216f';
+import { createStorms } from './storms.js?v=20261216f';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -239,6 +239,7 @@ function getVoyageView() {
     active: true,
     nextId: next ? next.id : null,
     missionLabel: voyage.mission.label,
+    free: !!voyage.mission.free,
     landfalls: LF().map((l) => ({ ...l, found: voyage.found.has(l.id) })),
     rumors: RUMORS.map((r) => ({ ...r, found: voyage.rumorsFound.has(r.id) })),
     regions: REGIONS().map((r) => ({ ...r, charted: voyage.charted.has(r.id), pct: regionPercent(r) })),
@@ -355,6 +356,7 @@ function markRumorFound(r) {
   sfx.playShipBell(false);
   showToast(`Rumour confirmed: ${r.name} at ${formatLatLon(r.lat, r.lon)}! Logged in your Captain's Log.`);
   logbook.refreshCounts();
+  updateTutorial();
   saveProgress();
 }
 
@@ -400,7 +402,7 @@ function noteFix(before, full) {
 // "Compare to Modern Map" opens up once a voyage (or the whole mission) is done
 function compareAllowed() {
   if (!isPacific()) return false;
-  if (forceCompare) return true;
+  if (forceCompare || voyage.mission.free) return true; // Free Sail: the modern map any time
   const lfs = LF();
   if (!lfs.length || !nextLandfall()) return lfs.length > 0;
   const byVoyage = new Map();
@@ -616,7 +618,8 @@ function openMissionIntro(mission) {
   };
   document.getElementById('mi-tag').innerHTML = `<span class="dot-sage"></span>${card.tag}`;
   document.getElementById('mi-title').textContent = card.title;
-  document.getElementById('mi-body').textContent = `${card.body} Your chart starts with what was known then: brown coasts from earlier voyages (not always in the right place) and dotted rumours.`;
+  document.getElementById('mi-body').textContent = mission.free ? card.body
+    : `${card.body} Your chart starts with what was known then: brown coasts from earlier voyages (not always in the right place) and dotted rumours.`;
   const keys = isTouchUI() ? ' (Sail + sets sail; drag in the bottom-left corner to steer)' : ' (W sets sail; A and D steer)';
   document.getElementById('mi-goal').textContent = card.goal + keys;
   document.getElementById('mi-go').textContent = 'Make Sail';
@@ -638,7 +641,10 @@ const isMissionIntroOpen = () => !missionIntroEl.classList.contains('hidden');
 document.getElementById('mi-go').addEventListener('click', () => missionIntroEl.classList.add('hidden'));
 document.getElementById('mi-chart').addEventListener('click', () => { missionIntroEl.classList.add('hidden'); chart.open(ship.state); });
 
-async function activateTheaterById(id, { restore = true } = {}) {
+let currentTheaterId = 'fictional';
+async function activateTheaterById(id, { restore = true, skipSave = false } = {}) {
+  // Each voyage keeps its own save: leaving one never loses it
+  if (started && !skipSave) saveProgress();
   stopAutoTask();
   chart.clearAll();
   chart.setPeriodChart([]);
@@ -673,7 +679,7 @@ async function activateTheaterById(id, { restore = true } = {}) {
     voyage.active = true;
     voyage.mission = mission;
     // The charts these navigators carried: earlier coasts (with their errors) and rumours
-    fetch(`./assets/period_charts/${mission.id}.json?v=20261216e`).then((r) => (r.ok ? r.json() : [])).then((f) => {
+    fetch(`./assets/period_charts/${mission.id}.json?v=20261216f`).then((r) => (r.ok ? r.json() : [])).then((f) => {
       if (voyage.mission === mission) chart.setPeriodChart(f);
     }).catch(() => {});
     guns.setThreat(enemiesOn ? mission.threats : null);
@@ -694,7 +700,7 @@ async function activateTheaterById(id, { restore = true } = {}) {
     gmtHours = (((9.0 - T.startLon / 15) % 24) + 24) % 24;
     setTheaterLabels(T.title);
     ship.setTier(0);
-    if (restore) loadPacificSave();
+    const resumed = restore && loadPacificSave();
     // Detailed heights around the ship before she sails, so the coast doesn't shift under her
     await Promise.race([earthTheater.ensureTilesAround(ship.state.lat, ship.state.lon), new Promise((res) => setTimeout(res, 8000))]);
     syncProgressContext();
@@ -702,7 +708,8 @@ async function activateTheaterById(id, { restore = true } = {}) {
     // Cook sailed the Endeavour from the start
     if (mission.startTier && ship.getTierIndex() < mission.startTier) ship.setTier(mission.startTier);
     applyStoryShip({ keepChoice: voyage.found.size > 0 });
-    if (voyage.found.size) showToast(`Resuming ${T.title}: ${voyage.found.size}/${LF().length} landfalls.`);
+    if (mission.free && resumed) showToast('Resuming Free Sail.');
+    else if (voyage.found.size) showToast(`Resuming ${T.title}: ${voyage.found.size}/${LF().length} landfalls.`);
     else openMissionIntro(mission);
   } else {
     const ok = await earthTheater.loadFromUrl(`./assets/theaters/${id}`);
@@ -720,6 +727,7 @@ async function activateTheaterById(id, { restore = true } = {}) {
     showToast(`Loaded ${m.title}!`);
   }
   try { localStorage.setItem(LAST_THEATER_KEY, id); } catch { /* ignore */ }
+  currentTheaterId = id;
   bumpFogVersion();
   updateTutorial();
   updateProgressionUI();
@@ -754,13 +762,94 @@ theaterFolderInput.addEventListener('change', async () => {
   showToast(`Loaded real-world theater: ${m.title}!`);
 });
 
-document.getElementById('menu-theater-btn').addEventListener('click', async () => {
-  const opts = ['fictional', ...Object.values(MISSIONS).map((m) => m.theater.id), ...availableTheaters.map((t) => t.id)];
-  const curIdx = opts.indexOf(theaterSelect.value);
-  const nextId = opts[(curIdx + 1) % opts.length];
-  theaterSelect.value = nextId;
-  await activateTheaterById(nextId);
-});
+// Menu → Change Voyage: a list of every voyage with its progress. Switching asks first, and says
+// plainly that the voyage you leave is kept (Nate, Dec 2026: it used to jump to the next mission).
+const voyagePickerEl = document.getElementById('voyage-picker');
+const vpPick = document.getElementById('vp-pick');
+const vpConfirm = document.getElementById('vp-confirm');
+const isVoyagePickerOpen = () => !voyagePickerEl.classList.contains('hidden');
+const voyageTitle = (id) => {
+  if (id === 'fictional') return 'Learn to navigate (the tutorial)';
+  const opt = [...theaterSelect.options].find((o) => o.value === id);
+  return opt ? opt.textContent : id;
+};
+function readVoyageSave(id) {
+  try {
+    const m = missionForTheater(id);
+    const raw = localStorage.getItem(m ? m.saveKey : SAVE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+// A short progress note for the list and the confirm card
+function voyageProgress(id) {
+  const d = readVoyageSave(id);
+  const m = missionForTheater(id);
+  if (!m && id !== 'fictional') return { started: false, text: '' };
+  if (!d) return { started: false, text: 'Not started' };
+  if (!m) {
+    const done = (d.tutStep ?? 0) >= TUT_STEPS.length;
+    return { started: true, text: done ? 'Finished' : `Lesson ${Math.min(TUT_STEPS.length, (d.tutStep ?? 0) + 1)} of ${TUT_STEPS.length}` };
+  }
+  if (m.free) { const n = (d.rumors || []).length; return { started: true, text: n ? `${n} rumour${n === 1 ? '' : 's'} found` : 'Under way' }; }
+  const n = (d.found || []).length, total = m.landfalls.length;
+  return { started: true, text: n >= total ? 'Complete' : n ? `Landfall ${n} of ${total}` : 'Under way' };
+}
+function openVoyagePicker() {
+  closeMenu();
+  setWarp(1);
+  if (isPacific() || !earthTheater.isActive()) saveProgress(); // so the list shows where you are now
+  const list = document.getElementById('vp-list');
+  list.innerHTML = '';
+  const ids = [...theaterSelect.options].map((o) => o.value);
+  for (const id of ids) {
+    const b = document.createElement('button');
+    const cur = id === currentTheaterId;
+    const pr = voyageProgress(id);
+    b.className = `vp-item${cur ? ' current' : ''}`;
+    b.innerHTML = '<span class="vp-name"></span><span class="vp-state"></span>';
+    b.querySelector('.vp-name').textContent = voyageTitle(id);
+    const st = b.querySelector('.vp-state');
+    st.textContent = cur ? 'Sailing now' : pr.text;
+    if (!cur && pr.started) st.classList.add('started');
+    b.addEventListener('click', () => (cur ? closeVoyagePicker() : confirmVoyage(id)));
+    list.appendChild(b);
+  }
+  vpPick.classList.remove('hidden');
+  vpConfirm.classList.add('hidden');
+  voyagePickerEl.classList.remove('hidden');
+}
+function closeVoyagePicker() { voyagePickerEl.classList.add('hidden'); }
+let vpTarget = null;
+function confirmVoyage(id) {
+  vpTarget = id;
+  const pr = voyageProgress(id);
+  document.getElementById('vp-c-title').textContent = voyageTitle(id);
+  const leaving = currentTheaterId === 'fictional' ? 'the tutorial' : voyageTitle(currentTheaterId).replace(/:.*$/, '').replace(/,\s*\d{4}.*$/, '');
+  document.getElementById('vp-c-body').textContent = `You will leave ${leaving}. Nothing is lost: it is saved just as it is, and you can carry on with it from this list any time.`
+    + (pr.started ? ` You have been on this voyage before (${pr.text.toLowerCase()}).` : '');
+  document.getElementById('vp-c-go').textContent = pr.started ? 'Carry on where I left off' : 'Set off on this voyage';
+  document.getElementById('vp-c-fresh').classList.toggle('hidden', !pr.started);
+  vpPick.classList.add('hidden');
+  vpConfirm.classList.remove('hidden');
+}
+async function switchVoyage(id, fresh) {
+  closeVoyagePicker();
+  // Starting over clears only that voyage's save, and only after the voyage you leave is saved
+  if (started) saveProgress();
+  if (fresh) {
+    const m = missionForTheater(id);
+    try { localStorage.removeItem(m ? m.saveKey : SAVE_KEY); } catch { /* ignore */ }
+    if (!m) { tutStep = 0; tutEnteredStep = -1; tutFlags.clear(); ISLANDS.forEach((i) => { i.charted = false; i.reefsMapped = false; }); }
+  }
+  theaterSelect.value = id;
+  await activateTheaterById(id, { restore: true, skipSave: true });
+}
+document.getElementById('menu-theater-btn').addEventListener('click', openVoyagePicker);
+document.getElementById('vp-close').addEventListener('click', closeVoyagePicker);
+document.getElementById('vp-c-back').addEventListener('click', () => { vpConfirm.classList.add('hidden'); vpPick.classList.remove('hidden'); });
+document.getElementById('vp-c-go').addEventListener('click', () => switchVoyage(vpTarget, false));
+document.getElementById('vp-c-fresh').addEventListener('click', () => switchVoyage(vpTarget, true));
+voyagePickerEl.addEventListener('click', (e) => { if (e.target === voyagePickerEl) closeVoyagePicker(); });
 
 document.getElementById('menu-season-btn').addEventListener('click', () => {
   dayOfYear = ((dayOfYear + 30 - 1) % 365) + 1;
@@ -796,6 +885,7 @@ const chart = createChart({
   survey,
   getCompareAllowed: compareAllowed,
   getVoyage: getVoyageView,
+  onChartEdited: () => saveProgress(),
   onManualPlotComplete(sight) {
     manualPlotsDone++;
     applySightFix(sight, true);
@@ -1539,7 +1629,7 @@ function unpackFog(str, grid) {
 function loadPacificSave() {
   try {
     const raw = localStorage.getItem(voyage.mission.saveKey);
-    if (!raw) return;
+    if (!raw) return false;
     const d = JSON.parse(raw);
     ship.resetPosition(d.lat, d.lon, d.heading ?? 0);
     ship.state.drLat = d.drLat ?? d.lat;
@@ -1577,7 +1667,8 @@ function loadPacificSave() {
     }
     logbook.restoreUnlockedIds(d.principles);
     loadExtra(d);
-  } catch { /* ignore */ }
+    return true;
+  } catch { return false; }
 }
 
 function extraSave() {
@@ -2307,6 +2398,15 @@ function updateTutorial() {
   applyTutorialReveal();
   const hud = document.getElementById('tut-hud');
   const pips = hud.querySelectorAll('.tut-pip');
+  if (isPacific() && voyage.mission.free) {
+    hud.classList.remove('hidden');
+    pips.forEach((p) => p.classList.add('hidden'));
+    document.getElementById('tut-skip-btn').classList.add('hidden');
+    document.getElementById('tut-step').textContent = `FREE SAIL · ${voyage.rumorsFound.size}/${RUMORS.length} RUMOURS FOUND`;
+    document.getElementById('tut-title').textContent = 'Sail anywhere';
+    document.getElementById('tut-text').innerHTML = `No orders: chart any coast you like, or chase a rumoured island (dotted circles on the chart).<span class="tut-why">${isTouchUI() ? 'The Chart' : 'The Chart (<kbd>Tab</kbd>)'} can show the modern map, and its Eraser rubs out your own coast.</span>`;
+    return;
+  }
   if (isPacific()) {
     // Voyage orders card: the mission's next landfall
     const next = nextLandfall();
@@ -2429,7 +2529,9 @@ try {
     activateTheaterById(lastId).then((ok) => {
       if (!ok) return;
       const note = document.getElementById('start-save-note');
-      note.textContent = `Resuming ${voyage.mission.theater.title} · ${shipNameFor(ship.getTierIndex())} · ${voyage.found.size}/${LF().length} landfalls.`;
+      note.textContent = voyage.mission.free
+        ? `Resuming Free Sail · ${shipNameFor(ship.getTierIndex())} · ${voyage.rumorsFound.size}/${RUMORS.length} rumours found.`
+        : `Resuming ${voyage.mission.theater.title} · ${shipNameFor(ship.getTierIndex())} · ${voyage.found.size}/${LF().length} landfalls.`;
       note.classList.remove('hidden');
     });
   }
@@ -2440,7 +2542,7 @@ function animate(now) {
   const dtReal = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
-  const paused = !started || chart.isOpen() || logbook.isOpen() || isMissionIntroOpen() || freeCam.isActive();
+  const paused = !started || chart.isOpen() || logbook.isOpen() || isMissionIntroOpen() || isVoyagePickerOpen() || freeCam.isActive();
   const sextantClockMult = sextant.getNoonTrackMultiplier(lastSky.sun);
   const simMult = paused ? 0 : (sextant.isActive() ? sextantClockMult : lunar.isActive() ? 1 : timeWarp);
   const dtSim = dtReal * simMult;
@@ -2686,7 +2788,10 @@ function animate(now) {
     roGmt.textContent = formatClock(displayedGmt);
     hintSail.textContent = SAIL_STATES[ship.state.sailIdx].name;
 
-    if (isPacific()) {
+    if (isPacific() && voyage.mission.free) {
+      roFoundLabel.textContent = 'RUMOURS FOUND';
+      roFound.textContent = `${voyage.rumorsFound.size}/${RUMORS.length}`;
+    } else if (isPacific()) {
       roFoundLabel.textContent = 'LANDFALLS';
       roFound.textContent = `${voyage.found.size}/${LF().length}`;
     } else if (useRealEarth) {

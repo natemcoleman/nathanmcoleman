@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261216e" />
+  <link rel="stylesheet" href="css/game.css?v=20261216f" />
 </head>
 <body>
 
@@ -52,6 +52,7 @@
         <label for="theater-select" class="mono tiny text-sage">VOYAGE</label>
         <select id="theater-select" class="theater-select">
           <option value="fictional">Start here: learn to navigate (about 10 minutes)</option>
+          <option value="world-free">Free Sail: anywhere in the world, no orders</option>
           <option value="pacific-cook">Captain Cook's Voyages, 1769–1779</option>
           <option value="pacific-drake">Francis Drake: Around the World, 1578–1580</option>
           <option value="atlantic-columbus">Christopher Columbus: The Four Voyages, 1492–1504</option>
@@ -370,6 +371,7 @@
           <button id="chart-mark-btn" class="chip-btn" title="Place your own mark; the minimap's blue arrow points to it">Add Mark</button>
           <button id="chart-clear-marks-btn" class="chip-btn hidden">Clear Marks</button>
           <button id="chart-center-btn" class="chip-btn">Center Ship</button>
+          <button id="chart-eraser-btn" class="chip-btn hidden" title="Rub out your own coastline: drag over it on the chart">Eraser</button>
           <button id="chart-compare-btn" class="chip-btn hidden" title="Lay the modern coastline (red) over your own survey to see how close you got">Compare to Modern Map</button>
           <button id="chart-save-btn" class="chip-btn" title="Download this chart as a picture to share">Save Image</button>
           <button id="chart-close-btn" class="btn-mini">CLOSE [Tab]</button>
@@ -422,6 +424,7 @@
         <button class="btn-primary" data-mission-theater="pacific-bligh">Bligh and the Bounty's Launch, 1789</button>
         <button class="btn-primary" data-mission-theater="atlantic-darwin">Darwin on the Beagle, 1831–1836</button>
         <button class="btn-primary" data-mission-theater="atlantic-shackleton">Shackleton: The James Caird, 1916</button>
+        <button class="btn-primary" data-mission-theater="world-free">Free Sail: anywhere, no orders</button>
         <button id="tut-done-stay" class="chip-btn">Keep exploring these islands</button>
       </div>
       <p class="small muted">You can switch voyages any time from the Menu (☰, top right).</p>
@@ -438,6 +441,28 @@
       <div class="start-actions">
         <button id="mi-go" class="btn-primary">Make Sail</button>
         <button id="mi-chart" class="btn-secondary">Open the Chart</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHOOSE A VOYAGE (Menu → Change Voyage) -->
+  <div id="voyage-picker" class="overlay-backdrop hidden">
+    <div class="hud-panel start-card vp-card">
+      <div id="vp-pick">
+        <span class="badge-gold"><span class="dot-sage"></span>CHOOSE A VOYAGE</span>
+        <p class="start-copy">Each voyage keeps its own progress, so you can switch and come back later.</p>
+        <div id="vp-list" class="vp-list"></div>
+        <div class="start-actions"><button id="vp-close" class="btn-secondary">Stay on this voyage</button></div>
+      </div>
+      <div id="vp-confirm" class="hidden">
+        <span class="badge-gold">CHANGE VOYAGE?</span>
+        <h2 id="vp-c-title" class="start-title" style="font-size:1.6rem"></h2>
+        <p id="vp-c-body" class="start-copy"></p>
+        <div class="start-actions vp-c-actions">
+          <button id="vp-c-go" class="btn-primary"></button>
+          <button id="vp-c-fresh" class="btn-secondary hidden">Start it again from the beginning</button>
+          <button id="vp-c-back" class="btn-secondary">Go back</button>
+        </div>
       </div>
     </div>
   </div>
@@ -501,7 +526,7 @@
     } else {
       const s = document.createElement('script');
       s.type = 'module';
-      s.src = 'js/main.js?v=20261216e';
+      s.src = 'js/main.js?v=20261216f';
       document.body.appendChild(s);
     }
   </script>

@@ -265,6 +265,22 @@ def main():
         path = OUT / f"{mid}.json"
         path.write_text(json.dumps(lst, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
         print(mid, len(lst), "features,", sum(len(l) for x in lst for l in x["lines"]), "points,", path.stat().st_size // 1024, "KB")
+    write_free_sail()
+
+
+# Free Sail's chart: blank, with the famous phantom lands and straits from the missions' rumours
+FREE_RUMORS = [("columbus", "Antillia, Isle of the Seven Cities"), ("columbus", "St Brendan's Isle"),
+               ("columbus", "Hy-Brasil"), ("cook", "Terra Australis Incognita"), ("cook", "Davis Land"),
+               ("cook", "Cape Circumcision"), ("drake", "Strait of Anián")]
+
+
+def write_free_sail():
+    lst = []
+    for mid, label in FREE_RUMORS:
+        feats = json.loads((OUT / f"{mid}.json").read_text(encoding="utf-8"))
+        lst += [f for f in feats if f["kind"] == "rumored" and f["label"] == label]
+    (OUT / "free.json").write_text(json.dumps(lst, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    print("free", len(lst), "rumours")
 
 
 if __name__ == "__main__":
