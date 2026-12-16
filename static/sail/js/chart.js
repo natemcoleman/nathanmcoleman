@@ -1,4 +1,4 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261216c';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261216d';
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;
@@ -193,6 +193,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
 
   let pendingSight = null;
   let plotStage = 'lat';
+  let shipStateAtOpen = null;
   let dividerLon = 171.0;
 
   const plottedFixes = [];
@@ -267,6 +268,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       : 'Gold lines = positions from the Sun and stars · Blue lines = spyglass bearings · Numbers = depth in fathoms';
     resize();
     pendingSight = sightForManualPlot;
+    shipStateAtOpen = shipState;
     plotStage = 'lat';
     wrap.classList.toggle('plotting', !!pendingSight);
     plotBanner.classList.toggle('hidden', !pendingSight);
@@ -394,6 +396,9 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
             plotBanner.classList.add('hidden');
             pxPerDeg = 52;
             camLat = sight.measuredLat;
+            // The wide plotting view may have been pushed off the ship by the map edge: come back to it
+            camLon = shipStateAtOpen ? shipStateAtOpen.drLon : camLon;
+            clampCamera();
             onManualPlotComplete?.(sight);
           }
         } else {
@@ -408,6 +413,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
           pxPerDeg = 52;
           camLat = sight.measuredLat;
           camLon = sight.measuredLon;
+          clampCamera();
           sfx.playChartInk();
           onManualPlotComplete?.(sight);
         } else {

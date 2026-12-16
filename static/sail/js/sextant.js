@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261216c';
-import { createSextantSideView } from './sextant_side.js?v=20261216c';
+import { DEG2RAD, formatLat, formatLon } from './world.js?v=20261216d';
+import { createSextantSideView } from './sextant_side.js?v=20261216d';
 
 export function formatClock(hours) {
   const norm = ((hours % 24) + 24) % 24;
@@ -86,6 +86,9 @@ function renderCurvedEarthDiagram(svgEl, captionEl, sight) {
       : `90° − H₀ (${H0}°) = zenith distance z (${zd}°): how far you are from the latitude where the Sun is overhead today (${decLabel}). Latitude = ${rule} = ${formatLat(sight.measuredLat)}.`;
   }
 }
+
+// How much of the deck's sway ends up in a reading (see markSight)
+const SWAY_ERROR_SHARE = 0.06;
 
 export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpToNoon, onClose }) {
   let noonHeld = false;
@@ -254,8 +257,11 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
         return;
       }
 
-      const apparentSunAlt = lastSun.altDeg + currentSwayDeg;
-      const alignError = apparentSunAlt - indexAngle;
+      // The lens draws the Sun against the horizon without the deck's sway (both move together),
+      // so the reading follows what the player sees: the arm's distance from the Sun, plus a small
+      // share of the sway (an unbraced sight is a little rougher, a braced one sharp). The full
+      // sway used to count, up to 2-3° (150 nm) off with the Sun sitting right on the line.
+      const alignError = (lastSun.altDeg - indexAngle) + currentSwayDeg * SWAY_ERROR_SHARE;
       const observedAlt = THREE.MathUtils.clamp(lastSun.altDeg - alignError, 5, 89.5);
       const northSun = lastSun.azDeg < 90 || lastSun.azDeg > 270;
       const absErr = Math.abs(alignError);
@@ -340,8 +346,7 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
       }
     } else {
       const pole = lastSun.poleStar;
-      const apparentStarAlt = pole.altDeg + currentSwayDeg;
-      const alignError = apparentStarAlt - indexAngle;
+      const alignError = (pole.altDeg - indexAngle) + currentSwayDeg * SWAY_ERROR_SHARE;
       const measuredAlt = THREE.MathUtils.clamp(pole.altDeg - alignError, 5, 89.5);
       const latMag = measuredAlt;
       const measuredLat = pole.isSouth ? -latMag : latMag;
@@ -391,7 +396,7 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
   window.addEventListener('wheel', (e) => {
     if (!active) return;
     e.preventDefault();
-    adjustAngle(e.deltaY > 0 ? -0.45 : 0.45);
+    adjustAngle(e.deltaY > 0 ? -0.25 : 0.25);
   }, { passive: false });
 
   const setBrace = (v) => { bracing = v; braceBtn.classList.toggle('on', v); };
@@ -488,7 +493,7 @@ export function createSextant({ sfx, onSightPlotManual, onSightPlotAuto, onWarpT
             say(`<b>Step 1:</b> ${K('press <kbd>F</kbd> or tap', 'tap')} <b>Sun Shade</b> to flip down the dark glass. You can't look at the Sun without it.`);
           } else if (!inWindow) {
             say(`<b>Step 2:</b> it is ${formatClock(sun.localHours)} local time. A latitude sight is taken at noon: tap <b>Warp to 11:45</b>.`);
-          } else if (Math.abs(offDeg) > 0.6) {
+          } else if (Math.abs(offDeg) > 0.3) {
             say(`<b>Step 3:</b> the Sun is ${Math.abs(offDeg).toFixed(1)}° ${offDeg > 0 ? 'above' : 'below'} the horizon line: ${armHint} until its lower edge just touches the line.`);
           } else if (noonHeld && sun.localHours > 11.9) {
             say(`<b>Mark now!</b> It is noon and the Sun is at its highest. ${K('Hold <kbd>Space</kbd> to steady, then press <kbd>Enter</kbd>', 'Hold <b>Brace</b>, then tap <b>Mark Sight</b>')}.`);
