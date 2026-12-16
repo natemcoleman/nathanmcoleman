@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261216d';
+import { getPacificWind, getPacificCurrent } from './voyage.js?v=20261216e';
 
 // World scale. The tutorial keeps its compact scale (3,180 game metres per degree of latitude).
 // The real-world voyages use 13,320 m/°: with the game clock (1 game hour = 120 simulated
@@ -23,6 +23,7 @@ export const DEFAULT_THEATER = {
   minLat: -41.0, maxLat: 26.0,
   minLon: 164.0, maxLon: 186.0,
   fogCols: 110,  fogRows: 220,
+  wrap: false,   // true when the map goes all the way round the globe
 };
 
 export const THEATER = { ...DEFAULT_THEATER };
@@ -32,6 +33,18 @@ export const progressContext = { mode: 'fictional', landfallsFound: 0, regionsCh
 
 export function wrapLon180(lon) {
   return (((lon + 180) % 360) + 360) % 360 - 180;
+}
+
+// The real-world map goes all the way round the globe. The ship's longitude runs on continuously
+// (sail east from 350° E and it reads 370°, 380°...), so dead reckoning and tracks never jump.
+// Anything that compares two longitudes, or looks one up in a map or grid, goes through these.
+// lonNear: the same meridian as `lon`, written within 180° of `ref`.
+export function lonNear(lon, ref) { return ref + wrapLon180(lon - ref); }
+// lonInMap: the same meridian, inside the theater's own span [minLon, minLon + 360).
+export function lonInMap(lon) {
+  if (!THEATER.wrap) return lon;
+  const span = THEATER.maxLon - THEATER.minLon;
+  return THEATER.minLon + ((((lon - THEATER.minLon) % span) + span) % span);
 }
 
 export function formatLat(lat, digits = 1) {
@@ -60,7 +73,9 @@ export function setTheaterBounds(manifest = null) {
     THEATER.maxLon = manifest.maxLon;
     THEATER.fogCols = Math.round((manifest.maxLon - manifest.minLon) / manifest.fogCellDeg);
     THEATER.fogRows = Math.round((manifest.maxLat - manifest.minLat) / manifest.fogCellDeg);
+    THEATER.wrap = manifest.maxLon - manifest.minLon >= 359.99;
   } else {
+    THEATER.wrap = false;
     // Ensure latitude range includes ±25° so solar declination & divider step-offs fit on chart
     THEATER.minLat = Math.min(manifest.minLat - 1.5, -26.0);
     THEATER.maxLat = Math.max(manifest.maxLat + 1.5, 26.0);
@@ -82,7 +97,7 @@ export const ISLANDS = [
 
 export function latLonDeltaToMeters(lat, lon, refLat, refLon) {
   const cosLat = Math.cos(refLat * DEG2RAD);
-  const dx = (lon - refLon) * METERS_PER_DEG * cosLat;
+  const dx = wrapLon180(lon - refLon) * METERS_PER_DEG * cosLat;
   const dz = -(lat - refLat) * METERS_PER_DEG;
   return { dx, dz };
 }
@@ -174,7 +189,7 @@ export function intersectBearingRays(r1, r2) {
   const det = dx1 * dy2 - dy1 * dx2;
   if (Math.abs(det) < 0.18) return null;
 
-  const rx = r2.originLon - r1.originLon;
+  const rx = wrapLon180(r2.originLon - r1.originLon);
   const ry = r2.originLat - r1.originLat;
   const t1 = (rx * dy2 - ry * dx2) / det;
   const t2 = (rx * dy1 - ry * dx1) / det;
@@ -194,10 +209,15 @@ export let fogVersion = 0;
 export function bumpFogVersion() { fogVersion++; }
 
 export function revealFog(grid, lat, lon, radiusDeg = 0.65) {
-  const { minLat, maxLat, minLon, maxLon, fogCols, fogRows } = THEATER;
+  const { minLat, maxLat, minLon, maxLon, fogCols, fogRows, wrap } = THEATER;
+  if (wrap) lon = lonInMap(lon);
   const r2 = radiusDeg * radiusDeg;
-  const c0 = Math.max(0, Math.floor(((lon - radiusDeg - minLon) / (maxLon - minLon)) * fogCols));
-  const c1 = Math.min(fogCols - 1, Math.ceil(((lon + radiusDeg - minLon) / (maxLon - minLon)) * fogCols));
+  const lonR = radiusDeg / Math.max(0.05, Math.cos(lat * DEG2RAD));
+  // On the round-the-world map a circle near the seam carries on at the other edge of the grid
+  let c0 = Math.floor(((lon - lonR - minLon) / (maxLon - minLon)) * fogCols);
+  let c1 = Math.ceil(((lon + lonR - minLon) / (maxLon - minLon)) * fogCols);
+  if (!wrap) { c0 = Math.max(0, c0); c1 = Math.min(fogCols - 1, c1); }
+  else if (c1 - c0 >= fogCols) { c0 = 0; c1 = fogCols - 1; }
   const r0 = Math.max(0, Math.floor(((maxLat - (lat + radiusDeg)) / (maxLat - minLat)) * fogRows));
   const r1 = Math.min(fogRows - 1, Math.ceil(((maxLat - (lat - radiusDeg)) / (maxLat - minLat)) * fogRows));
 
@@ -207,7 +227,8 @@ export function revealFog(grid, lat, lon, radiusDeg = 0.65) {
     for (let c = c0; c <= c1; c++) {
       const cellLon = minLon + ((c + 0.5) / fogCols) * (maxLon - minLon);
       const dLon = (cellLon - lon) * Math.cos(lat * DEG2RAD);
-      const idx = r * fogCols + c;
+      const cc = wrap ? ((c % fogCols) + fogCols) % fogCols : c;
+      const idx = r * fogCols + cc;
       if (!grid[idx] && dLat * dLat + dLon * dLon <= r2) { grid[idx] = 1; fogVersion++; }
     }
   }

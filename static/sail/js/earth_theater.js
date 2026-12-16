@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261216d';
+import { DEG2RAD, METERS_PER_DEG, TUTORIAL_METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261216e';
 
 export function createEarthTheater(scene) {
   let manifest = null;
@@ -44,8 +44,9 @@ export function createEarthTheater(scene) {
     }).catch(() => { heightTiles[slot] = 'failed'; });
   }
   // Detailed height at a point, or null when no tile covers it (yet)
+  let coarseOnly = false; // while drawing the whole-map overlay: don't fetch every tile
   function sampleTileHeight(lat, lon) {
-    if (!heightIndex) return null;
+    if (!heightIndex || coarseOnly) return null;
     const D = heightIndex.D, wl = wrapLon180(lon);
     const lat0 = Math.floor(lat / D) * D, lon0 = Math.floor(wl / D) * D;
     if (lat0 < -90 || lat0 >= 90) return null;
@@ -273,7 +274,9 @@ export function createEarthTheater(scene) {
             ch.box = [Math.min(...la) - wMax * 1.6, Math.max(...la) + wMax * 1.6, Math.min(...lo) - wMax * 3, Math.max(...lo) + wMax * 3];
           }
           const [a0, a1, o0, o1] = ch.box;
-          if (lat < a0 || lat > a1 || lon < o0 || lon > o1) continue;
+          if (lat < a0 || lat > a1) continue;
+          lon = (o0 + o1) / 2 + wrapLon180(lon - (o0 + o1) / 2); // the channel's own side of the seam
+          if (lon < o0 || lon > o1) continue;
           const c = Math.cos(lat * DEG2RAD);
           // Distance to the line, measured in half-widths (1 = the channel edge)
           let best = Infinity;
@@ -316,6 +319,7 @@ export function createEarthTheater(scene) {
     coastOverlayCanvas.height = outH;
     const pctx = coastOverlayCanvas.getContext('2d');
     const out = pctx.createImageData(outW, outH);
+    coarseOnly = true;
 
     for (let y = 0; y < outH; y++) {
       const lat = manifest.maxLat - ((y + 0.5) / outH) * (manifest.maxLat - manifest.minLat);
@@ -331,6 +335,7 @@ export function createEarthTheater(scene) {
         out.data[idx + 3] = 235;
       }
     }
+    coarseOnly = false;
     pctx.putImageData(out, 0, 0);
   }
 
@@ -348,7 +353,7 @@ export function createEarthTheater(scene) {
     buildCoastOverlayCanvas();
     // The real-world map's chart uses a sharper land layer made from the Blue Marble data
     // (tools/sail/make_chart_coast.py), so small islands like the Bahamas show up.
-    if (json.isGlobalEquirect && json.minLon === 110 && json.maxLon === 365 && json.minLat === -76 && json.maxLat === 73) {
+    if (json.isGlobalEquirect && json.minLon === 5 && json.maxLon === 365 && json.minLat === -76 && json.maxLat === 73) {
       loadImage('./assets/tiles/chart_coast.png').then((im) => { if (manifest === json) coastOverlayCanvas = im; }).catch(() => {});
     }
     terrainMesh.visible = true;

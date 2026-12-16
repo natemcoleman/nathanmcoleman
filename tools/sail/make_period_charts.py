@@ -20,7 +20,7 @@ from skimage import measure
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "static" / "sail" / "assets" / "tiles" / "chart_coast.png"
 OUT = ROOT / "static" / "sail" / "assets" / "period_charts"
-PPD, MIN_LON, MAX_LAT = 20, 110, 73
+PPD, MIN_LON, MAX_LAT = 20, 5, 73   # chart_coast.png runs from 5 E all the way round to 365 E
 
 # ---- charted coasts ---------------------------------------------------------------------------
 # box: (latMin, latMax, lonMin, lonMax). facing: shores whose sea lies that way (N, S, E, W), or all.
@@ -42,8 +42,8 @@ def ellipse(lat, lon, rlat, rlon, n=28, wobble=0.12, seed=1):
     return pts
 
 EUROPE_AFRICA = [
-    C("Coasts of Europe", (36, 60, 348, 365), "Long known to every pilot.", facing=None, at=(46, 352), minlen=6),
-    C("Coast of Africa (Portuguese)", (4, 36, 340, 365), "Charted by Portuguese captains, cape by cape, in the 1400s.", facing="W", at=(20, 346)),
+    C("Coasts of Europe", (36, 60, 348, 382), "Long known to every pilot.", facing=None, at=(46, 352), minlen=6),
+    C("Coast of Africa (Portuguese)", (3, 36, 340, 372), "Charted by Portuguese captains, cape by cape, in the 1400s.", facing="W", at=(20, 346)),
     C("Atlantic islands", (14, 40, 330, 347), "Madeira, the Canaries, the Azores and Cape Verde: all on the charts.", at=(33, 335), minlen=2),
 ]
 ATLANTIC_AMERICAS = [
@@ -53,6 +53,26 @@ ATLANTIC_AMERICAS = [
     C("Coasts of North America", (25, 50, 278, 307), "English, French and Spanish charts.", facing="E", at=(38, 294)),
     C("Strait of Magellan", (-55, -51.5, 284, 292), "Magellan, 1520.", at=(-52, 285.5), minlen=2),
 ]
+# The Indian Ocean as the Portuguese charted it in the 1500s (Dias, da Gama and after)
+PORTUGUESE_INDIES = [
+    C("West coast of Africa (Portuguese)", (-35, 4, 5, 20), "Diogo Cão and Bartolomeu Dias charted it in the 1480s.", facing="W", at=(-16, 6)),
+    C("Cape of Good Hope (Dias, 1488)", (-35.5, -31, 17, 28), "Dias called it the Cape of Storms. The King renamed it the Cape of Good Hope: the way to India.", facing="S", at=(-37.2, 17)),
+    C("East Africa (Portuguese)", (-31, 12, 30, 52), "Vasco da Gama's route to India in 1498: Mozambique, Mombasa, Malindi.", facing="E", at=(-6, 46)),
+    C("Madagascar (Portuguese)", (-26, -11.5, 43, 51), "The island of São Lourenço, roughly charted.", at=(-27.2, 44), minlen=6),
+    C("India and Ceylon (Portuguese)", (5, 24, 68, 82.5), "Goa, Calicut, Cochin: Portugal's Indies.", facing="W", at=(16, 66)),
+    C("Malacca and Sumatra (Portuguese)", (-6, 7, 95, 104.5), "Malacca, taken in 1511, held the gate to the spice trade.", at=(7.5, 94), minlen=6),
+    C("Java, north coast", (-9, -5.5, 105, 115), "The Portuguese knew Java's northern ports. Its south coast was unknown.", facing="N", at=(-4.8, 106)),
+]
+# By the 1770s the Dutch had charted the whole route to the East Indies
+DUTCH_INDIES = [
+    C("Cape of Good Hope (Dutch colony)", (-35.5, -28, 15, 33), "The Dutch East India Company's halfway house, since 1652.", at=(-37.2, 17)),
+    C("East Africa and Madagascar", (-28, 12, 30, 51), "Portuguese and Dutch charts.", facing="E", at=(-6, 46)),
+    C("Mauritius and Bourbon", (-21.5, -19.8, 55, 58), "French islands on the way to India.", at=(-22.3, 55.5), minlen=2),
+    C("India and Ceylon", (5, 24, 68, 92), "Charted by the Portuguese, Dutch, French and English.", at=(16, 66)),
+    C("Sumatra and Java (Dutch)", (-9, 6, 95, 115), "The Dutch East Indies: Batavia was their capital.", at=(-10, 103)),
+    C("Timor and the Banda Sea (Dutch)", (-10.5, -3, 115, 132), "Dutch charts of the spice islands.", at=(-11.2, 118), minlen=2),
+]
+
 CHILE_PERU_SPANISH = C("Chile and Peru (Spanish charts)", (-44, 5, 278, 292),
                        "Spanish pilots' coast of Chile and Peru: fairly good by now.", facing="W", at=(-25, 282))
 
@@ -79,6 +99,7 @@ MISSIONS = {
           "Land was expected south of any strait: part of a great southern continent.", at=(-47.5, 291)),
         R("The Spice Islands (Moluccas)", [ellipse(0.5, 128, 2.5, 2.5, seed=11)],
           "The prize: cloves and nutmeg. Spain claimed they lay in her half of the world; nobody could measure the longitude to prove it.", at=(3.5, 124)),
+        *PORTUGUESE_INDIES,
     ],
     "drake": [
         *ATLANTIC_AMERICAS,
@@ -91,6 +112,11 @@ MISSIONS = {
           "Ortelius (1570) drew the land south of the Strait as the shore of a vast southern continent. Drake, blown south, found open sea instead.", at=(-58.5, 286)),
         R("Strait of Anián", [[[58, 226], [61, 232], [63, 240], [64, 250]], [[57, 227], [60, 233], [62, 241], [63, 250]]],
           "A passage over the top of America, back to the Atlantic, shown on many charts. Drake went looking for it in 1579.", at=(55.5, 233)),
+        *EUROPE_AFRICA,
+        *PORTUGUESE_INDIES,
+        C("The Moluccas (Portuguese)", (-1, 2, 126.5, 128.5), "The clove islands, Ternate and Tidore.", at=(2.5, 126), minlen=2),
+        R("Java joined to the southern land?", [[[-9.0, 106.5], [-10.5, 110], [-11.5, 115], [-13, 120], [-15.5, 128]]],
+          "Mercator's world map (1569) leaves Java's south coast open, perhaps running on into the great southern continent. Drake sailed round it and found open sea.", at=(-12.8, 109)),
     ],
     "wager": [
         *EUROPE_AFRICA,
@@ -111,6 +137,9 @@ MISSIONS = {
         *ATLANTIC_AMERICAS,
         CHILE_PERU_SPANISH,
         C("Galápagos", (-1.6, 0.8, 268, 271), "Charted roughly by buccaneers and whalers.", at=(1.5, 268), minlen=2),
+        *DUTCH_INDIES,
+        C("New Holland (Flinders, 1803)", (-39, -10.5, 113, 154), "Matthew Flinders sailed right round it and named it Australia.", at=(-25, 112)),
+        C("Cocos (Keeling) Islands", (-12.3, -11.8, 96.7, 97.0), "Found by William Keeling in 1609, hardly charted since.", at=(-11.6, 96.2), minlen=2),
     ],
     "shackleton": [
         C("South Georgia (Cook, 1775)", (-55.2, -53.8, 321.5, 324.5), "Cook charted the north coast; the inland mountains were never crossed.", facing="N", at=(-53.5, 321.5)),
@@ -153,13 +182,18 @@ MISSIONS = {
           "On the Dutch charts Van Diemen's Land and New Guinea may both be joined to New Holland. Nobody had sailed between.", at=(-37.5, 147)),
         R("Cape Circumcision", [[[-54.2, 362.8], [-54.5, 363.6], [-54.3, 364.3]]],
           "Bouvet saw a cape here in 1739 through fog and ice: the tip of the southern continent?", at=(-55.5, 359)),
+        *DUTCH_INDIES,
+        R("Kerguelen's 'South France'", [ellipse(-48.8, 69.5, 2.2, 4.5, seed=17)],
+          "In 1772 the Frenchman Kerguelen reported a rich southern land here. Cook went looking for the southern continent the next year, east of the Cape.", at=(-45.8, 64)),
     ],
 }
 
 
 def load_land():
     a = np.asarray(Image.open(SRC))[..., 3] > 0
-    return a
+    # The map goes all the way round: repeat its western half past 365 E, so a box may run on
+    # across the seam (Europe and Africa straddle 5 E)
+    return np.concatenate([a, a[:, : a.shape[1] // 2]], axis=1)
 
 
 def to_ll(r, c):

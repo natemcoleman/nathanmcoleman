@@ -1,4 +1,35 @@
-import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion } from './world.js?v=20261216d';
+import { THEATER, ISLANDS, getWindAt, getCurrentAt, formatLat, formatLon, fogVersion, wrapLon180 } from './world.js?v=20261216e';
+
+// On the round-the-world map every longitude difference is taken the short way round, so
+// anything within 180° of the chart's centre is drawn there, whichever side of the seam it is on.
+const wrapD = (d) => (THEATER.wrap ? wrapLon180(d) : d);
+
+// A line through many points. On the wrapping map a step of more than 90° of longitude is the
+// line going round the back of the globe: lift the pen there instead of drawing across the chart.
+function tracePath(c, pts, P, k, getLL = (pt) => pt) {
+  let prevX = null;
+  for (const pt of pts) {
+    const [lat, lon] = getLL(pt);
+    const p = P(lat, lon);
+    if (prevX === null || Math.abs(p.x - prevX) > 90 * k) c.moveTo(p.x, p.y); else c.lineTo(p.x, p.y);
+    prevX = p.x;
+  }
+}
+
+// A picture of the whole map (land, fog). P puts its west edge on the nearest copy of the map;
+// on the wrapping map the copies either side are drawn too where they show.
+function drawMapImage(c, img, P, k, w, top, bottom, west, east) {
+  const tl = P(top, west), br = P(bottom, east);
+  const width = (east - west) * k, height = br.y - tl.y;
+  if (!THEATER.wrap) { c.drawImage(img, tl.x, tl.y, br.x - tl.x, height); return { tl, br }; }
+  const step = 360 * k;
+  for (let n = -2; n <= 2; n++) {
+    const x = tl.x + n * step;
+    if (x > w || x + width < 0) continue;
+    c.drawImage(img, x, tl.y, width, height);
+  }
+  return { tl, br: { x: tl.x + width, y: br.y } };
+}
 
 function drawArrow(ctx, x, y, dx, dy, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 1.6;
@@ -100,10 +131,10 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   let periodChart = [];
   let periodLabels = [];   // label boxes drawn last frame, for the hover notes
   const PERIOD_INK = 'rgba(107, 59, 24, 0.85)';
-  function tracePeriodLines(c, P, f) {
+  function tracePeriodLines(c, P, f, k) {
     for (const ln of f.lines) {
       c.beginPath();
-      ln.forEach((pt, i) => { const p = P(pt[0], pt[1]); if (i === 0) c.moveTo(p.x, p.y); else c.lineTo(p.x, p.y); });
+      tracePath(c, ln, P, k);
       c.stroke();
     }
   }
@@ -116,7 +147,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       c.strokeStyle = PERIOD_INK;
       c.lineWidth = withLabels ? (rumor ? 1.8 : 1.5) : 1.1;
       c.setLineDash(rumor ? [2, 5] : []);
-      tracePeriodLines(c, P, f);
+      tracePeriodLines(c, P, f, k);
     }
     c.setLineDash([]);
     if (withLabels) {
@@ -206,14 +237,17 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
   let fogCanvasKey = '';
   let fogCanvasBuiltAt = 0;
 
-  function minZoom() { return earthTheater && earthTheater.isActive() ? 3.5 : 11; }
+  // (on the round-the-world map, never so far out that one side of the globe meets the other)
+  function minZoom() { return earthTheater && earthTheater.isActive() ? Math.max(3.5, (wrap.clientWidth || 0) / 330) : 11; }
 
   function clampCamera() {
     const w = wrap.clientWidth, h = wrap.clientHeight;
     const halfW = w * 0.5 / pxPerDeg, halfH = h * 0.5 / pxPerDeg;
     const { minLat, maxLat, minLon, maxLon } = THEATER;
     const clampAxis = (v, lo, hi, half) => (hi - lo <= half * 2 ? (lo + hi) * 0.5 : Math.min(hi - half, Math.max(lo + half, v)));
-    camLon = clampAxis(camLon, minLon, maxLon, halfW);
+    if (pxPerDeg < minZoom()) pxPerDeg = minZoom();
+    // The round-the-world map has no east or west edge: pan on round as far as you like
+    if (!THEATER.wrap) camLon = clampAxis(camLon, minLon, maxLon, halfW);
     camLat = clampAxis(camLat, minLat, maxLat, halfH);
   }
 
@@ -251,7 +285,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
 
   function latLonToXY(lat, lon) {
     const w = wrap.clientWidth, h = wrap.clientHeight;
-    return { x: w * 0.5 + (lon - camLon) * pxPerDeg, y: h * 0.5 - (lat - camLat) * pxPerDeg };
+    return { x: w * 0.5 + wrapD(lon - camLon) * pxPerDeg, y: h * 0.5 - (lat - camLat) * pxPerDeg };
   }
 
   function xyToLatLon(x, y) {
@@ -379,10 +413,11 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
             plotStage = 'lon';
             camLat = pendingSight.measuredLat;
             pxPerDeg = 42;
-            const dirStr = pendingSight.measuredLon < 180 ? 'west' : 'east';
-            const deltaDeg = Math.abs(pendingSight.measuredLon - 180).toFixed(1);
-            if (Math.abs(pendingSight.measuredLon - 180) < 30) {
-              camLon = (180 + pendingSight.measuredLon) * 0.5;
+            const off180 = wrapLon180(pendingSight.measuredLon - 180);
+            const dirStr = off180 < 0 ? 'west' : 'east';
+            const deltaDeg = Math.abs(off180).toFixed(1);
+            if (Math.abs(off180) < 30) {
+              camLon = pendingSight.measuredLon - off180 * 0.5;
               plotTargetEl.textContent = `Latitude drawn. Now longitude: move the pointer ${deltaDeg}° ${dirStr} of the 180° line, to ${formatLon(pendingSight.measuredLon)}, and click.`;
             } else {
               // Far from the 180° line (the Atlantic): just point at the longitude
@@ -405,7 +440,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
           plotTargetEl.textContent = latPlotHint(lat);
         }
       } else if (plotStage === 'lon') {
-        if (Math.abs(lon - pendingSight.measuredLon) <= 0.85) {
+        if (Math.abs(wrapD(lon - pendingSight.measuredLon)) <= 0.85) {
           const sight = pendingSight;
           pendingSight = null;
           wrap.classList.remove('plotting');
@@ -417,7 +452,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
           sfx.playChartInk();
           onManualPlotComplete?.(sight);
         } else {
-          plotTargetEl.textContent = `Not quite: the pointer is at ${formatLon(lon)}. Move ${lon < pendingSight.measuredLon ? 'right' : 'left'} to ${formatLon(pendingSight.measuredLon)} and click.`;
+          plotTargetEl.textContent = `Not quite: the pointer is at ${formatLon(lon)}. Move ${wrapD(lon - pendingSight.measuredLon) < 0 ? 'right' : 'left'} to ${formatLon(pendingSight.measuredLon)} and click.`;
         }
       }
       return;
@@ -531,7 +566,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       if (bearingRays.length > 28) bearingRays.shift();
     },
     addSounding(s) {
-      const existingIdx = soundings.findIndex((x) => Math.hypot(x.lat - s.lat, x.lon - s.lon) < 0.08);
+      const existingIdx = soundings.findIndex((x) => Math.hypot(x.lat - s.lat, wrapD(x.lon - s.lon)) < 0.08);
       if (existingIdx >= 0) soundings[existingIdx] = s;
       else soundings.push(s);
       if (soundings.length > 140) soundings.shift();
@@ -553,7 +588,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       m.setTransform(dpr, 0, 0, dpr, 0, 0);
       const w = rect.width, h = rect.height;
       const cLat = shipState.drLat, cLon = shipState.drLon, k = zoomPx;
-      const P = (lat, lon) => ({ x: w * 0.5 + (lon - cLon) * k, y: h * 0.5 - (lat - cLat) * k });
+      const P = (lat, lon) => ({ x: w * 0.5 + wrapD(lon - cLon) * k, y: h * 0.5 - (lat - cLat) * k });
 
       m.fillStyle = '#d9ccb0';
       m.fillRect(0, 0, w, h);
@@ -562,21 +597,17 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       if (useRealEarth && !surveying) {
         const man = earthTheater.getManifest();
         const coastImg = earthTheater.getCoastOverlayCanvas();
-        if (man && coastImg) {
-          const tl = P(man.maxLat, man.minLon), br = P(man.minLat, man.maxLon);
-          m.drawImage(coastImg, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
-        }
+        if (man && coastImg) drawMapImage(m, coastImg, P, k, w, man.maxLat, man.minLat, man.minLon, man.maxLon);
       }
       const { minLat, maxLat, minLon, maxLon } = THEATER;
       if (surveying) fogGrid = survey.getFog();
       rebuildFogCanvas(fogGrid, useRealEarth);
       {
-        const tl = P(maxLat, minLon), br = P(minLat, maxLon);
         m.imageSmoothingEnabled = true;
-        m.drawImage(fogCanvas, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+        const { tl, br } = drawMapImage(m, fogCanvas, P, k, w, maxLat, minLat, minLon, maxLon);
         m.fillStyle = 'rgba(60, 48, 32, 0.38)';
-        if (tl.x > 0) m.fillRect(0, 0, tl.x, h);
-        if (br.x < w) m.fillRect(br.x, 0, w - br.x, h);
+        if (tl.x > 0 && !THEATER.wrap) m.fillRect(0, 0, tl.x, h);
+        if (br.x < w && !THEATER.wrap) m.fillRect(br.x, 0, w - br.x, h);
         if (tl.y > 0) m.fillRect(0, 0, w, tl.y);
         if (br.y < h) m.fillRect(0, br.y, w, h - br.y);
       }
@@ -622,7 +653,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       if (shipState.drTrack.length > 1) {
         m.strokeStyle = 'rgba(41, 37, 36, 0.8)'; m.lineWidth = 1.2; m.setLineDash([3, 3]);
         m.beginPath();
-        shipState.drTrack.forEach((pt, i) => { const p = P(pt.lat, pt.lon); if (i === 0) m.moveTo(p.x, p.y); else m.lineTo(p.x, p.y); });
+        tracePath(m, shipState.drTrack, P, k, (pt) => [pt.lat, pt.lon]);
         m.stroke(); m.setLineDash([]);
       }
 
@@ -727,23 +758,19 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       if (useRealEarth && !surveying) {
         const m = earthTheater.getManifest();
         const coastImg = earthTheater.getCoastOverlayCanvas();
-        if (m && coastImg) {
-          const tl = latLonToXY(m.maxLat, m.minLon);
-          const br = latLonToXY(m.minLat, m.maxLon);
-          ctx.drawImage(coastImg, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
-        }
+        if (m && coastImg) drawMapImage(ctx, coastImg, latLonToXY, pxPerDeg, w, m.maxLat, m.minLat, m.minLon, m.maxLon);
       }
 
       // Fog of War (hides uncharted real coastlines & unknown sea alike until explored!)
       const { minLat, maxLat, minLon, maxLon } = THEATER;
       rebuildFogCanvas(fogGrid, useRealEarth);
       {
-        const tl = latLonToXY(maxLat, minLon);
-        const br = latLonToXY(minLat, maxLon);
         ctx.imageSmoothingEnabled = pxPerDeg < 30;
-        ctx.drawImage(fogCanvas, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+        const { tl: tl0, br: br0 } = drawMapImage(ctx, fogCanvas, latLonToXY, pxPerDeg, w, maxLat, minLat, minLon, maxLon);
         ctx.imageSmoothingEnabled = true;
         // Beyond the theater edge: the unknown, shaded so it doesn't read as blank chart
+        // (the round-the-world map has edges only at the top and bottom)
+        const tl = THEATER.wrap ? { x: 0, y: tl0.y } : tl0, br = THEATER.wrap ? { x: w, y: br0.y } : br0;
         ctx.fillStyle = 'rgba(60, 48, 32, 0.38)';
         if (tl.x > 0) ctx.fillRect(0, 0, tl.x, h);
         if (br.x < w) ctx.fillRect(br.x, 0, w - br.x, h);
@@ -762,11 +789,16 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       const lonStep = pxPerDeg < 8 ? 10 : pxPerDeg < 24 ? 5 : 2;
       ctx.font = '600 11px "JetBrains Mono", monospace';
       let lonLabelRight = -Infinity;
-      for (let lon = Math.ceil(minLon / lonStep) * lonStep; lon <= Math.ceil(maxLon); lon += lonStep) {
+      // Round-the-world map: the meridians on screen, however far round you have panned
+      const halfSpan = (w * 0.5) / pxPerDeg + lonStep;
+      const lonFrom = THEATER.wrap ? Math.floor((camLon - halfSpan) / lonStep) * lonStep : Math.ceil(minLon / lonStep) * lonStep;
+      const lonTo = THEATER.wrap ? camLon + halfSpan : Math.ceil(maxLon);
+      for (let lon = lonFrom; lon <= lonTo; lon += lonStep) {
         const { x } = latLonToXY(camLat, lon);
         if (x < -20 || x > w + 20) continue;
-        const label = lon === 180 ? '180°' : formatLon(lon, 0).replace(' ', '');
-        if (lon === 180) {
+        const is180 = Math.abs(Math.abs(wrapLon180(lon)) - 180) < 1e-6;
+        const label = is180 ? '180°' : formatLon(lon, 0).replace(' ', '');
+        if (is180) {
           ctx.strokeStyle = '#1e3a8a'; ctx.lineWidth = 2.0;
           ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
           ctx.fillStyle = '#1e3a8a';
@@ -819,7 +851,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
 
       if (showVectors) {
         for (let lat = Math.floor(minLat); lat <= Math.ceil(maxLat); lat += 2) {
-          for (let lon = Math.floor(minLon); lon <= Math.ceil(maxLon); lon += 2) {
+          for (let lon = Math.floor(THEATER.wrap ? (camLon - halfSpan) / 2 : minLon / 2) * 2; lon <= (THEATER.wrap ? camLon + halfSpan : Math.ceil(maxLon)); lon += 2) {
             const p = latLonToXY(lat, lon);
             if (p.x < -30 || p.x > w + 30 || p.y < -30 || p.y > h + 30) continue;
             const curr = getCurrentAt(lat, lon);
@@ -837,7 +869,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
         let lenDeg = 3.2;
         if (typeof ray.hitLat === 'number') {
           const oLat = ray.trueOriginLat ?? ray.originLat, oLon = ray.trueOriginLon ?? ray.originLon;
-          lenDeg = Math.hypot(ray.hitLat - oLat, (ray.hitLon - oLon) * Math.cos(oLat * Math.PI / 180));
+          lenDeg = Math.hypot(ray.hitLat - oLat, wrapD(ray.hitLon - oLon) * Math.cos(oLat * Math.PI / 180));
         }
         const lenPx = lenDeg * pxPerDeg;
         const x1 = p0.x + Math.sin(ray.bearingRad) * lenPx;
@@ -1017,10 +1049,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
       if (shipState.drTrack.length > 1) {
         ctx.strokeStyle = '#292524'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
         ctx.beginPath();
-        shipState.drTrack.forEach((pt, i) => {
-          const p = latLonToXY(pt.lat, pt.lon);
-          if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
-        });
+        tracePath(ctx, shipState.drTrack, latLonToXY, pxPerDeg, (pt) => [pt.lat, pt.lon]);
         ctx.stroke();
         ctx.setLineDash([]);
       }
@@ -1064,7 +1093,7 @@ export function createChart({ sfx, earthTheater = null, onManualPlotComplete, ge
         } else if (plotStage === 'lon') {
           const latPt = latLonToXY(pendingSight.measuredLat, 180);
           const tipPt = latLonToXY(pendingSight.measuredLat, hoverLon);
-          const onTarget = Math.abs(hoverLon - pendingSight.measuredLon) <= 0.85;
+          const onTarget = Math.abs(wrapD(hoverLon - pendingSight.measuredLon)) <= 0.85;
 
           ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.moveTo(0, latPt.y); ctx.lineTo(w, latPt.y); ctx.stroke();

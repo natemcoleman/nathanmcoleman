@@ -3,7 +3,7 @@
 // January 1774 and at 70° 44' N in August 1778. Everything is procedural and deterministic, so
 // the same iceberg is always in the same place, and it blocks the ship like land does.
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261216d';
+import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261216e';
 
 const BERG_CELL = 0.5;     // degrees per iceberg cell (at most one berg per cell)
 const FLOE_CELL = 0.06;    // degrees per pack-ice floe
@@ -18,12 +18,14 @@ function hash(a, b, s = 0) {
 
 // Latitude of the solid pack ice. In the south it bulges furthest south near 107° W (253° E), where
 // Cook reached 71° 10' S; elsewhere it lies near 69.5° S. In the north it sits at about 70.7° N.
+// (Both repeat exactly every 360°, so the ice is the same however far round the world you have sailed.)
+const wrap180 = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
 export function packEdgeSouth(lon) {
-  const d = (lon - 253) / 26;
-  return -69.4 - 1.95 * Math.exp(-d * d) + 0.25 * Math.sin(lon * 0.9);
+  const d = wrap180(lon - 253) / 26;
+  return -69.4 - 1.95 * Math.exp(-d * d) + 0.25 * Math.sin(lon * 51 * DEG2RAD);
 }
 export function packEdgeNorth(lon) {
-  return 70.72 + 0.12 * Math.sin(lon * 1.3);
+  return 70.72 + 0.12 * Math.sin(lon * 74 * DEG2RAD);
 }
 
 function bergChance(lat) {
@@ -32,8 +34,9 @@ function bergChance(lat) {
 }
 
 // The iceberg in a cell, or null. Radius in degrees of latitude.
-function bergInCell(ci, cj) {
-  const lat0 = ci * BERG_CELL, lon0 = cj * BERG_CELL;
+function bergInCell(ci, cjRaw) {
+  const lat0 = ci * BERG_CELL, lon0 = cjRaw * BERG_CELL;
+  const n = Math.round(360 / BERG_CELL), cj = ((cjRaw % n) + n) % n; // same bergs every time round
   const midLat = lat0 + BERG_CELL / 2;
   if (hash(ci, cj, 1) > bergChance(midLat)) return null;
   const lat = lat0 + (0.15 + 0.7 * hash(ci, cj, 2)) * BERG_CELL;

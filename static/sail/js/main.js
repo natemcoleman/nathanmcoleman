@@ -1,29 +1,29 @@
 import * as THREE from 'three';
-import { createSoundEngine } from './audio.js?v=20261216d';
+import { createSoundEngine } from './audio.js?v=20261216e';
 import {
   ISLANDS, DEG2RAD, RAD2DEG, latLonDeltaToMeters,
   sampleDepthFathoms, intersectBearingRays, setTheaterBounds,
   createFogGrid, revealFog, getFogPercent, buildIslandMesh,
-  progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, METERS_PER_DEG, getWindAt, setStormField,
+  progressContext, formatLat, formatLon, formatLatLon, bumpFogVersion, THEATER, lonNear, lonInMap, METERS_PER_DEG, getWindAt, setStormField,
   setRealWorldScale,
-} from './world.js?v=20261216d';
-import { PACIFIC_MAP, MISSIONS, RUMORS } from './voyage.js?v=20261216d';
-import { createEarthTheater } from './earth_theater.js?v=20261216d';
-import { createOcean } from './ocean.js?v=20261216d';
-import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261216d';
-import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261216d';
-import { createSextant, formatClock } from './sextant.js?v=20261216d';
-import { createSpyglass } from './spyglass.js?v=20261216d';
-import { createChart } from './chart.js?v=20261216d';
-import { createLogbook } from './logbook.js?v=20261216d';
-import { createLunarInstrument } from './lunar.js?v=20261216d';
-import { createExpedition } from './expedition.js?v=20261216d';
-import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261216d';
-import { createGunnery } from './guns.js?v=20261216d';
-import { createIce, iceAt } from './ice.js?v=20261216d';
-import { createAshore } from './ashore.js?v=20261216d';
-import { createSurvey } from './survey.js?v=20261216d';
-import { createStorms } from './storms.js?v=20261216d';
+} from './world.js?v=20261216e';
+import { PACIFIC_MAP, MISSIONS, RUMORS, season } from './voyage.js?v=20261216e';
+import { createEarthTheater } from './earth_theater.js?v=20261216e';
+import { createOcean } from './ocean.js?v=20261216e';
+import { createSky, getLocalSolarHours, formatAlmanacDate } from './sky.js?v=20261216e';
+import { createShip, SAIL_STATES, SHIP_TIERS } from './ship.js?v=20261216e';
+import { createSextant, formatClock } from './sextant.js?v=20261216e';
+import { createSpyglass } from './spyglass.js?v=20261216e';
+import { createChart } from './chart.js?v=20261216e';
+import { createLogbook } from './logbook.js?v=20261216e';
+import { createLunarInstrument } from './lunar.js?v=20261216e';
+import { createExpedition } from './expedition.js?v=20261216e';
+import { decorateFictionalIsland, createRealSettlements, ISLAND_CULTURE } from './settlements.js?v=20261216e';
+import { createGunnery } from './guns.js?v=20261216e';
+import { createIce, iceAt } from './ice.js?v=20261216e';
+import { createAshore } from './ashore.js?v=20261216e';
+import { createSurvey } from './survey.js?v=20261216e';
+import { createStorms } from './storms.js?v=20261216e';
 
 const SAVE_KEY = 'meridian_sail_m4_v1';
 const LAST_THEATER_KEY = 'meridian_sail_last_theater';
@@ -258,8 +258,10 @@ function computeRegionCoastCells() {
   const { minLat, maxLat, minLon, maxLon, fogCols, fogRows } = THEATER;
   const cellW = (maxLon - minLon) / fogCols, cellH = (maxLat - minLat) / fogRows;
   for (const r of REGIONS()) {
-    const c0 = Math.max(0, Math.floor((r.minLon - minLon) / cellW));
-    const c1 = Math.min(fogCols - 1, Math.floor((r.maxLon - minLon) / cellW));
+    // (on the round-the-world map a region's columns may run on past the seam)
+    const rLon0 = lonInMap(r.minLon), rLon1 = rLon0 + (r.maxLon - r.minLon);
+    const c0 = Math.max(0, Math.floor((rLon0 - minLon) / cellW));
+    const c1 = THEATER.wrap ? Math.floor((rLon1 - minLon) / cellW) : Math.min(fogCols - 1, Math.floor((rLon1 - minLon) / cellW));
     const r0 = Math.max(0, Math.floor((maxLat - r.maxLat) / cellH));
     const r1 = Math.min(fogRows - 1, Math.floor((maxLat - r.minLat) / cellH));
     const cells = [];
@@ -273,7 +275,7 @@ function computeRegionCoastCells() {
             if (earthTheater.isLand(lat, lon)) land++; else sea++;
           }
         }
-        if (land && sea) cells.push(row * fogCols + col);
+        if (land && sea) cells.push(row * fogCols + (col % fogCols));
       }
     }
     voyage.regionCells.set(r.id, Int32Array.from(cells));
@@ -297,12 +299,22 @@ function checkVoyageProgress(force = false) {
     if (voyage.found.has(lf.id) || !landfallOpen(lf)) continue;
     // Some landfalls are reached by crossing a latitude (the Antarctic Circle, the edge of the ice)
     // anywhere within a band of longitude, rather than by finding one spot
+    if (lf.reach && typeof lf.reach.lon === 'number') {
+      // ...or by rounding a cape: crossing its meridian between two latitudes (the Cape of Good Hope)
+      const r = lf.reach, { lat } = ship.state;
+      const L = lonNear(ship.state.lon, r.lon);
+      const west = r.dir !== 'east';
+      const past = west ? L <= r.lon && L >= r.lon - 60 : L >= r.lon && L <= r.lon + 60;
+      if (past && lat >= r.latMin && lat <= r.latMax) { markLandfallFound(lf, 'sail'); return; }
+      continue;
+    }
     if (lf.reach) {
       const { lat, lon } = ship.state, r = lf.reach;
       // Heading south by default below the equator; `dir: 'north'` for a northbound crossing
       const north = r.dir ? r.dir === 'north' : r.lat >= 0;
       const past = north ? lat >= r.lat : lat <= r.lat;
-      if (past && lon >= r.lonMin && lon <= r.lonMax) { markLandfallFound(lf, 'sail'); return; }
+      const L = lonNear(lon, (r.lonMin + r.lonMax) / 2);
+      if (past && L >= r.lonMin && L <= r.lonMax) { markLandfallFound(lf, 'sail'); return; }
       continue;
     }
     const { dx, dz } = latLonDeltaToMeters(lf.lat, lf.lon, ship.state.lat, ship.state.lon);
@@ -445,7 +457,7 @@ function markLandfallFound(lf, how) {
   }
   if (newVoyage) {
     const sf = nextLf.startFrom;
-    earthTheater.ensureTilesAround(sf.lat, sf.lon);
+    if (!sf.here) earthTheater.ensureTilesAround(sf.lat, sf.lon);
     if (autoTask) stopAutoTask();
     setWarp(1);
     voyage.pendingStart = true;
@@ -453,11 +465,14 @@ function markLandfallFound(lf, how) {
     setTimeout(() => {
       voyage.pendingStart = false;
       if (voyage.mission !== forMission || !isPacific()) return;
-      ship.resetPosition(sf.lat, sf.lon, sf.heading);
       const st = ship.state;
-      st.drLat = st.lat; st.drLon = st.lon; st.drUncertaintyDeg = 0.04;
-      st.drTrack = [{ lat: st.lat, lon: st.lon, fix: true }];
-      survey.newLeg();
+      // `here`: the next voyage carries straight on from where this one ended (Elcano from Timor)
+      if (!sf.here) {
+        ship.resetPosition(sf.lat, sf.lon, sf.heading);
+        st.drLat = st.lat; st.drLon = st.lon; st.drUncertaintyDeg = 0.04;
+        st.drTrack = [{ lat: st.lat, lon: st.lon, fix: true }];
+        survey.newLeg();
+      }
       if (sf.dayOfYear) dayOfYear = sf.dayOfYear;
       applyStoryShip();
       revealFog(fogGrid, st.lat, st.lon, 0.6);
@@ -658,7 +673,7 @@ async function activateTheaterById(id, { restore = true } = {}) {
     voyage.active = true;
     voyage.mission = mission;
     // The charts these navigators carried: earlier coasts (with their errors) and rumours
-    fetch(`./assets/period_charts/${mission.id}.json?v=20261216d`).then((r) => (r.ok ? r.json() : [])).then((f) => {
+    fetch(`./assets/period_charts/${mission.id}.json?v=20261216e`).then((r) => (r.ok ? r.json() : [])).then((f) => {
       if (voyage.mission === mission) chart.setPeriodChart(f);
     }).catch(() => {});
     guns.setThreat(enemiesOn ? mission.threats : null);
@@ -1451,8 +1466,39 @@ function packFog(grid) {
   return btoa(bin);
 }
 
-// Saves made before the map was extended to the poles (rows for 60° N to 58° S only)
+// Landfalls added when the map went round the world (Dec 2026)
+const GLOBE_LANDFALLS = new Set(['batavia', 'table-bay-1771', 'first-antarctic-circle', 'table-bay-1775',
+  'drake-palau', 'ternate', 'celebes-reef', 'drake-java', 'drake-good-hope', 'sierra-leone', 'plymouth-1580',
+  'amsterdam-island', 'magellan-good-hope', 'cocos-keeling', 'port-louis', 'simons-bay']);
+// Saves made before the map was extended to the poles (rows for 60° N to 58° S only), and before
+// it went all the way round the globe (columns for 110° E to 365° E only, Dec 2026)
 const LEGACY_FOG = { maxLat: 60, minLat: -58 };
+const LEGACY_LONS = { minLon: 110, maxLon: 365 };
+// Copy a saved grid (cells 0/1, any of the old shapes) into today's grid
+function placeOldGrid(cells, grid) {
+  const { fogCols, fogRows, maxLat, minLat, minLon, maxLon } = THEATER;
+  const cell = (maxLat - minLat) / fogRows;
+  const colsNow = fogCols, colsOld = Math.round((LEGACY_LONS.maxLon - LEGACY_LONS.minLon) / cell);
+  const rowsNow = fogRows, rowsOld = Math.round((LEGACY_FOG.maxLat - LEGACY_FOG.minLat) / cell);
+  const n = cells.length;
+  for (const cols of [colsNow, colsOld]) {
+    for (const rows of [rowsNow, rowsOld]) {
+      if (cols * rows !== n && Math.ceil(cols * rows / 8) * 8 !== n) continue;
+      if (cols === colsOld && maxLon - minLon < 359) continue; // only the round-the-world map grew
+      const rowOff = rows === rowsOld ? Math.round((maxLat - LEGACY_FOG.maxLat) / cell) : 0;
+      const colOff = cols === colsOld && cols !== colsNow ? Math.round((LEGACY_LONS.minLon - minLon) / cell) : 0;
+      grid.fill(0);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (cells[r * cols + c]) grid[(r + rowOff) * colsNow + ((c + colOff) % colsNow)] = 1;
+        }
+      }
+      bumpFogVersion();
+      return true;
+    }
+  }
+  return false;
+}
 // The explored-sea grid of your own chart is mostly empty: store it as run lengths
 // ("cells off, cells on, cells off, ...") so saves stay small.
 function packRuns(grid) {
@@ -1468,10 +1514,12 @@ function packRuns(grid) {
 }
 function unpackRuns(str, grid) {
   const [len, body] = String(str).split(':');
-  if (Number(len) !== grid.length || !body) return false;
-  grid.fill(0);
+  if (!body) return false;
+  const cells = Number(len) === grid.length ? grid : new Uint8Array(Number(len));
+  cells.fill(0);
   let i = 0, v = 0;
-  for (const r of body.split(',')) { const n = Number(r); if (v) grid.fill(1, i, i + n); i += n; v ^= 1; }
+  for (const r of body.split(',')) { const n = Number(r); if (v) cells.fill(1, i, i + n); i += n; v ^= 1; }
+  if (cells !== grid) return placeOldGrid(cells, grid);
   bumpFogVersion();
   return true;
 }
@@ -1479,17 +1527,9 @@ function unpackRuns(str, grid) {
 function unpackFog(str, grid) {
   const bin = atob(str);
   if (bin.length !== Math.ceil(grid.length / 8)) {
-    const { fogCols, fogRows, maxLat, minLat } = THEATER;
-    const cell = (maxLat - minLat) / fogRows;
-    const oldRows = Math.round((LEGACY_FOG.maxLat - LEGACY_FOG.minLat) / cell);
-    if (bin.length !== Math.ceil(fogCols * oldRows / 8)) return false;
-    const rowOff = Math.round((maxLat - LEGACY_FOG.maxLat) / cell);
-    grid.fill(0);
-    for (let i = 0; i < fogCols * oldRows; i++) {
-      if ((bin.charCodeAt(i >> 3) >> (i & 7)) & 1) grid[i + rowOff * fogCols] = 1;
-    }
-    bumpFogVersion();
-    return true;
+    const cells = new Uint8Array(bin.length * 8);
+    for (let i = 0; i < cells.length; i++) cells[i] = (bin.charCodeAt(i >> 3) >> (i & 7)) & 1;
+    return placeOldGrid(cells, grid);
   }
   for (let i = 0; i < grid.length; i++) grid[i] = (bin.charCodeAt(i >> 3) >> (i & 7)) & 1;
   bumpFogVersion();
@@ -1511,6 +1551,15 @@ function loadPacificSave() {
     manualSoundingsDone = Math.max(manualSoundingsDone, d.manualSoundingsDone ?? 0);
     manualBearingsDone = d.manualBearingsDone ?? 0;
     (d.found || []).forEach((id) => voyage.found.add(id));
+    // Saves from before the map went round the world carry on as they were: the Indian Ocean
+    // landfalls added since then count as done if the voyage had already got past them
+    if (!d.globe) {
+      LF().forEach((l, i, all) => {
+        if (!GLOBE_LANDFALLS.has(l.id) || voyage.found.has(l.id)) return;
+        const prev = all[i - 1];
+        if (all.slice(i + 1).some((x) => voyage.found.has(x.id)) || (prev && voyage.found.has(prev.id))) voyage.found.add(l.id);
+      });
+    }
     // Repair saves from before landfallOpen(): drop later voyages' landfalls found too early
     for (const l of LF()) if (voyage.found.has(l.id) && !landfallOpen(l)) voyage.found.delete(l.id);
     (d.charted || []).forEach((id) => voyage.charted.add(id));
@@ -1557,6 +1606,7 @@ function saveProgress() {
         tierIdx: ship.getTierIndex(),
         manualPlotsDone, manualSoundingsDone, manualBearingsDone,
         found: [...voyage.found],
+        globe: 1, // made on the round-the-world map (Dec 2026)
         charted: [...voyage.charted],
         rumors: [...voyage.rumorsFound],
         fog: packFog(fogGrid),
@@ -2514,6 +2564,7 @@ function animate(now) {
     scene.fog.far = lerp(40000, 9000, stormOvercast);
     if (!freeCam.isActive()) ocean.uniforms.uFogRange.value.set(lerp(3200, 700, stormOvercast), lerp(6800, 3600, stormOvercast));
   }
+  season.day = dayOfYear; // the monsoons follow the calendar
   lastSky = sky.update(ship.state.lat, ship.state.lon, gmtHours, dayOfYear, stormOvercast);
   ocean.update(waveTime, ship.state.worldOffsetX, ship.state.worldOffsetZ, lastSky.sun.dir, lastSky.colors);
   scene.fog.color.copy(lastSky.colors.horizon);

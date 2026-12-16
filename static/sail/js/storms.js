@@ -5,7 +5,7 @@
 // the ship bodily downwind, which dead reckoning can't see. So your position and your charting
 // drift until the storm passes and you take a sight again.
 //
-// Where: the game has no seasons, so storms come by region, at rates loosely after the real ones:
+// Where: storms come by region (not by season), at rates loosely after the real ones:
 // gales in the Roaring Forties and Furious Fifties, worst off Cape Horn; winter gales in the North
 // Atlantic; hurricanes, typhoons and cyclones in the tropical belts. Never two at once, never in the
 // first hours of a voyage, and always a long quiet spell after one, so it stays a story beat and not
@@ -16,13 +16,20 @@ const DEG = Math.PI / 180;
 // Chance of a storm starting near you, per sim hour
 const REGIONS = [
   { name: 'Cape Horn', kind: 'gale', rate: 0.05, test: (lat, lon) => lat < -53 && lat > -62 && lon > 280 && lon < 300 },
+  { name: 'the Cape of Good Hope', kind: 'gale', rate: 0.035, test: (lat, lon) => lat < -32 && lat > -44 && lon > 12 && lon < 32 },
   { name: 'the Roaring Forties', kind: 'gale', rate: 0.025, test: (lat) => lat < -40 && lat > -65 },
   { name: 'the North Atlantic', kind: 'gale', rate: 0.018, test: (lat, lon) => lat > 44 && lat < 66 && lon > 300 && lon < 365 },
   { name: 'the hurricane belt', kind: 'hurricane', rate: 0.01, test: (lat, lon) => lat > 10 && lat < 32 && lon > 275 && lon < 340 },
   { name: 'the typhoon belt', kind: 'typhoon', rate: 0.01, test: (lat, lon) => lat > 8 && lat < 32 && lon > 115 && lon < 165 },
   { name: 'the eastern Pacific', kind: 'hurricane', rate: 0.006, test: (lat, lon) => lat > 9 && lat < 22 && lon > 240 && lon < 268 },
   { name: 'the South Seas', kind: 'cyclone', rate: 0.008, test: (lat, lon) => lat < -9 && lat > -26 && lon > 145 && lon < 205 },
+  // Indian Ocean cyclones off Mauritius and Madagascar and in the Bay of Bengal
+  { name: 'the southern Indian Ocean', kind: 'cyclone', rate: 0.009, test: (lat, lon) => lat < -8 && lat > -26 && lon > 42 && lon < 118 },
+  { name: 'the Bay of Bengal', kind: 'cyclone', rate: 0.008, test: (lat, lon) => lat > 8 && lat < 23 && lon > 80 && lon < 98 },
+  { name: 'the Arabian Sea', kind: 'cyclone', rate: 0.005, test: (lat, lon) => lat > 8 && lat < 24 && lon > 55 && lon < 76 },
 ];
+// Region tests use the map's own longitudes (5° E round to 365° E)
+const mapLon = (lon) => ((((lon - 5) % 360) + 360) % 360) + 5;
 
 export const STORM_NAMES = { gale: 'gale', hurricane: 'hurricane', typhoon: 'typhoon', cyclone: 'cyclone' };
 
@@ -33,7 +40,7 @@ export function createStorms() {
   let wasOver = false, warned = false;
   let rng = Math.random;
 
-  function regionAt(lat, lon) { return REGIONS.find((r) => r.test(lat, lon)) || null; }
+  function regionAt(lat, lon) { const L = mapLon(lon); return REGIONS.find((r) => r.test(lat, L)) || null; }
 
   function envelope(s) {
     // Builds over the first 15% of its life, eases over the last 25%

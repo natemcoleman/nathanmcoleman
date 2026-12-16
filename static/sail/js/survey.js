@@ -12,7 +12,12 @@
 //
 // Ink shows confidence: coast charted soon after a fix is dark, coast charted on a long run of
 // dead reckoning is faint. Faint ink always goes under dark ink where they overlap.
-import { THEATER, revealFog } from './world.js?v=20261216d';
+import { THEATER, revealFog, lonInMap, wrapLon180 } from './world.js?v=20261216e';
+
+// Round-the-world map: stamps, tiles and the land picture all live in the map's own span of
+// longitude (lonInMap); a stamp at the seam is inked into the tiles at both ends.
+const nTilesAround = () => Math.round((THEATER.maxLon - THEATER.minLon) / TILE_DEG);
+const tileKey = (i, j) => `${THEATER.wrap ? ((i % nTilesAround()) + nTilesAround()) % nTilesAround() : i},${j}`;
 
 const PPD = 20;          // survey pixels per degree (the chart's land layer is 20 px/°)
 const TILE_DEG = 10;
@@ -70,7 +75,7 @@ export function createSurvey({ earthTheater }) {
   // --- drawing -------------------------------------------------------------------------------
   function tileRangeOf(s) {
     const { minLon, maxLat } = THEATER;
-    const bx = (s.tn + s.on - minLon) * PPD, by = (maxLat - (s.tl + s.ol)) * PPD, R = s.r * PPD + 1;
+    const bx = (lonInMap(s.tn + s.on) - minLon) * PPD, by = (maxLat - (s.tl + s.ol)) * PPD, R = s.r * PPD + 1;
     return {
       i0: Math.floor((bx - R) / TILE_PX), i1: Math.floor((bx + R) / TILE_PX),
       j0: Math.floor((by - R) / TILE_PX), j1: Math.floor((by + R) / TILE_PX),
@@ -78,9 +83,9 @@ export function createSurvey({ earthTheater }) {
   }
 
   function getTile(i, j) {
-    const k = `${i},${j}`;
+    const k = tileKey(i, j);
     let t = tiles.get(k);
-    if (!t) { t = document.createElement('canvas'); t.width = TILE_PX; t.height = TILE_PX; t._i = i; t._j = j; tiles.set(k, t); }
+    if (!t) { t = document.createElement('canvas'); t.width = TILE_PX; t.height = TILE_PX; t._i = Number(k.split(',')[0]); t._j = j; tiles.set(k, t); }
     return t;
   }
 
@@ -95,7 +100,11 @@ export function createSurvey({ earthTheater }) {
     const ippd = img.width / (man.maxLon - man.minLon);
     const half = (size / 2) * ippd / PPD;
     sctx.imageSmoothingEnabled = false;
-    sctx.drawImage(img, (s.tn - man.minLon) * ippd - half, (man.maxLat - s.tl) * ippd - half, half * 2, half * 2, 0, 0, size, size);
+    const sx = (lonInMap(s.tn) - man.minLon) * ippd - half, sy = (man.maxLat - s.tl) * ippd - half;
+    sctx.drawImage(img, sx, sy, half * 2, half * 2, 0, 0, size, size);
+    // At the seam, the rest of the view is at the other end of the land picture
+    if (THEATER.wrap && sx < 0) sctx.drawImage(img, sx + img.width, sy, half * 2, half * 2, 0, 0, size, size);
+    if (THEATER.wrap && sx + half * 2 > img.width) sctx.drawImage(img, sx - img.width, sy, half * 2, half * 2, 0, 0, size, size);
     // ...cut to what the lookout could see, and faded by how sure you were of your position
     sctx.globalCompositeOperation = 'destination-in';
     sctx.beginPath(); sctx.arc(size / 2, size / 2, R, 0, Math.PI * 2); sctx.fill();
@@ -107,11 +116,11 @@ export function createSurvey({ earthTheater }) {
     }
     sctx.globalCompositeOperation = 'source-over';
     // ...and inked where you believed it to be
-    const bx = (s.tn + s.on - minLon) * PPD - size / 2, by = (maxLat - (s.tl + s.ol)) * PPD - size / 2;
+    const bx = (lonInMap(s.tn + s.on) - minLon) * PPD - size / 2, by = (maxLat - (s.tl + s.ol)) * PPD - size / 2;
     const { i0, i1, j0, j1 } = tileRangeOf(s);
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
-        if (onlyKeys && !onlyKeys.has(`${i},${j}`)) continue;
+        if (onlyKeys && !onlyKeys.has(tileKey(i, j))) continue;
         const t = getTile(i, j);
         const tc = t.getContext('2d');
         tc.globalCompositeOperation = lvl === 0 ? 'source-over' : 'destination-over';
@@ -143,7 +152,7 @@ export function createSurvey({ earthTheater }) {
       for (const s of stamps) {
         const { i0, i1, j0, j1 } = tileRangeOf(s);
         let hit = false;
-        for (let j = j0; j <= j1 && !hit; j++) for (let i = i0; i <= i1 && !hit; i++) hit = dirtyTiles.has(`${i},${j}`);
+        for (let j = j0; j <= j1 && !hit; j++) for (let i = i0; i <= i1 && !hit; i++) hit = dirtyTiles.has(tileKey(i, j));
         if (hit) drawStamp(s, L.img, L.man, dirtyTiles);
       }
       dirtyTiles.clear();
@@ -156,7 +165,7 @@ export function createSurvey({ earthTheater }) {
 
   function markTilesOf(s) {
     const { i0, i1, j0, j1 } = tileRangeOf(s);
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) dirtyTiles.add(`${i},${j}`);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) dirtyTiles.add(tileKey(i, j));
   }
 
   // The modern coastline, for comparing at the end of a voyage: just the shore, in red
@@ -179,7 +188,7 @@ export function createSurvey({ earthTheater }) {
     for (let p = 0; p < a.length; p++) a[p] = d.data[p * 4 + 3] > 0 ? 1 : 0;
     const out = c.createImageData(TILE_PX, TILE_PX);
     // ...nor is the edge of the map
-    const xLim = Math.min(TILE_PX, Math.floor((man.maxLon - lon0) * PPD));
+    const xLim = THEATER.wrap ? TILE_PX : Math.min(TILE_PX, Math.floor((man.maxLon - lon0) * PPD));
     const yLim = Math.min(TILE_PX, Math.floor((lat0 - man.minLat) * PPD));
     for (let y = 0; y < TILE_PX; y++) {
       for (let x = 0; x < TILE_PX; x++) {
@@ -203,9 +212,15 @@ export function createSurvey({ earthTheater }) {
     ctx.imageSmoothingEnabled = true;
     for (const [i, j] of keys) {
       const p = toXY(maxLat - j * TILE_DEG, minLon + i * TILE_DEG);
-      if (p.x > w || p.y > h || p.x + size < 0 || p.y + size < 0) continue;
-      const t = getT(i, j);
-      if (t) ctx.drawImage(t, p.x, p.y, size, size);
+      if (p.y > h || p.y + size < 0) continue;
+      // (a tile at the far side of the wrapping map shows at the other edge of a wide view)
+      const xs = THEATER.wrap ? [p.x - 360 * pxPerDeg, p.x, p.x + 360 * pxPerDeg] : [p.x];
+      let t = null;
+      for (const x of xs) {
+        if (x > w || x + size < 0) continue;
+        t = t || getT(i, j);
+        if (t) ctx.drawImage(t, x, p.y, size, size);
+      }
     }
     ctx.imageSmoothingEnabled = true;
   }
@@ -229,7 +244,7 @@ export function createSurvey({ earthTheater }) {
     // Called every frame with the ship and the lookout's range: inks what the lookout can see
     observe(st, r) {
       // Distance sailed on this leg is kept everywhere (the tutorial's island uses it too)
-      if (lastDR) legDist += Math.hypot(st.drLat - lastDR.lat, (st.drLon - lastDR.lon) * cosd(st.drLat));
+      if (lastDR) legDist += Math.hypot(st.drLat - lastDR.lat, wrapLon180(st.drLon - lastDR.lon) * cosd(st.drLat));
       lastDR = { lat: st.drLat, lon: st.drLon };
       if (!active()) return;
       ensureFog();

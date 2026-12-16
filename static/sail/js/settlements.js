@@ -2,7 +2,7 @@
 // Cook and Drake found it. All procedural (no extra downloads), built from simple shapes at a scale
 // that reads well through the spyglass.
 import * as THREE from 'three';
-import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261216d';
+import { DEG2RAD, METERS_PER_DEG, latLonDeltaToMeters } from './world.js?v=20261216e';
 
 const M = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...opts });
 const MAT = {
@@ -198,6 +198,9 @@ export const LANDFALL_CULTURE = {
   'la-navidad': 'taino', samana: 'taino', azores: 'spanish', lisbon: 'spanish',
   madeira: 'spanish', 'st-catherine': 'spanish', 'wager-island': 'kawesqar', 'rio-grande': 'spanish',
   'cape-verde': 'spanish',
+  // Indian Ocean: Dutch, French and British colonial towns, and the Malay islands
+  batavia: 'spanish', 'table-bay-1771': 'spanish', 'table-bay-1775': 'spanish', 'simons-bay': 'spanish', 'port-louis': 'spanish',
+  ternate: 'melanesian', 'drake-java': 'melanesian', 'drake-palau': 'melanesian', reunion: 'spanish',
 };
 
 // Fictional tutorial islands

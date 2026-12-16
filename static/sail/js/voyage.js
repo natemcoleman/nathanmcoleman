@@ -1,14 +1,15 @@
-// Captain Cook's Pacific Voyage: one continuous real-world theater covering the whole Pacific.
-// Longitudes are continuous degrees East (0–360), so 210° E = 150° W. This keeps the
-// 180° meridian from splitting the map and matches the sextant's chronometer longitude.
+// The real-world map: the whole globe, shared by every mission.
+// Longitudes are degrees East, written from 5° E round to 365° E (= 5° E again), so 210° E is
+// 150° W and the 180° meridian never splits the map. The map wraps: sail east past 365° E and
+// you are back at 5° E. Data here may use any longitude in that span (Cape Town is 18.4, the
+// Thames 360.5); the ship's own longitude just keeps counting (world.js lonNear / lonInMap).
 
-// One real-world map shared by every mission: the whole Pacific, the Americas and the Atlantic
-// east to Europe and Africa (365° E = 5° E, just past Greenwich).
+// One real-world map shared by every mission
 export const PACIFIC_MAP = {
   // South to the Antarctic coast (Cook's furthest south, 71° 10' S) and north past the Bering
   // Strait (his furthest north, 70° 44' N)
   minLat: -76.0, maxLat: 73.0,
-  minLon: 110.0, maxLon: 365.0,
+  minLon: 5.0, maxLon: 365.0,
   fogCellDeg: 0.25,
   // Small islands the coarse elevation image misses entirely (low coral islands and islets).
   // Each is drawn as a low cone: r is its radius in degrees, h its summit height in metres.
@@ -41,7 +42,7 @@ export const PACIFIC_THEATER = {
   ...PACIFIC_MAP,
   id: 'pacific-cook',
   missionId: 'cook',
-  title: "Captain Cook's Pacific (1769–1779)",
+  title: "Captain Cook's Voyages (1769–1779)",
   // East of Tahiti, approaching from the Tuamotus as Endeavour did in April 1769
   startLat: -17.15, startLon: 212.40,
   startHeading: 4.55, // ≈ 260°, toward Tahiti
@@ -73,6 +74,19 @@ export const LANDFALLS = [
   { id: 'possession-island', name: 'Possession Island', lat: -10.73, lon: 142.40, voyage: 1, year: 1770,
     clue: 'Find a passage between New Holland and New Guinea at the northern tip (~10.7° S).',
     notes: 'At the tip of Cape York Cook claimed the east coast for Britain, then sailed through Torres Strait to prove the passage existed.' },
+  { id: 'batavia', name: 'Batavia, Java', lat: -6.08, lon: 106.80, voyage: 1, year: 1770,
+    clue: 'The Endeavour is leaking badly. Sail west past Timor to the Dutch port of Batavia on Java (~6.1° S, 106.8° E) to repair her.',
+    notes: 'The ship was repaired in October 1770, but Batavia was a fever port. Malaria and dysentery killed Tupaia and more than thirty of the crew, far more than the whole voyage before.' },
+  { id: 'table-bay-1771', name: 'Table Bay, Cape of Good Hope', lat: -33.90, lon: 18.42, voyage: 1, year: 1771,
+    clue: 'Cross the Indian Ocean to the Dutch colony at the Cape of Good Hope (~33.9° S, 18.4° E), under Table Mountain.',
+    notes: 'Endeavour reached the Cape in March 1771 and England in July, after almost three years. Cook was made a commander, and the Admiralty soon sent him out again to settle the question of the southern continent.' },
+  { id: 'first-antarctic-circle', name: 'The Antarctic Circle (the first crossing)', lat: -66.56, lon: 39.6, voyage: 2, year: 1773,
+    reach: { lat: -66.56, lonMin: 15, lonMax: 75 },
+    startFrom: { lat: -34.30, lon: 18.00, heading: 3.3, dayOfYear: 327,
+      toast: 'Voyage 1 complete! November 1772: Cook sails from the Cape in HMS Resolution, with Adventure in company, to search the far south for the Great Southern Continent.' },
+    toast: 'You have crossed the Antarctic Circle! On 17 January 1773 Resolution and Adventure were the first ships ever to do it.',
+    clue: 'Second voyage: sail south from the Cape of Good Hope into the ice and cross the Antarctic Circle (66° 34\' S), as Cook did south of Africa.',
+    notes: 'Cook crossed the Circle at about 39° E, among "ice islands" and loose pack. The ice stopped him a few days later, only about 75 miles from the coast of Antarctica, which nobody would see for another 47 years.' },
   { id: 'dusky-sound', name: 'Dusky Sound, New Zealand', lat: -45.75, lon: 166.55, voyage: 2, year: 1773,
     clue: 'Second voyage, in HMS Resolution: after the first ever crossing of the Antarctic Circle, rest the crew in a deep fiord at the southwest corner of New Zealand (~45.8° S, 166.5° E).',
     notes: 'In March 1773, after four months out of sight of land, Resolution anchored in Dusky Sound for six weeks. The crew brewed spruce beer against scurvy and William Hodges painted the fiord.' },
@@ -107,6 +121,9 @@ export const LANDFALLS = [
   { id: 'south-georgia', name: 'Possession Bay, South Georgia', lat: -54.05, lon: 322.85, voyage: 2, year: 1775,
     clue: 'Run east across the Southern Ocean, round Cape Horn and search the South Atlantic for land near 54° S, 37° W.',
     notes: 'Cook landed in January 1775 and claimed the island for the King. When he sailed round its end he named it Cape Disappointment: it was an island, not the southern continent. He concluded any continent must lie under the ice near the Pole.' },
+  { id: 'table-bay-1775', name: 'Table Bay, Cape of Good Hope', lat: -33.90, lon: 18.42, voyage: 2, year: 1775,
+    clue: 'Sail east across the South Atlantic to the Cape of Good Hope (~33.9° S, 18.4° E), the last stop before home.',
+    notes: 'Resolution reached the Cape in March 1775 and Spithead in July, after three years and eighteen days. Only one man had died of sickness: Cook\'s war on scurvy, with sauerkraut and fresh food, had worked.' },
   { id: 'kauai', name: 'Waimea, Kauai', lat: 21.95, lon: 200.33, voyage: 3, year: 1778,
     // Voyage 3 begins at Tahiti, as Cook's did: the ship is moved there once voyage 2 is done
     startFrom: { lat: -17.10, lon: 210.45, heading: 0, dayOfYear: 342,
@@ -148,7 +165,7 @@ export const DRAKE_THEATER = {
   ...PACIFIC_MAP,
   id: 'pacific-drake',
   missionId: 'drake',
-  title: 'Francis Drake: Coast of South America (1578–1579)',
+  title: 'Francis Drake: Around the World (1578–1580)',
   // Off Patagonia, sailing south for Port San Julián
   startLat: -47.6, startLon: 295.2,
   startHeading: 3.6, // ≈ 205°, south-southwest
@@ -191,7 +208,34 @@ export const DRAKE_LANDFALLS = [
     notes: 'Drake\'s last raid on New Spain, in April 1579. From here he struck far out into the Pacific.' },
   { id: 'new-albion', name: "New Albion (Drake's Bay)", lat: 38.00, lon: 237.03, voyage: 1, year: 1579,
     clue: 'Search north for a passage home. Careen in a bay on the coast of California (~38° N, 123° W).',
-    notes: 'Drake claimed the land as "Nova Albion" in June 1579, then crossed the Pacific to complete the second circumnavigation of the world.' },
+    notes: 'Drake claimed the land as "Nova Albion" in June 1579. With Spanish ships hunting him on the way he had come, he decided to go home the other way: right round the world.' },
+
+  // Second voyage: home across the Pacific and the Indian Ocean, the second ship to sail round the world
+  { id: 'drake-palau', name: 'The Islands of Thieves (Palau)', lat: 7.45, lon: 134.62, voyage: 2, year: 1579,
+    startFrom: { here: true, dayOfYear: 204,
+      toast: 'July 1579: Drake leaves New Albion and strikes west across the Pacific, for home by way of the Spice Islands and the Cape of Good Hope.' },
+    clue: 'Cross the Pacific to the west: 68 days with no land. Islands lie near 7.5° N, 134.6° E.',
+    notes: 'On 30 September 1579 canoes swarmed out to trade and then to steal. Drake fired on them and named the place the Islands of Thieves; it was probably Palau.' },
+  { id: 'ternate', name: 'Ternate, the Spice Islands', lat: 0.80, lon: 127.30, voyage: 2, year: 1579,
+    clue: 'Sail southwest to the clove island of Ternate in the Moluccas (~0.8° N, 127.3° E).',
+    notes: 'Sultan Babullah, who had just thrown the Portuguese out of Ternate, came out in royal canoes to meet the Golden Hind. Drake loaded six tons of cloves, worth a fortune in London.' },
+  { id: 'celebes-reef', name: 'The reef off Celebes', lat: -2.10, lon: 121.75, voyage: 2, year: 1580,
+    clue: 'Feel your way southwest through the islands off Celebes (~2.1° S, 121.8° E). Cast the lead often.',
+    notes: 'On 9 January 1580 the Golden Hind ran hard onto a reef and stuck fast. Drake threw three tons of cloves, eight guns and much food overboard; after twenty hours the wind changed and she slid off undamaged.' },
+  { id: 'drake-java', name: 'South coast of Java', lat: -7.85, lon: 109.10, voyage: 2, year: 1580,
+    clue: 'Pass through the islands to the south coast of Java (~7.9° S, 109.1° E) for food and water.',
+    notes: 'Drake traded with the rajas of Java for two weeks in March 1580. Then he sailed away south and west into the open ocean, showing that Java was an island and not part of a southern continent.' },
+  { id: 'drake-good-hope', name: 'Round the Cape of Good Hope', lat: -34.36, lon: 18.47, voyage: 2, year: 1580,
+    reach: { lon: 18.5, latMin: -46, latMax: -34.0, dir: 'west' },
+    toast: 'You have rounded the Cape of Good Hope, as Drake did on 18 June 1580. "The fairest Cape we saw in the whole circumference of the earth," wrote one of his men.',
+    clue: 'Cross the whole Indian Ocean and round the Cape of Good Hope (~34.4° S, 18.5° E) into the Atlantic.',
+    notes: 'The Golden Hind sailed some 9,700 miles from Java without stopping, the Portuguese charts warning of terrible storms off the Cape. She passed it in fine weather.' },
+  { id: 'sierra-leone', name: 'Sierra Leone', lat: 8.45, lon: 346.75, voyage: 2, year: 1580,
+    clue: 'Run north up the coast of Africa to Sierra Leone (~8.5° N, 13.3° W) for water.',
+    notes: 'On 22 July 1580 the crew, down to about 60 men and three casks of water, filled up with fresh water, oysters and lemons.' },
+  { id: 'plymouth-1580', name: 'Plymouth', lat: 50.30, lon: 355.85, voyage: 2, year: 1580,
+    clue: 'Home: sail north to Plymouth (~50.3° N, 4.2° W).',
+    notes: 'On 26 September 1580 the Golden Hind sailed into Plymouth. Drake\'s first question was whether the Queen was still alive. She knighted him on his ship\'s deck in April 1581.' },
 ];
 
 export const DRAKE_REGIONS = [
@@ -440,8 +484,8 @@ export const CRUSOE_REGIONS = [
   { id: 'crusoe-island', name: 'The Island', minLat: 10.9, maxLat: 11.6, minLon: 298.9, maxLon: 299.8, need: 0.45 },
 ];
 
-// Magellan and Elcano (1519–1522): the first voyage around the world. The map has no Indian
-// Ocean, so the crossing from Timor to the Cape of Good Hope happens between voyages.
+// Magellan and Elcano (1519–1522): the first voyage around the world. Voyage 2 is Elcano's
+// passage home from Timor, far south across the Indian Ocean and round the Cape of Good Hope.
 export const MAGELLAN_THEATER = {
   ...PACIFIC_MAP,
   id: 'atlantic-magellan',
@@ -485,11 +529,19 @@ export const MAGELLAN_LANDFALLS = [
   { id: 'magellan-timor', name: 'Timor', lat: -9.10, lon: 125.20, voyage: 1, year: 1522,
     clue: 'Sail south through the islands to Timor (~9° S, 125° E), the last stop before the open Indian Ocean.',
     notes: 'Elcano took on food at Timor and sailed on 11 February 1522, keeping far south to avoid the Portuguese.' },
+  { id: 'amsterdam-island', name: 'A lonely island (Île Amsterdam)', lat: -37.83, lon: 77.55, voyage: 2, year: 1522,
+    startFrom: { here: true, dayOfYear: 42,
+      toast: 'February 1522: Elcano sails from Timor with 47 Europeans and 13 Timorese aboard the Victoria. To dodge the Portuguese, he will cross the Indian Ocean far to the south.' },
+    clue: 'Keep far south of the Portuguese route to India. Pigafetta saw a high, empty island near 37.8° S, 77.5° E.',
+    notes: 'On 18 March 1522 the Victoria passed a high island with no people on it, almost certainly Île Amsterdam. They could not land. Men were already dying of hunger and scurvy.' },
+  { id: 'magellan-good-hope', name: 'Round the Cape of Good Hope', lat: -34.36, lon: 18.47, voyage: 2, year: 1522,
+    reach: { lon: 18.5, latMin: -46, latMax: -34.0, dir: 'west' },
+    toast: 'You have rounded the Cape of Good Hope! In May 1522 the Victoria fought westerly gales here for weeks, with her foremast sprung, before she got round.',
+    clue: 'Sail west and round the Cape of Good Hope (~34.4° S, 18.5° E) into the Atlantic. Expect gales.',
+    notes: 'Some of the crew wanted to put into Mozambique and give themselves up to the Portuguese. Elcano refused, and the Victoria clawed her way round the Cape.' },
   { id: 'magellan-cape-verde', name: 'Santiago, Cape Verde', lat: 14.92, lon: 336.50, voyage: 2, year: 1522,
     clue: 'Starving after the Indian Ocean and the Cape of Good Hope, run north to the Portuguese Cape Verde Islands (~14.9° N, 23.5° W).',
-    notes: 'The crew found their ship\'s log was a day behind the islanders\' calendar: sailing west around the world had cost them a day.',
-    startFrom: { lat: 6.0, lon: 341.0, heading: 0.1, dayOfYear: 182,
-      toast: 'Elcano crosses the Indian Ocean and rounds the Cape of Good Hope, beyond the edge of this chart. July 1522: the Victoria is in the Atlantic again.' } },
+    notes: 'The crew found their ship\'s log was a day behind the islanders\' calendar: sailing west around the world had cost them a day.' },
   { id: 'magellan-home', name: 'Sanlúcar de Barrameda', lat: 36.78, lon: 353.65, voyage: 2, year: 1522,
     clue: 'Home! Sail northeast to Spain and the mouth of the Guadalquivir (~36.8° N, 6.4° W).',
     notes: 'On 6 September 1522 the Victoria came home with 18 men, the first ship to sail around the world.' },
@@ -539,7 +591,7 @@ export const BLIGH_REGIONS = [
   { id: 'cape-york', name: 'Cape York and the Barrier Reef', minLat: -13.5, maxLat: -10.0, minLon: 141.5, maxLon: 144.0, need: 0.3 },
 ];
 
-// Darwin on HMS Beagle (1831–1836). The Indian Ocean leg is off the map, so voyage 2 starts near St Helena.
+// Darwin on HMS Beagle (1831–1836). Voyage 2 is the way home: across the Indian Ocean and up the Atlantic.
 export const DARWIN_THEATER = {
   ...PACIFIC_MAP,
   id: 'atlantic-darwin',
@@ -591,11 +643,20 @@ export const DARWIN_LANDFALLS = [
   { id: 'king-george-sound', name: 'King George Sound', lat: -35.05, lon: 117.95, voyage: 1, year: 1836,
     clue: 'Sail west along the south coast of New Holland to King George Sound (~35° S, 117.9° E).',
     notes: 'The Beagle\'s last stop in Australia, in March 1836. Ahead lay the Indian Ocean and the long road home.' },
+  { id: 'cocos-keeling', name: 'Cocos (Keeling) Islands', lat: -12.12, lon: 96.87, voyage: 2, year: 1836,
+    startFrom: { here: true, dayOfYear: 74,
+      toast: 'March 1836: the Beagle leaves King George Sound for home, by way of the Indian Ocean and the Cape of Good Hope.' },
+    clue: 'Sail northwest across the Indian Ocean to a ring of low coral islands (~12.1° S, 96.9° E).',
+    notes: 'FitzRoy sounded the reef while Darwin worked out how atolls form: coral keeps growing upward as an old volcano slowly sinks beneath it. It was the first big theory of his career.' },
+  { id: 'port-louis', name: 'Port Louis, Mauritius', lat: -20.15, lon: 57.48, voyage: 2, year: 1836,
+    clue: 'Sail west-southwest on the trade wind to Mauritius (~20.2° S, 57.5° E).',
+    notes: 'Darwin admired the French town, British since 1810, climbed the mountains behind it and rode an elephant.' },
+  { id: 'simons-bay', name: 'Simon\'s Bay, Cape of Good Hope', lat: -34.19, lon: 18.44, voyage: 2, year: 1836,
+    clue: 'Round the south of Africa to the naval anchorage of Simon\'s Bay, by the Cape of Good Hope (~34.2° S, 18.4° E).',
+    notes: 'Darwin rode to Cape Town and met the astronomer Sir John Herschel, whose book had made him want to be a naturalist in the first place.' },
   { id: 'st-helena', name: 'St Helena', lat: -15.95, lon: 354.28, voyage: 2, year: 1836,
     clue: 'Find the lonely island of St Helena in the South Atlantic (~16° S, 5.7° W).',
-    notes: 'Darwin walked to Napoleon\'s grave and studied the island\'s rocks.',
-    startFrom: { lat: -18.5, lon: 357.5, heading: 5.6, dayOfYear: 185,
-      toast: 'The Beagle crosses the Indian Ocean (the Cocos Islands, Mauritius, the Cape of Good Hope), beyond the edge of this chart. July 1836: she is back in the Atlantic.' } },
+    notes: 'Darwin walked to Napoleon\'s grave and studied the island\'s rocks.' },
   { id: 'ascension', name: 'Ascension Island', lat: -7.93, lon: 345.60, voyage: 2, year: 1836,
     clue: 'Sail northwest to Ascension Island (~7.9° S, 14.4° W).',
     notes: 'A bare volcanic island used by the Royal Navy. Darwin later helped plant trees there.' },
@@ -657,9 +718,9 @@ export const MISSIONS = {
       goal: 'Your first goal: Tahiti is the island ahead of you, to the west. Set sail and steer toward it. When you are close to Matavai Bay, the landfall is logged and your next destination appears in the card at the top right.',
     } },
   drake: { id: 'drake', theater: DRAKE_THEATER, landfalls: DRAKE_LANDFALLS, regions: DRAKE_REGIONS, label: "DRAKE'S RAID", saveKey: 'meridian_sail_drake_v1',
-    intro: 'June 1578: the Golden Hind sails for Patagonia. Open the Chart for your orders.',
+    intro: 'June 1578: the Golden Hind sails for Patagonia, to raid Spain\'s Pacific coast. Open the Chart for your orders.',
     // Historical fleets: each voyage's ship names by size (small, medium, large) and the one you command
-    fleet: { 1: { names: ['Marigold', 'Elizabeth', 'Golden Hind'], flag: 2 } },
+    fleet: { 1: { names: ['Marigold', 'Elizabeth', 'Golden Hind'], flag: 2 }, 2: { names: ['Golden Hind', 'Golden Hind', 'Golden Hind'], flag: 2, lost: [0, 1] } },
     threats: { ship: 'Spanish warship', model: 'ship-pirate-large', height: 23, knots: 8.6, rate: 0.12 } },
   columbus: { id: 'columbus', theater: COLUMBUS_THEATER, landfalls: COLUMBUS_LANDFALLS, regions: COLUMBUS_REGIONS, label: 'COLUMBUS 1492–1504', saveKey: 'meridian_sail_columbus_v1',
     intro: 'August 1492: the Santa María, Pinta and Niña leave Palos for the Indies. Open the Chart for your orders.',
@@ -755,6 +816,28 @@ export const RUMORS = [
   { id: 'tristan', name: 'Tristan da Cunha', lat: -37.10, lon: 347.70, rumorLat: -36.4, rumorLon: 346.6,
     rumor: 'A volcanic island in the empty South Atlantic, far from any coast.',
     notes: 'The most remote inhabited island in the world, sighted by the Portuguese in 1506.' },
+  // Indian Ocean
+  { id: 'reunion', name: 'Réunion (Bourbon)', lat: -21.12, lon: 55.53, rumorLat: -20.4, rumorLon: 54.6,
+    rumor: 'A high volcanic island lies to the southwest of Mauritius.',
+    notes: 'The French called it Bourbon and grew coffee there. Its volcano, the Piton de la Fournaise, is one of the most active in the world.' },
+  { id: 'rodrigues', name: 'Rodrigues', lat: -19.70, lon: 63.42, rumorLat: -19.0, rumorLon: 64.4,
+    rumor: 'A small island far to the east of Mauritius, named for a Portuguese pilot.',
+    notes: 'Home of the solitaire, a giant flightless bird like the dodo. It was hunted to extinction by the 1760s.' },
+  { id: 'seychelles', name: 'The Seychelles', lat: -4.62, lon: 55.45, rumorLat: -5.3, rumorLon: 56.4,
+    rumor: 'Granite islands north of Madagascar, said to be a pirates\' haunt.',
+    notes: 'Nobody lived there until the French settled in 1770. Giant tortoises roamed the islands, as on the Galápagos.' },
+  { id: 'maldives', name: 'The Maldives', lat: 4.17, lon: 73.50, rumorLat: 4.9, rumorLon: 72.6,
+    rumor: 'A long chain of low coral atolls lies southwest of India.',
+    notes: 'More than a thousand coral islands, none higher than a man. The traveller Ibn Battuta served as a judge there in the 1340s.' },
+  { id: 'socotra', name: 'Socotra', lat: 12.50, lon: 53.90, rumorLat: 13.2, rumorLon: 54.8,
+    rumor: 'A strange island off the Horn of Africa, where the trees bleed red.',
+    notes: 'The dragon\'s blood tree grows only here. Its red resin was traded as a dye and a medicine since Roman times.' },
+  { id: 'christmas-island', name: 'Christmas Island', lat: -10.48, lon: 105.63, rumorLat: -11.1, rumorLon: 106.4,
+    rumor: 'A lone island south of Java, first seen on Christmas Day.',
+    notes: 'Captain William Mynors named it on Christmas Day 1643. Its sheer cliffs had no harbour, so it was left alone for 250 years.' },
+  { id: 'kerguelen', name: 'Kerguelen (the Island of Desolation)', lat: -49.35, lon: 69.50, rumorLat: -48.4, rumorLon: 68.2,
+    rumor: 'Kerguelen reports a rich southern land near 49° S, below the Indian Ocean: the southern continent at last?',
+    notes: 'In 1772 Kerguelen called it South France and promised the King a new empire. Cook came in 1776 and found cold, barren islands. He called them the Island of Desolation.' },
 ];
 
 // Piecewise wind bands for the Pacific: vectors are where the wind blows TO, in knots.
@@ -792,11 +875,54 @@ function lerpBand(lat) {
   return WIND_BANDS[WIND_BANDS.length - 1];
 }
 
+// The game date, for the monsoons (main.js keeps it up to date)
+export const season = { day: 180 };
+
+const wrap180 = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
+// 0..1 inside a box of latitude and longitude, fading over `edge` degrees at its sides
+function boxWeight(lat, lon, la0, la1, lo0, lo1, edge = 4) {
+  const mid = (lo0 + lo1) / 2, L = mid + wrap180(lon - mid);
+  const f = (v, lo, hi) => Math.max(0, Math.min(1, (v - lo) / edge, (hi - v) / edge));
+  return Math.min(f(lat, la0, la1), f(L, lo0, lo1));
+}
+
+// The monsoon: +1 at the height of the southwest monsoon (July), -1 at the height of the northeast
+// monsoon (January), near 0 in the changeovers (April and October), when the winds are light and
+// shifting. It follows the game's calendar, so a long voyage can see it turn, as real ones did.
+export function monsoonPhase(day = season.day) {
+  const c = Math.cos(((day - 200) / 365) * Math.PI * 2);
+  return Math.sign(c) * Math.min(1, Math.abs(c) * 1.4);
+}
+
+// Monsoon winds (where the wind blows TO, knots) for the north Indian Ocean and the seas of the
+// East Indies. Elsewhere in the Indian Ocean the ordinary bands do the job: the southeast trades
+// between about 10° and 28° S, the westerlies of the Roaring Forties below.
+const MONSOONS = [
+  // Arabian Sea and Bay of Bengal: southwest monsoon (Jun-Sep) blows to the northeast, the
+  // northeast monsoon (Nov-Mar) back to the southwest
+  { box: [0, 26, 40, 100], summer: [9, 7], winter: [-8, -6] },
+  // South China Sea: same pattern, more north-south
+  { box: [2, 24, 104, 122], summer: [5, 9], winter: [-6, -9] },
+  // Java Sea, Banda Sea and Timor: northwest monsoon (Dec-Mar) blows to the southeast,
+  // the southeast trade (Jun-Sep) to the northwest
+  { box: [-11, 2, 100, 135], summer: [-9, 4], winter: [8, -3] },
+];
+
 export function getPacificWind(lat, lon, gmtHours) {
   const band = lerpBand(lat);
+  let be = band.e, bn = band.n;
+  const p = monsoonPhase();
+  for (const m of MONSOONS) {
+    const w = boxWeight(lat, lon, m.box[0], m.box[1], m.box[2], m.box[3]);
+    if (w <= 0) continue;
+    const v = p >= 0 ? m.summer : m.winter, k = Math.abs(p);
+    // In the changeovers the wind falls light
+    be = be * (1 - w) + w * (v[0] * k + be * 0.15 * (1 - k));
+    bn = bn * (1 - w) + w * (v[1] * k + bn * 0.15 * (1 - k));
+  }
   const gust = Math.sin(gmtHours * 0.25 + lon * 0.21) * 0.12;
   const veer = Math.sin(gmtHours * 0.18 + lat * 0.1) * 0.12;
-  let e = band.e * (1 + gust), n = band.n * (1 + gust);
+  let e = be * (1 + gust), n = bn * (1 + gust);
   const c = Math.cos(veer), s = Math.sin(veer);
   [e, n] = [e * c - n * s, e * s + n * c];
   const knots = Math.max(7, Math.hypot(e, n));
@@ -821,15 +947,32 @@ const STREAMS = [
   { name: 'East Australian Current', w: 1.5, kn: 1.2, pts: [[-15, 154], [-25, 154.5], [-30, 154], [-37, 151]] },
   { name: 'Kuroshio', w: 1, kn: 2.0, pts: [[22, 123], [25, 123.5], [30, 129], [34, 138], [36, 142]] },
   { name: 'Alaska Current', w: 2, kn: 0.5, pts: [[50, 225], [55, 224], [58, 213], [56, 200]] },
+  // South Atlantic, off Africa
+  { name: 'Benguela Current', w: 3, kn: 0.6, pts: [[-34, 17], [-28, 14], [-20, 10.5], [-14, 9], [-8, 7]] },
+  { name: 'Guinea Current', w: 1.5, kn: 0.8, pts: [[6, 344], [4.6, 352], [4.2, 360], [3.5, 367], [2.5, 373]] },
+  // Indian Ocean. The Agulhas runs fast down the coast of southern Africa, then turns back on
+  // itself south of the Cape (the Agulhas Retroflection) and heads east again.
+  { name: 'Mozambique Current', w: 1.6, kn: 0.9, pts: [[-11, 42.5], [-16, 41], [-20, 37.5], [-24, 35.8], [-26.5, 34]] },
+  { name: 'Agulhas Current', w: 1.0, kn: 2.6, pts: [[-26.5, 34], [-29, 32.3], [-31.5, 30.3], [-33.5, 27.8], [-35, 24.5], [-36.5, 21.5], [-38.5, 19.5]] },
+  { name: 'Agulhas Return Current', w: 1.5, kn: 1.0, pts: [[-38.5, 19.5], [-40, 23], [-40, 30], [-41, 40], [-42, 55]] },
+  { name: 'East Madagascar Current', w: 1.4, kn: 0.9, pts: [[-14, 50.8], [-19, 49.6], [-23, 48], [-26, 46]] },
+  { name: 'Leeuwin Current', w: 1.0, kn: 0.8, pts: [[-22, 113.3], [-27, 113], [-32, 114.6], [-34.6, 115.2], [-35.3, 118], [-35, 123]] },
+  { name: 'West Australian Current', w: 4, kn: 0.35, pts: [[-38, 108], [-30, 106], [-22, 104], [-15, 100]] },
 ];
+
+// The Somali Current turns with the monsoon: up the coast of Africa in the southwest monsoon
+// (one of the fastest currents in the world), down it in the northeast monsoon.
+const SOMALI = { name: 'Somali Current', w: 1.4, kn: 2.5, pts: [[-4, 40.2], [1, 43.5], [5, 48.5], [9, 51.7], [12, 54]] };
+const SOMALI_REV = { ...SOMALI, kn: 1.0, pts: [...SOMALI.pts].reverse() };
 
 function streamPush(s, lat, lon) {
   const k = Math.cos(lat * Math.PI / 180);
   let best = Infinity, bu = 0, bv = 0;
   for (let i = 0; i < s.pts.length - 1; i++) {
     const [la0, lo0] = s.pts[i], [la1, lo1] = s.pts[i + 1];
-    const ax = (lo1 - lo0) * k, ay = la1 - la0;
-    const px = (lon - lo0) * k, py = lat - la0;
+    // (longitude differences taken the short way round, so the map's seam doesn't matter)
+    const ax = wrap180(lo1 - lo0) * k, ay = la1 - la0;
+    const px = wrap180(lon - lo0) * k, py = lat - la0;
     const L2 = ax * ax + ay * ay;
     const t = Math.max(0, Math.min(1, (px * ax + py * ay) / L2));
     const d = Math.hypot(px - ax * t, py - ay * t);
@@ -853,7 +996,22 @@ export function getPacificCurrent(lat, lon) {
   uEast += 0.6 * band(3, 9, 2);         // Equatorial Counter Current (east)
   uEast += 0.55 * band(-58, -38, 5);    // West Wind Drift / Antarctic Circumpolar (east)
   uEast += 0.35 * band(38, 50);         // North Pacific Drift (east)
-  for (const s of STREAMS) {
+  // North Indian Ocean: no steady North Equatorial Current. The monsoon drift runs east in the
+  // southwest monsoon and west in the northeast monsoon.
+  const p = monsoonPhase();
+  const nio = boxWeight(lat, lon, 0, 24, 42, 100, 3);
+  if (nio > 0) {
+    uEast = uEast * (1 - nio) + nio * 0.6 * p;
+  }
+  // The South Equatorial Current in the Indian Ocean lies further south (about 8° to 20° S),
+  // with the Equatorial Counter Current running east just south of the Equator
+  const sio = boxWeight(lat, lon, -25, 0, 40, 112, 3);
+  if (sio > 0) {
+    const sec = -0.6 * band(-20, -8) + 0.4 * band(-6, -1, 1.5);
+    uEast = uEast * (1 - sio) + sio * sec;
+  }
+  const streams = Math.abs(p) > 0.2 ? [...STREAMS, p > 0 ? SOMALI : SOMALI_REV] : STREAMS;
+  for (const s of streams) {
     const p = streamPush(s, lat, lon);
     if (!p) continue;
     // A boundary current replaces most of the broad drift under it.

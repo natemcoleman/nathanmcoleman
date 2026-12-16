@@ -1,46 +1,29 @@
 """Build the chart's land layer for the real-world map from the Blue Marble data.
 
 Output: static/sail/assets/tiles/chart_coast.png, 20 px/degree covering the game map
-(lat 73 N to 76 S, lon 110 E to 365 E i.e. 5 E). A pixel is land if ANY source pixel under it
+(lat 73 N to 76 S, all the way round from 5 E to 365 E = 5 E). A pixel is land if ANY source pixel under it
 is land, so small islands (the Bahamas, atolls) still show. Land is shaded by height, with a
 dark coastline. Run from the repo root:  python tools/sail/make_chart_coast.py
 """
+import sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
 
-Image.MAX_IMAGE_PIXELS = None
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from topo import ROOT, load_topo, load_land  # noqa: E402
 
-def is_sea(r, g, b):
-    """Blue Marble sea: deep navy, the turquoise of shallow banks (the Bahamas, reefs), or very dark
-    water (missed before Dec 2026, which put land across the Patagonian shelf and the Bering Sea).
-    Bright pixels (snow, ice, salt flats) are never sea."""
-    mx = np.maximum(np.maximum(r, g), b)
-    return (((r < 150) & (((b > g + 6) & (b > r + 6)) | ((b > r + 15) & (b * 5 >= g * 3))))
-            # Very dark open ocean (Southern Ocean, Bering Sea, Atlantic shelves) and murky shelf water
-            | ((mx < 70) & (b > r + 5) & (b * 2 >= g))
-            | ((mx < 20) & (b >= g - 1) & (b >= r))
-            | (mx < 12))
-ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "tools" / "sail" / "source"
 OUT = ROOT / "static" / "sail" / "assets" / "tiles" / "chart_coast.png"
-MIN_LAT, MAX_LAT, MIN_LON, MAX_LON = -76, 73, 110, 365
+# The whole globe, cut at 5 E (the map's seam): 5 E eastward round to 365 E = 5 E again
+MIN_LAT, MAX_LAT, MIN_LON, MAX_LON = -76, 73, 5, 365
 SRC_PPD, OUT_PPD = 60, 20
 K = SRC_PPD // OUT_PPD
-TOPO = {"a1": (180, 90), "a2": (180, 0), "b1": (270, 90), "b2": (270, 0), "d1": (90, 90), "d2": (90, 0)}
 
 def main():
     W, H = 360 * SRC_PPD, 180 * SRC_PPD
-    col = np.asarray(Image.open(SRC / "world.jpg").convert("RGB")).astype(np.int16)
-    land = ~is_sea(col[..., 0], col[..., 1], col[..., 2])
-    del col
-    topo = np.zeros((H, W), np.uint8)
-    for name, (lon0, top) in TOPO.items():
-        im = Image.open(SRC / f"{name}.jpg").convert("L").resize((90 * SRC_PPD, 90 * SRC_PPD), Image.BOX)
-        x0 = ((lon0 + 180) % 360) * SRC_PPD
-        y0 = (90 - top) * SRC_PPD
-        topo[y0:y0 + 90 * SRC_PPD, x0:x0 + 90 * SRC_PPD] = np.asarray(im)
-    land |= topo > 0
+    topo, used, fallback = load_topo(SRC_PPD)
+    land = load_land(SRC_PPD) | ((topo > 0) & ~fallback)
+    del fallback
     # crop the map region (longitudes wrap), rows from the north
     xs = (np.arange(MIN_LON * SRC_PPD, MAX_LON * SRC_PPD) + 180 * SRC_PPD) % W
     ys = np.arange((90 - MAX_LAT) * SRC_PPD, (90 - MIN_LAT) * SRC_PPD)
