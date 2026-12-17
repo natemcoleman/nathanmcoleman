@@ -84,6 +84,9 @@ Calls with a clip play it while the subtitle shows; calls without one show the s
 | `realistic/js/lm.js` | Eagle at real size |
 | `realistic/js/panel.js` | FDAI, X-pointer, altitude/rate tapes, DSKY (Noun 64/60), propellant gauge, caution lights, clock |
 | `realistic/js/radio.js` | Transcript lines and Aldrin-style readouts as subtitles; generated sounds |
+| `realistic/assets/lm.glb` | NASA 3D Resources' Apollo Lunar Module (Draco-compressed, no copyright), scaled in `lm.js` to real size; the simple built-in model is the fallback |
+| `realistic/vendor/` | Three.js r187 GLTFLoader, DRACOLoader and the Draco decoder (MIT) |
+| `realistic/audio/*.mp3` | Real Apollo 11 voices, cut from NASA's air-to-ground recording by `tools/rover/cut_radio_clips.py` (start/end times are in the script; adjust and re-run if a clip is off) |
 | `realistic/js/main.js` | Loop, keys, checkpoint (460 ft, unlocked once reached; `localStorage` key `lro_realistic_checkpoint_v1`), results |
 
 Imports carry `?v=YYYYMMDDx` cache-bust tags: bump all of them together (index.html and every import in `realistic/js/`). Flight-model tests: `npm run test:rover`. `window.__eagle` is a test hook.

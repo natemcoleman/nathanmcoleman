@@ -1,9 +1,9 @@
 // Realistic mode: land Apollo 11's Eagle at true scale. Separate from Explore (../js), which this page never loads.
-import * as S from './sim.js?v=20261217a';
-import { initWorld, updateGround, updateBoulders, placeLM, updateDust, render, explode, clearBlast, view, cameraGround, project } from './world.js?v=20261217a';
-import { initPanel, updatePanel, showAlarm } from './panel.js?v=20261217a';
-import { initAudio, say, callouts, clearRadio, setEngineSound, masterAlarm, contactSound, crashSound } from './radio.js?v=20261217a';
-import { surfaceHeight } from './terrain.js?v=20261217a';
+import * as S from './sim.js?v=20261217b';
+import { initWorld, updateGround, updateBoulders, placeLM, updateDust, render, explode, clearBlast, view, cameraGround, project } from './world.js?v=20261217b';
+import { initPanel, updatePanel, showAlarm } from './panel.js?v=20261217b';
+import { initAudio, say, callouts, clearRadio, setEngineSound, masterAlarm, contactSound, crashSound } from './radio.js?v=20261217b';
+import { surfaceHeight } from './terrain.js?v=20261217b';
 
 const $ = (id) => document.getElementById(id);
 const CP_KEY = 'lro_realistic_checkpoint_v1';
@@ -42,8 +42,8 @@ function start(kind) {
   for (const id of ['status', 'panel', 'topright']) $(id).classList.remove('hidden');
   running = true; paused = false;
   if (kind === 'p64') {
-    setTimeout(() => say('CAPCOM', 'Eagle, Houston. You\'re GO for landing. Over.', 4), 600);
-    setTimeout(() => say('LMP', 'Roger. Understand. GO for landing.', 3.5), 4200);
+    setTimeout(() => say('CAPCOM', 'Eagle, Houston. You\'re Go for landing. Over.', 4, 'goLanding'), 600);
+    setTimeout(() => say('LMP', 'Roger. Understand. Go for landing.', 3.5, 'goAck'), 4300);
   } else {
     unlockCheckpoint();
     toast('460 ft: the moment Armstrong took over. The computer is heading for West Crater. You are flying (P66).');
@@ -73,26 +73,31 @@ function handleEvents() {
       case 'alarm':
         masterAlarm();
         showAlarm(ev.code, now);
-        say('CDR', `Program alarm. It's a ${ev.code}.`, 3);
-        setTimeout(() => say('CAPCOM', ev.code === '1201' ? 'Roger. 1201 alarm. We\'re GO. Same type. We\'re GO.' : 'Roger. 1202. We\'re GO on that alarm.', 4), 2600);
+        if (ev.code === '1201') {
+          say('CDR', '1201.', 2.5, 'alarm1201');
+          setTimeout(() => say('CAPCOM', 'Roger. 1201 alarm. We\'re Go. Same type. We\'re Go.', 6, 'go1201'), 2600);
+        } else {
+          say('LMP', 'Program alarm. 1202.', 2.5);
+          setTimeout(() => say('CAPCOM', 'Roger. 1202. We copy it.', 3.5, 'go1202'), 2600);
+        }
         break;
       case 'p66':
         updatePhase();
         toast('P66: you have it. The computer now holds the descent rate you set with ↑ ↓.');
         break;
       case 'lowLevel':
-        say('LMP', 'Five percent. Quantity light.', 3.5);
+        say('LMP', 'Five percent. Quantity light.', 3.5, 'quantity');
         masterAlarm();
         break;
-      case 'call60': say('CAPCOM', '60 seconds.', 3); break;
-      case 'call30': say('CAPCOM', '30 seconds.', 3); break;
+      case 'call60': say('CAPCOM', '60 seconds.', 3, 'sixty'); break;
+      case 'call30': say('CAPCOM', '30 seconds.', 3, 'thirty'); break;
       case 'bingo': say('CAPCOM', 'Bingo. Land in 20 seconds or abort.', 4); break;
       case 'fuelOut': toast('The descent engine has run dry.'); break;
-      case 'contact': contactSound(); say('LMP', 'Contact light.', 3); break;
+      case 'contact': contactSound(); say('LMP', 'Contact light.', 3, 'contact'); break;
       case 'touchdown':
-        say('CDR', 'Shutdown.', 2);
-        setTimeout(() => say('CDR', 'Houston, Tranquility Base here. The Eagle has landed.', 5), 2200);
-        setTimeout(() => say('CAPCOM', 'Roger, Tranquility. We copy you on the ground. You got a bunch of guys about to turn blue. We\'re breathing again. Thanks a lot.', 7), 7200);
+        say('CDR', 'Shutdown.', 2, 'shutdown');
+        setTimeout(() => say('CDR', 'Houston, Tranquility Base here. The Eagle has landed.', 5, 'landed'), 2000);
+        setTimeout(() => say('CAPCOM', 'Roger, Twan... Tranquility, we copy you on the ground. You got a bunch of guys about to turn blue. We\'re breathing again. Thanks a lot.', 7, 'reply'), 6600);
         setTimeout(() => showResult(), 4200);
         break;
       case 'crash':

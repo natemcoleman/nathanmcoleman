@@ -1,7 +1,7 @@
 // Eagle's instruments, drawn the way the real panel showed them, in feet and feet per second:
 // FDAI attitude ball, X-pointer (forward/lateral velocity), altitude and altitude-rate tape meters, DSKY,
 // propellant quantity, caution lights and the mission clock.
-import { FT, altitude, crossPointer, fuelPct, lpdAngle, qrot, tiltDeg, GET_START } from './sim.js?v=20261217a';
+import { FT, altitude, crossPointer, fuelPct, lpdAngle, qrot, tiltDeg, GET_START } from './sim.js?v=20261217b';
 
 const $ = (id) => document.getElementById(id);
 let fdai, xptr, tapes;

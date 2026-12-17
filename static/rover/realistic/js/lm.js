@@ -1,11 +1,45 @@
 // Lunar Module "Eagle" at real size, in metres. Origin = centre of the footpads' undersides (y = 0), +y up, +z forward (window side).
 import * as THREE from 'three';
+import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js?v=20261217b';
+import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js?v=20261217b';
 
 const PAD_R = 4.7;      // footpads on a 9.4 m circle
 const PROBE = 1.73;
 
+// NASA 3D Resources' Apollo Lunar Module (public, no copyright): front (ladder, hatch) is +z, pads on the axes,
+// pad undersides at y = 0.10, pads 6.43 m apart in the file. Scaled so the pads sit 9.4 m apart, as on the real LM.
+const NASA_LM = { url: 'assets/lm.glb?v=20261217b', scale: 9.4 / 6.43, padY: 0.1026 };
+
+export function loadNasaLM(lm) {
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('vendor/draco/');
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(draco);
+  return new Promise((resolve) => {
+    loader.load(NASA_LM.url, (gltf) => {
+      const model = gltf.scene;
+      model.scale.setScalar(NASA_LM.scale);
+      model.position.y = -NASA_LM.padY * NASA_LM.scale;
+      model.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+          if (o.material) o.material.side = THREE.DoubleSide;
+        }
+      });
+      lm.simple.visible = false;
+      lm.root.add(model);
+      lm.nasa = model;
+      draco.dispose();
+      resolve(true);
+    }, undefined, () => resolve(false));   // keep the simple model if the file can't load
+  });
+}
+
 export function buildLM() {
-  const root = new THREE.Group();
+  const outer = new THREE.Group();
+  const root = new THREE.Group();   // the simple built-in model (fallback)
+  outer.add(root);
   const mats = {
     gold: new THREE.MeshStandardMaterial({ color: 0xc99a3c, roughness: 0.38, metalness: 0.75 }),
     goldDark: new THREE.MeshStandardMaterial({ color: 0x8a6424, roughness: 0.5, metalness: 0.6 }),
@@ -121,12 +155,12 @@ export function buildLM() {
   const plume = new THREE.Mesh(new THREE.ConeGeometry(0.75, 4.5, 20, 1, true), plumeMat);
   plume.rotation.x = Math.PI;
   plume.position.y = 0.55 - 2.25;
-  root.add(plume);
+  outer.add(plume);
 
   // Commander's eye (left window), for the window view
   const eye = new THREE.Object3D();
-  eye.position.set(-0.55, 3.1 + 1.95, 1.6);   // just outside the left window, so the cabin doesn't block the view
-  root.add(eye);
+  eye.position.set(-0.55, 3.1 + 1.95, 2.0);   // just outside the left window, so the cabin doesn't block the view
+  outer.add(eye);
 
-  return { root, plume, eye, legs };
+  return { root: outer, simple: root, plume, eye, legs };
 }

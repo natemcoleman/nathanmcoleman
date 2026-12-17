@@ -1,9 +1,9 @@
 // The 3D view for Realistic mode: true-scale ground around Tranquility Base, boulders, the Sun low in the east,
 // Earth high in the west, Eagle, dust and the camera. World axes: x = east, y = up, z = south (sim n = -z).
 import * as THREE from 'three';
-import { surfaceHeight, albedo, bouldersNear } from './terrain.js?v=20261217a';
-import { buildLM } from './lm.js?v=20261217a';
-import { qrot, PROBE_LEN } from './sim.js?v=20261217a';
+import { surfaceHeight, albedo, bouldersNear } from './terrain.js?v=20261217b';
+import { buildLM, loadNasaLM } from './lm.js?v=20261217b';
+import { qrot, PROBE_LEN } from './sim.js?v=20261217b';
 
 if (THREE.ColorManagement && 'enabled' in THREE.ColorManagement) THREE.ColorManagement.enabled = false;
 
@@ -92,6 +92,7 @@ export function initWorld(container) {
   // Eagle
   lm = buildLM();
   scene.add(lm.root);
+  loadNasaLM(lm);
 
   // Dust blown by the engine near the ground
   const DN = 900;
@@ -393,7 +394,11 @@ export function render(s, dt, alt) {
     camera.lookAt(_look);
   }
   camera.updateProjectionMatrix();
+  // From the window you're inside the cabin: hide Eagle's own hull so it doesn't block the view
+  const inside = view.mode === 'window' && lm.root.visible;
+  if (inside) lm.root.visible = false;
   renderer.render(scene, camera);
+  if (inside) lm.root.visible = true;
 }
 
 function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }

@@ -1,8 +1,26 @@
 // Voice loop as subtitles (lines from the real Apollo 11 transcript, plus Aldrin-style readouts built from
 // your own numbers), and generated sounds: Quindar tones, engine rumble, master alarm, contact light.
-import { FT, altitude, crossPointer, lpdAngle } from './sim.js?v=20261217a';
+import { FT, altitude, crossPointer, lpdAngle } from './sim.js?v=20261217b';
 
 let ctx = null, master = null, engine = null, engineGain = null;
+// Real voices: clips cut from NASA's Apollo 11 air-to-ground recording (tools/rover/cut_radio_clips.py)
+const CLIP_IDS = ['goLanding', 'goAck', 'alarm1201', 'go1201', 'go1202', 'quantity', 'sixty', 'thirty', 'contact', 'shutdown', 'landed', 'reply'];
+const clips = {};
+function loadClips() {
+  for (const id of CLIP_IDS) {
+    fetch(`audio/${id}.mp3?v=20261217b`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((b) => ctx.decodeAudioData(b)).then((buf) => { clips[id] = buf; }).catch(() => {});
+  }
+}
+function playClip(id) {
+  const buf = clips[id];
+  if (!ctx || !buf) return 0;
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const g = ctx.createGain(); g.gain.value = 1.6;
+  src.connect(g).connect(master);
+  src.start(ctx.currentTime + 0.05);
+  return buf.duration;
+}
 const sub = () => document.getElementById('subtitles');
 const lines = [];
 
@@ -21,6 +39,7 @@ export function initAudio() {
     engineGain = ctx.createGain(); engineGain.gain.value = 0;
     engine.connect(lp).connect(engineGain).connect(master);
     engine.start();
+    loadClips();
   } catch { ctx = null; }
 }
 
@@ -56,9 +75,12 @@ export function crashSound() {
 
 // ---------- subtitles ----------
 // who: 'CDR' Armstrong, 'LMP' Aldrin, 'CAPCOM' Duke (Houston). Houston's calls open and close with Quindar beeps.
-export function say(who, text, hold = 3.6) {
+// clip: id of a real recording to play with the subtitle (falls back to the subtitle alone)
+export function say(who, text, hold = 3.6, clip = null) {
   const names = { CDR: 'ARMSTRONG', LMP: 'ALDRIN', CAPCOM: 'HOUSTON' };
-  if (who === 'CAPCOM') { tone(2525, 0.25, 0, 0.05); tone(2475, 0.25, Math.min(hold, 2.4), 0.05); }
+  const dur = clip ? playClip(clip) : 0;
+  if (dur) hold = Math.max(hold, dur + 0.8);
+  else if (who === 'CAPCOM') { tone(2525, 0.25, 0, 0.05); tone(2475, 0.25, Math.min(hold, 2.4), 0.05); }
   lines.push({ who: names[who] || who, text, until: performance.now() / 1000 + hold, cls: who.toLowerCase() });
   while (lines.length > 3) lines.shift();
   draw();

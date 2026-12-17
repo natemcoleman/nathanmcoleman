@@ -81,3 +81,4 @@ kbd { font-family: 'JetBrains Mono', monospace; font-size: 12px; background: #1f
 .switch .sw { font: 600 12px 'JetBrains Mono', monospace; padding: 5px 14px; border-radius: 999px; color: #94a3b8; text-decoration: none; }
 .switch a.sw:hover { color: #fff; }
 .switch .sw.on { background: #f4d58d; color: #050811; }
+.card .credit a { color: #94a3b8; }
