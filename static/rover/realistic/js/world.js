@@ -1,9 +1,9 @@
 // The 3D view for Realistic mode: true-scale ground around Tranquility Base, boulders, the Sun low in the east,
 // Earth high in the west, Eagle, dust and the camera. World axes: x = east, y = up, z = south (sim n = -z).
 import * as THREE from 'three';
-import { surfaceHeight, albedo, bouldersNear } from './terrain.js?v=20261217b';
-import { buildLM, loadNasaLM } from './lm.js?v=20261217b';
-import { qrot, PROBE_LEN } from './sim.js?v=20261217b';
+import { surfaceHeight } from './terrain.js?v=20261217c';
+import { buildLM, loadNasaLM } from './lm.js?v=20261217c';
+import { qrot, PROBE_LEN } from './sim.js?v=20261217c';
 
 if (THREE.ColorManagement && 'enabled' in THREE.ColorManagement) THREE.ColorManagement.enabled = false;
 
@@ -11,10 +11,13 @@ export const toThree = (p, out = new THREE.Vector3()) => out.set(p[0], p[2], -p[
 
 let renderer, scene, camera, sun, lm, dust, boulderMesh, earth, blast;
 const levels = [];
-const LEVEL_N = 128;                       // cells per side
-const LEVEL_SPACING = [0.5, 2, 8, 32, 128, 512, 2048];
-const queue = [];                          // levels waiting to rebuild
-let boulderCentre = null;
+const LEVEL_N = 256;                       // cells per side (finest piece: 128 m across at 0.5 m spacing)
+const LEVEL_SPACING = [0.5, 2, 8, 32, 128, 512];
+const MAX_BOULDERS = 14000;
+let boulderCentre = null, boulderAsked = null;
+// The crater maths runs in a background thread; the game only copies finished pieces in
+let worker = null, jobId = 0;
+const pending = new Map();
 
 // Sun: 10.8° up, a little north of due east (Eagle flew west, with the Sun at its back). Earth: ~66° up in the west.
 const SUN_DIR = new THREE.Vector3(Math.cos(10.8 * Math.PI / 180), Math.sin(10.8 * Math.PI / 180), 0);
@@ -39,9 +42,9 @@ export function initWorld(container) {
   const L = THREE.REVISION >= 155 ? Math.PI : 1;
   sun = new THREE.DirectionalLight(0xfff8ee, 1.55 * L);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(4096, 4096);
   const sc = sun.shadow.camera;
-  sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 1; sc.far = 600;
+  sc.left = -130; sc.right = 130; sc.top = 130; sc.bottom = -130; sc.near = 1; sc.far = 900;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
@@ -63,7 +66,7 @@ export function initWorld(container) {
     mesh.receiveShadow = k <= 3;
     mesh.visible = false;
     scene.add(mesh);
-    levels.push({ k, sp, mesh, geo, ce: null, cn: null, ready: false, heights: new Float32Array(n * n) });
+    levels.push({ k, sp, mesh, geo, ce: null, cn: null, ready: false });
   });
 
   // Boulders
@@ -74,7 +77,7 @@ export function initWorld(container) {
     bp.setXYZ(i, bp.getX(i) * f, Math.max(-0.4, bp.getY(i)) * f, bp.getZ(i) * f);
   }
   bgeo.computeVertexNormals();
-  boulderMesh = new THREE.InstancedMesh(bgeo, new THREE.MeshLambertMaterial({ color: 0x8e8a86, flatShading: true }), 9000);
+  boulderMesh = new THREE.InstancedMesh(bgeo, new THREE.MeshLambertMaterial({ color: 0x8e8a86, flatShading: true }), MAX_BOULDERS);
   boulderMesh.castShadow = true;
   boulderMesh.receiveShadow = true;
   boulderMesh.count = 0;
@@ -128,58 +131,12 @@ function softDot() {
 // ---------- ground ----------
 function levelWidth(l) { return l.sp * LEVEL_N; }
 
-function buildLevel(l, ce, cn) {
-  const n = LEVEL_N + 1, sp = l.sp;
-  const pos = l.geo.attributes.position.array;
-  const col = l.geo.attributes.color.array;
-  const e0 = ce - (LEVEL_N / 2) * sp, n0 = cn - (LEVEL_N / 2) * sp;
-  const minD = sp * 2.5;
-  const H = l.heights;
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
-      const e = e0 + i * sp, nn = n0 + j * sp;
-      const h = surfaceHeight(e, nn, minD);
-      const idx = j * n + i;
-      H[idx] = h;
-      pos[idx * 3] = e; pos[idx * 3 + 1] = h; pos[idx * 3 + 2] = -nn;
-      const a = albedo(e, nn, sp) * 0.62;
-      col[idx * 3] = a; col[idx * 3 + 1] = a * 0.985; col[idx * 3 + 2] = a * 0.965;
-    }
-  }
-  // Long shadows from the low Sun. The Sun is almost due east and the grid runs east–west, so each row is scanned
-  // from the east end: a point is in shadow if anything east of it rises above a line drawn at the Sun's elevation.
-  const drop = sp * SUN_TAN;
-  for (let j = 0; j < n; j++) {
-    let hor = -Infinity;
-    for (let i = n - 1; i >= 0; i--) {
-      const idx = j * n + i;
-      hor = Math.max(H[idx], hor - drop);
-      const depth = hor - H[idx];
-      if (depth > 0.01) {
-        const k = depth > sp * 0.6 ? 0.06 : 1 - 0.94 * (depth / (sp * 0.6));
-        col[idx * 3] *= k; col[idx * 3 + 1] *= k; col[idx * 3 + 2] *= k;
-      }
-    }
-  }
-  // Normals from the height grid (central differences)
-  const nor = l.geo.attributes.normal.array;
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
-      const hl = H[j * n + Math.max(0, i - 1)], hr = H[j * n + Math.min(n - 1, i + 1)];
-      const hd = H[Math.max(0, j - 1) * n + i], hu = H[Math.min(n - 1, j + 1) * n + i];
-      const dx = (hr - hl) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * sp);
-      const dn = (hu - hd) / ((Math.min(n - 1, j + 1) - Math.max(0, j - 1)) * sp);
-      // world normal in three coords: (-dh/de, 1, +dh/dn)  (z = -n)
-      const nx = -dx, ny = 1, nz = dn;
-      const L = Math.hypot(nx, ny, nz);
-      const idx = (j * n + i) * 3;
-      nor[idx] = nx / L; nor[idx + 1] = ny / L; nor[idx + 2] = nz / L;
-    }
-  }
-  l.ce = ce; l.cn = cn;
-  l.geo.attributes.position.needsUpdate = true;
-  l.geo.attributes.normal.needsUpdate = true;
-  l.geo.attributes.color.needsUpdate = true;
+function applyLevel(l, m) {
+  const g = l.geo;
+  g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(m.col, 3));
+  l.ce = m.ce; l.cn = m.cn;
   l.ready = true;
 }
 
@@ -209,57 +166,70 @@ function buildIndex(l, finer) {
   l.geo.index.needsUpdate = true;
 }
 
-// Called every frame: decides which levels to show, queues rebuilds when the camera has moved, builds a little each frame
-export function updateGround(camE, camN, camAlt, budgetMs = 8) {
+function startWorker() {
+  worker = new Worker(new URL('./ground-worker.js?v=20261217c', import.meta.url), { type: 'module' });
+  worker.onmessage = (ev) => {
+    const m = ev.data;
+    const job = pending.get(m.id);
+    pending.delete(m.id);
+    if (!job) return;
+    if (m.kind === 'level') { job.l.busy = false; applyLevel(job.l, m); reindex(); }
+    else if (m.kind === 'boulders') applyBoulders(m.data, job.centre);
+  };
+}
+
+function reindex() {
+  for (const l of levels) l.mesh.visible = l.wanted && l.ready;
+  for (let k = levels.length - 1; k >= 0; k--) if (levels[k].ready) buildIndex(levels[k], levels[k - 1]);
+}
+
+// Called every frame: decides which pieces to show and asks the background thread for new ones when the camera moves
+export function updateGround(camE, camN, camAlt) {
+  if (!worker) startWorker();
+  let changed = false;
   for (const l of levels) {
     const w = levelWidth(l);
     const want = w > camAlt * 0.7 || l.k === levels.length - 1;
-    const snap = l.sp * 8;
+    if (want !== l.wanted) { l.wanted = want; changed = true; }
+    if (!want || l.busy) continue;
+    const snap = l.sp * 16;
     const ce = Math.round(camE / snap) * snap, cn = Math.round(camN / snap) * snap;
-    if (want && (!l.ready || Math.abs(ce - l.ce) > snap * 0.5 || Math.abs(cn - l.cn) > snap * 0.5 || Math.abs(camE - l.ce) > w * 0.2 || Math.abs(camN - l.cn) > w * 0.2)) {
-      if (!queue.includes(l)) queue.push(l);
+    if (!l.ready || ce !== l.ce || cn !== l.cn) {
+      l.busy = true;
+      const id = ++jobId;
+      pending.set(id, { l });
+      worker.postMessage({ kind: 'level', id, ce, cn, sp: l.sp, N: LEVEL_N });
     }
-    l.wanted = want;
   }
-  // Coarse levels first so there is always ground on screen
-  queue.sort((a, b) => b.k - a.k);
-  const t0 = performance.now();
-  let changed = false;
-  while (queue.length && performance.now() - t0 < budgetMs) {
-    const l = queue.shift();
-    const snap = l.sp * 8;
-    buildLevel(l, Math.round(camE / snap) * snap, Math.round(camN / snap) * snap);
-    changed = true;
-  }
-  for (const l of levels) {
-    const vis = l.wanted && l.ready;
-    if (vis !== l.mesh.visible) { l.mesh.visible = vis; changed = true; }
-  }
-  if (changed) {
-    for (let k = levels.length - 1; k >= 0; k--) if (levels[k].ready) buildIndex(levels[k], levels[k - 1]);
-  }
+  if (changed) reindex();
 }
 
-export function groundBusy() { return queue.length > 0; }
+export function groundBusy() { return levels.some((l) => l.busy); }
 
 // ---------- boulders ----------
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 export function updateBoulders(camE, camN, camAlt) {
-  if (camAlt > 900) { boulderMesh.count = 0; boulderCentre = null; return; }
-  if (boulderCentre && Math.hypot(camE - boulderCentre[0], camN - boulderCentre[1]) < 60) return;
-  boulderCentre = [camE, camN];
-  const list = bouldersNear(camE, camN, Math.min(700, 250 + camAlt * 0.8));
-  let c = 0;
-  for (const b of list) {
-    if (c >= 9000) break;
-    if (b.r < 0.15 && Math.hypot(b.e - camE, b.n - camN) > 120) continue;
-    const g = surfaceHeight(b.e, b.n);
-    _e.set(b.seed * 3, b.seed * 17, b.seed * 5);
+  if (!worker) return;
+  if (camAlt > 1500) { boulderMesh.count = 0; boulderCentre = null; return; }
+  if (boulderAsked || (boulderCentre && Math.hypot(camE - boulderCentre[0], camN - boulderCentre[1]) < 80)) return;
+  boulderAsked = [camE, camN];
+  const id = ++jobId;
+  pending.set(id, { centre: boulderAsked });
+  worker.postMessage({ kind: 'boulders', id, e: camE, n: camN, radius: Math.min(1100, 350 + camAlt * 0.9), maxCount: MAX_BOULDERS });
+}
+
+function applyBoulders(d, centre) {
+  boulderAsked = null;
+  boulderCentre = centre;
+  const c = d.length / 6;
+  for (let i = 0; i < c; i++) {
+    const e = d[i * 6], g = d[i * 6 + 1], n = d[i * 6 + 2], r = d[i * 6 + 3], h = d[i * 6 + 4], seed = d[i * 6 + 5];
+    _e.set(seed * 3, seed * 17, seed * 5);
     _q.setFromEuler(_e);
-    _s.set(b.r * (0.9 + b.seed * 0.3), b.h * 0.8, b.r * (1.1 - b.seed * 0.3));
-    _p.set(b.e, g + b.h * 0.3, -b.n);
+    _s.set(r * (0.9 + seed * 0.3), h * 0.8, r * (1.1 - seed * 0.3));
+    _p.set(e, g + h * 0.3, -n);
     _m.compose(_p, _q, _s);
-    boulderMesh.setMatrixAt(c++, _m);
+    boulderMesh.setMatrixAt(i, _m);
   }
   boulderMesh.count = c;
   boulderMesh.instanceMatrix.needsUpdate = true;
@@ -361,7 +331,7 @@ export function render(s, dt, alt) {
   updateBlast(dt);
   const lmPos = lm.root.position;
   // Keep the shadow box on Eagle
-  sun.position.copy(lmPos).addScaledVector(SUN_DIR, 300);
+  sun.position.copy(lmPos).addScaledVector(SUN_DIR, 450);
   sun.target.position.copy(lmPos);
   earth.position.copy(camera.position).addScaledVector(EARTH_DIR, 300000);
 

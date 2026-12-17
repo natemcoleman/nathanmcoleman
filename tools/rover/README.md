@@ -80,7 +80,8 @@ Calls with a clip play it while the subtitle shows; calls without one show the s
 | `realistic/index.html`, `realistic/realistic.css` | Page, instrument panel, start and result cards (hand-written CSS, no Tailwind) |
 | `realistic/js/terrain.js` | Ground around Tranquility Base: West Crater, Little West, boulder field, cratered mare. A stand-in modelled on the real site, not a measured height map |
 | `realistic/js/sim.js` | Flight model (no Three.js, runs in Node): P64 approach guidance, P66 rate-of-descent mode, fuel, low-level light and Bingo, 1201/1202 alarms, touchdown limits (10 ft/s down, 4 ft/s sideways, 12°) |
-| `realistic/js/world.js` | 3D view: nested ground grids with low-Sun shadows, boulders, Earth, dust, explosion, chase and window cameras |
+| `realistic/js/world.js` | 3D view: six nested 256×256 ground grids (0.5 m to 512 m spacing) with low-Sun shadows, boulders, Earth, dust, explosion, chase and window cameras |
+| `realistic/js/ground-worker.js` | Background worker that builds ground grids (heights, colours, shadows, normals) and boulder lists, so the page doesn't stutter. Uses `heightGrid()` in terrain.js, which looks craters up once per grid |
 | `realistic/js/lm.js` | Eagle at real size |
 | `realistic/js/panel.js` | FDAI, X-pointer, altitude/rate tapes, DSKY (Noun 64/60), propellant gauge, caution lights, clock |
 | `realistic/js/radio.js` | Transcript lines and Aldrin-style readouts as subtitles; generated sounds |

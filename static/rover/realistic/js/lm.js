@@ -1,14 +1,14 @@
 // Lunar Module "Eagle" at real size, in metres. Origin = centre of the footpads' undersides (y = 0), +y up, +z forward (window side).
 import * as THREE from 'three';
-import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js?v=20261217b';
-import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js?v=20261217b';
+import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js?v=20261217c';
+import { DRACOLoader } from '../vendor/loaders/DRACOLoader.js?v=20261217c';
 
 const PAD_R = 4.7;      // footpads on a 9.4 m circle
 const PROBE = 1.73;
 
 // NASA 3D Resources' Apollo Lunar Module (public, no copyright): front (ladder, hatch) is +z, pads on the axes,
 // pad undersides at y = 0.10, pads 6.43 m apart in the file. Scaled so the pads sit 9.4 m apart, as on the real LM.
-const NASA_LM = { url: 'assets/lm.glb?v=20261217b', scale: 9.4 / 6.43, padY: 0.1026 };
+const NASA_LM = { url: 'assets/lm.glb?v=20261217c', scale: 9.4 / 6.43, padY: 0.1026 };
 
 export function loadNasaLM(lm) {
   const draco = new DRACOLoader();

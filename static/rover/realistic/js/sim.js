@@ -1,7 +1,7 @@
 // Eagle's flight model at true scale (metres, seconds, kilograms). No Three.js, so it runs in Node for tests.
 // World frame: e (east), n (north), u (up), origin at Eagle's real landing spot.
 // Body frame: y up (engine thrust), z forward (out of the commander's window), x = y × z, which points LEFT.
-import { surfaceHeight, rockUnder, WEST_CRATER } from './terrain.js?v=20261217b';
+import { surfaceHeight, rockUnder, WEST_CRATER } from './terrain.js?v=20261217c';
 
 export const G_MOON = 1.62;
 export const FT = 0.3048;

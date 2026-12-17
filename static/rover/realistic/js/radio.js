@@ -1,6 +1,6 @@
 // Voice loop as subtitles (lines from the real Apollo 11 transcript, plus Aldrin-style readouts built from
 // your own numbers), and generated sounds: Quindar tones, engine rumble, master alarm, contact light.
-import { FT, altitude, crossPointer, lpdAngle } from './sim.js?v=20261217b';
+import { FT, altitude, crossPointer, lpdAngle } from './sim.js?v=20261217c';
 
 let ctx = null, master = null, engine = null, engineGain = null;
 // Real voices: clips cut from NASA's Apollo 11 air-to-ground recording (tools/rover/cut_radio_clips.py)
@@ -8,7 +8,7 @@ const CLIP_IDS = ['goLanding', 'goAck', 'alarm1201', 'go1201', 'go1202', 'quanti
 const clips = {};
 function loadClips() {
   for (const id of CLIP_IDS) {
-    fetch(`audio/${id}.mp3?v=20261217b`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+    fetch(`audio/${id}.mp3?v=20261217c`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
       .then((b) => ctx.decodeAudioData(b)).then((buf) => { clips[id] = buf; }).catch(() => {});
   }
 }

@@ -109,6 +109,57 @@ export function surfaceHeight(e, n, minD = 0) {
   return groundHeight(e, n, minD) - (e * e + n * n) / (2 * MOON_R);
 }
 
+// Heights for a whole square grid at once (n × n points from (e0, n0), spacing sp). Same result as calling
+// surfaceHeight at every point, but each crater is looked up once for the grid instead of once per point.
+export function heightGrid(e0, n0, sp, n, minD = 0) {
+  const span = sp * (n - 1);
+  const list = [];
+  const consider = (c) => {
+    const reach = (c.D / 2) * 2.41;   // sqrt(5.8): where the rim falls to zero
+    if (c.e + reach < e0 || c.e - reach > e0 + span || c.n + reach < n0 || c.n - reach > n0 + span) return;
+    list.push(c);
+  };
+  for (const lv of CRATER_LEVELS) {
+    if (lv.d0 * 2.2 < minD) continue;
+    const pad = lv.d0 * 2.2 * 1.2;
+    const cx0 = Math.floor((e0 - pad) / lv.cell), cx1 = Math.floor((e0 + span + pad) / lv.cell);
+    const cy0 = Math.floor((n0 - pad) / lv.cell), cy1 = Math.floor((n0 + span + pad) / lv.cell);
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      const c = craterAt(lv, cx, cy);
+      if (c && c.D >= minD) consider(c);
+    }
+  }
+  for (const f of FEATURES) consider(f);
+  // Bucket the craters so each point only checks the few that can reach it
+  const B = 16, bs = span / B || 1;
+  const buckets = Array.from({ length: B * B }, () => []);
+  for (const c of list) {
+    const reach = (c.D / 2) * 2.41;
+    const i0 = Math.max(0, Math.floor((c.e - reach - e0) / bs)), i1 = Math.min(B - 1, Math.floor((c.e + reach - e0) / bs));
+    const j0 = Math.max(0, Math.floor((c.n - reach - n0) / bs)), j1 = Math.min(B - 1, Math.floor((c.n + reach - n0) / bs));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) buckets[j * B + i].push(c);
+  }
+  const out = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) {
+    const nn = n0 + j * sp;
+    const bj = Math.min(B - 1, Math.floor((j * sp) / bs));
+    for (let i = 0; i < n; i++) {
+      const e = e0 + i * sp;
+      let h = 4 * (vnoise(e / 2500, nn / 2500, 3) - 0.5) + 1.5 * (vnoise(e / 600, nn / 600, 4) - 0.5);
+      const bucket = buckets[bj * B + Math.min(B - 1, Math.floor((i * sp) / bs))];
+      for (let k = 0; k < bucket.length; k++) {
+        const c = bucket[k];
+        const de = e - c.e, dn = nn - c.n, R = c.D / 2;
+        const d2 = de * de + dn * dn;
+        if (d2 > R * R * 5.8) continue;
+        h += craterProfile(Math.sqrt(d2) / R, c.D, c.depth, c.rim);
+      }
+      out[j * n + i] = h - (e * e + nn * nn) / (2 * MOON_R);
+    }
+  }
+  return out;
+}
+
 // Brightness of the ground (fresh ejecta and young craters are lighter)
 export function albedo(e, n, sp = 1) {
   let a = 0.9 + 0.12 * (vnoise(e / 90, n / 90, 7) - 0.5) + 0.08 * (vnoise(e / 700, n / 700, 8) - 0.5);

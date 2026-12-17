@@ -1,9 +1,9 @@
 // Realistic mode: land Apollo 11's Eagle at true scale. Separate from Explore (../js), which this page never loads.
-import * as S from './sim.js?v=20261217b';
-import { initWorld, updateGround, updateBoulders, placeLM, updateDust, render, explode, clearBlast, view, cameraGround, project } from './world.js?v=20261217b';
-import { initPanel, updatePanel, showAlarm } from './panel.js?v=20261217b';
-import { initAudio, say, callouts, clearRadio, setEngineSound, masterAlarm, contactSound, crashSound } from './radio.js?v=20261217b';
-import { surfaceHeight } from './terrain.js?v=20261217b';
+import * as S from './sim.js?v=20261217c';
+import { initWorld, updateGround, updateBoulders, placeLM, updateDust, render, explode, clearBlast, view, cameraGround, project } from './world.js?v=20261217c';
+import { initPanel, updatePanel, showAlarm } from './panel.js?v=20261217c';
+import { initAudio, say, callouts, clearRadio, setEngineSound, masterAlarm, contactSound, crashSound } from './radio.js?v=20261217c';
+import { surfaceHeight } from './terrain.js?v=20261217c';
 
 const $ = (id) => document.getElementById(id);
 const CP_KEY = 'lro_realistic_checkpoint_v1';
