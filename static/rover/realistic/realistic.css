@@ -1,0 +1,83 @@
+/* Realistic mode (Land Eagle). Hand-written, no Tailwind. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; color: #e5e7eb; font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+#view { position: fixed; inset: 0 0 212px 0; }
+#view canvas { display: block; }
+.hidden { display: none !important; }
+kbd { font-family: 'JetBrains Mono', monospace; font-size: 12px; background: #1f2937; border: 1px solid #475569; border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; margin: 0 1px; color: #f8fafc; }
+
+#lpd { position: fixed; left: 0; top: 0; pointer-events: none; }
+
+#status { position: fixed; left: 14px; top: 12px; max-width: 420px; pointer-events: none; }
+#phase { font: 600 15px 'JetBrains Mono', monospace; color: #f4d58d; text-shadow: 0 1px 3px #000; }
+#phase.you { color: #7ec4a0; }
+#hint { margin-top: 4px; font-size: 13px; color: #cbd5e1; text-shadow: 0 1px 3px #000; line-height: 1.4; }
+
+#subtitles { position: fixed; left: 50%; transform: translateX(-50%); top: 12px; width: min(620px, 60vw); pointer-events: none; }
+#subtitles .line { background: rgba(5, 8, 17, 0.72); border-radius: 8px; padding: 5px 10px; margin-bottom: 5px; font-size: 14px; text-align: center; }
+#subtitles .line b { font: 600 11px 'JetBrains Mono', monospace; letter-spacing: 0.06em; margin-right: 6px; color: #94a3b8; }
+#subtitles .capcom b { color: #7ec4a0; }
+#subtitles .cdr b { color: #f4d58d; }
+
+#topright { position: fixed; right: 12px; top: 12px; display: flex; gap: 6px; }
+#topright button, .btns button, .btnlink { font: 500 12px 'JetBrains Mono', monospace; background: #111827; color: #cbd5e1; border: 1px solid #334155; border-radius: 10px; padding: 7px 11px; cursor: pointer; text-decoration: none; }
+#topright button:hover, .btns button:hover, .btnlink:hover { background: #1e293b; color: #fff; }
+
+#toast { position: fixed; left: 50%; bottom: 232px; transform: translateX(-50%); background: rgba(17, 24, 39, 0.92); border: 1px solid #f4d58d55; color: #f4d58d; padding: 8px 14px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+#toast.show { opacity: 1; }
+
+/* ---------- instrument panel: LM grey ---------- */
+#panel { position: fixed; left: 0; right: 0; bottom: 0; height: 212px; background: #3d4247; border-top: 3px solid #23272b; display: flex; gap: 10px; justify-content: center; align-items: stretch; padding: 8px 10px 6px; }
+.inst { position: relative; background: #2a2e32; border: 1px solid #1a1d20; border-radius: 6px; padding: 4px 4px 18px; display: flex; flex-direction: column; align-items: center; }
+.inst .lbl { position: absolute; bottom: 2px; left: 0; right: 0; text-align: center; font: 600 9px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #e8e6df; }
+.dl { font: 600 9px 'JetBrains Mono', monospace; color: #e8e6df; letter-spacing: 0.05em; }
+.seg { font: 600 20px 'JetBrains Mono', monospace; color: #5dff7a; text-shadow: 0 0 6px #22ff5588; background: #0a120c; border-radius: 3px; padding: 0 5px; letter-spacing: 0.04em; }
+.seg.small { font-size: 15px; }
+.dsky { width: 180px; gap: 3px; }
+.dsky-top, .dsky-mid { display: flex; justify-content: space-between; width: 100%; align-items: center; }
+.dfield { display: flex; flex-direction: column; align-items: center; }
+.reg { width: 100%; text-align: right; }
+.dlight { font: 700 8px 'JetBrains Mono', monospace; color: #555; background: #1a1a1a; border-radius: 3px; padding: 3px 4px; text-align: center; line-height: 1.1; }
+.dlight.comp.on { color: #062; background: #4f4; }
+.dlight.prog { position: absolute; left: 6px; bottom: 16px; }
+.dlight.prog.on { color: #2b1d00; background: #ffb000; }
+.side { width: 210px; padding: 6px 8px 16px; gap: 5px; align-items: stretch; }
+.lights { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.lt { font: 700 9px 'JetBrains Mono', monospace; text-align: center; padding: 4px 2px; border-radius: 3px; background: #1c1e20; color: #4a4d50; line-height: 1.15; }
+.lt.red.on { background: #e02424; color: #fff; }
+.lt.amber.on { background: #ffb000; color: #2b1d00; }
+.lt.blue.on { background: #3b82f6; color: #fff; box-shadow: 0 0 10px #3b82f6; }
+.qrow { display: flex; align-items: center; gap: 4px; }
+.kv { display: flex; justify-content: space-between; font: 11px 'JetBrains Mono', monospace; color: #cbd5e1; }
+.kv b { color: #f8fafc; font-weight: 600; }
+.kv.warn b { color: #ffb000; }
+
+/* ---------- cards ---------- */
+.overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; z-index: 10; }
+.card { width: min(600px, 92vw); max-height: 92vh; overflow: auto; background: #0b1120; border: 1px solid #334155; border-radius: 18px; padding: 24px 26px; box-shadow: 0 20px 60px #000a; }
+.card.small { width: min(460px, 92vw); }
+#keys-card { position: fixed; right: 12px; top: 54px; z-index: 9; padding: 16px 18px; }
+#keys-card table { font-size: 13px; border-collapse: collapse; }
+#keys-card td { padding: 3px 6px; vertical-align: top; }
+.card h1 { margin: 10px 0 2px; font-size: 32px; letter-spacing: -0.01em; }
+.card h2 { margin: 0 0 6px; font-size: 24px; }
+.card h3 { margin: 0 0 8px; font-size: 15px; }
+.card p { font-size: 15px; line-height: 1.55; color: #cbd5e1; margin: 10px 0; }
+.card .sub { color: #f4d58d; font: 500 13px 'JetBrains Mono', monospace; margin-top: 0; }
+.card .warn { color: #f4d58d; }
+.card .note { font-size: 13px; color: #94a3b8; }
+.btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+.btns button.primary { background: #f4d58d; color: #050811; border-color: #f4d58d; font-weight: 700; font-size: 14px; padding: 11px 16px; }
+.btns button.primary:hover { background: #f8e1aa; color: #050811; }
+.btns button:disabled { opacity: 0.4; cursor: not-allowed; }
+#res-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+#res-table td { padding: 5px 4px; border-bottom: 1px solid #1e293b; }
+#res-table td:last-child { text-align: right; font-family: 'JetBrains Mono', monospace; }
+#res-table .bad { color: #f87171; }
+#res-table .ok { color: #7ec4a0; }
+
+/* Explore | Realistic switch */
+.switch { display: inline-flex; background: #111827; border: 1px solid #334155; border-radius: 999px; padding: 3px; }
+.switch .sw { font: 600 12px 'JetBrains Mono', monospace; padding: 5px 14px; border-radius: 999px; color: #94a3b8; text-decoration: none; }
+.switch a.sw:hover { color: #fff; }
+.switch .sw.on { background: #f4d58d; color: #050811; }

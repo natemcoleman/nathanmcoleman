@@ -71,6 +71,23 @@ Every call has an id (`landing`, `a11Down`, `find.luna9`, `scan.tycho`, …). To
 
 Calls with a clip play it while the subtitle shows; calls without one show the subtitle alone. `{cs}` in a line is the callsign (Eagle, or Rover when driving).
 
+## Realistic mode (Land Eagle)
+
+`/rover/realistic/` is a separate page: Apollo 11's landing at true scale (metres, real lunar gravity, real LM mass, engine and fuel). The Explore start screen links to it with the **Explore | Realistic** switch; that switch is the only change to Explore, and the Realistic page never loads `static/rover/js/`.
+
+| File | What it is |
+| --- | --- |
+| `realistic/index.html`, `realistic/realistic.css` | Page, instrument panel, start and result cards (hand-written CSS, no Tailwind) |
+| `realistic/js/terrain.js` | Ground around Tranquility Base: West Crater, Little West, boulder field, cratered mare. A stand-in modelled on the real site, not a measured height map |
+| `realistic/js/sim.js` | Flight model (no Three.js, runs in Node): P64 approach guidance, P66 rate-of-descent mode, fuel, low-level light and Bingo, 1201/1202 alarms, touchdown limits (10 ft/s down, 4 ft/s sideways, 12°) |
+| `realistic/js/world.js` | 3D view: nested ground grids with low-Sun shadows, boulders, Earth, dust, explosion, chase and window cameras |
+| `realistic/js/lm.js` | Eagle at real size |
+| `realistic/js/panel.js` | FDAI, X-pointer, altitude/rate tapes, DSKY (Noun 64/60), propellant gauge, caution lights, clock |
+| `realistic/js/radio.js` | Transcript lines and Aldrin-style readouts as subtitles; generated sounds |
+| `realistic/js/main.js` | Loop, keys, checkpoint (460 ft, unlocked once reached; `localStorage` key `lro_realistic_checkpoint_v1`), results |
+
+Imports carry `?v=YYYYMMDDx` cache-bust tags: bump all of them together (index.html and every import in `realistic/js/`). Flight-model tests: `npm run test:rover`. `window.__eagle` is a test hook.
+
 ## Commands
 
 ```sh

@@ -6,6 +6,7 @@
     "test:venn": "node --test tools/venn/engine.test.js tools/venn/scores.test.mjs",
     "rover:vendor": "node tools/rover/fetch-vendor.mjs",
     "rover:css": "node tools/rover/build-css.mjs",
-    "test:reading": "node --test tools/reading/sync.test.mjs"
+    "test:reading": "node --test tools/reading/sync.test.mjs",
+    "test:rover": "node --test tools/rover/realistic.test.mjs"
   }
 }

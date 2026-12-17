@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#050811" />
+  <title>Land Eagle: Apollo 11, Realistic — LRO Lunar Explorer</title>
+  <script type="importmap">{ "imports": { "three": "../vendor/three-r187/three.module.js" } }</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="realistic.css?v=20261217a" />
+</head>
+<body>
+  <div id="view"></div>
+  <canvas id="lpd" class="hidden"></canvas>
+
+  <!-- Status, top left -->
+  <div id="status" class="hidden">
+    <div id="phase"></div>
+    <div id="hint"></div>
+  </div>
+  <!-- Radio subtitles, top centre -->
+  <div id="subtitles"></div>
+  <!-- Top right: view and keys -->
+  <div id="topright" class="hidden">
+    <button id="view-btn" title="Change view [C]">View: Chase</button>
+    <button id="keys-btn" title="Controls [H]">Controls</button>
+    <button id="pause-btn" title="Pause [Esc]">Pause</button>
+  </div>
+  <div id="keys-card" class="card small hidden">
+    <h3>Controls</h3>
+    <table>
+      <tr><td><kbd>P</kbd> or <kbd>Space</kbd></td><td>Take over from the computer (P66)</td></tr>
+      <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>Pitch forward / back</td></tr>
+      <tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>Roll left / right</td></tr>
+      <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>Yaw left / right</td></tr>
+      <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Descent rate: 1 ft/s slower / faster per click</td></tr>
+      <tr><td><kbd>C</kbd></td><td>Chase view / Armstrong's window</td></tr>
+      <tr><td>Mouse drag, wheel</td><td>Look around, zoom (chase view)</td></tr>
+      <tr><td><kbd>X</kbd> twice</td><td>Abort</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Pause</td></tr>
+    </table>
+    <p class="note">The LM has no "slide sideways" thruster. To move, tilt it with W A S D, then level it again to stop.
+      The stick holds whatever attitude you leave it in. The computer keeps the descent rate you set with ↑ ↓.</p>
+  </div>
+
+  <!-- Instrument panel -->
+  <div id="panel" class="hidden">
+    <div class="inst"><canvas id="fdai" width="164" height="164"></canvas><span class="lbl">ATTITUDE (FDAI)</span></div>
+    <div class="inst"><canvas id="xptr" width="150" height="164"></canvas><span class="lbl">X-POINTER ft/s</span></div>
+    <div class="inst"><canvas id="tapes" width="150" height="164"></canvas><span class="lbl">ALT · ALT RATE</span></div>
+    <div class="inst dsky">
+      <div class="dsky-top">
+        <span id="dsky-compActy" class="dlight comp">COMP<br>ACTY</span>
+        <div class="dfield"><span class="dl">PROG</span><span id="dsky-prog" class="seg">64</span></div>
+      </div>
+      <div class="dsky-mid">
+        <div class="dfield"><span class="dl">VERB</span><span id="dsky-verb" class="seg">06</span></div>
+        <div class="dfield"><span class="dl">NOUN</span><span id="dsky-noun" class="seg">64</span></div>
+      </div>
+      <div id="dsky-r1" class="seg reg">+00000</div>
+      <div id="dsky-r2" class="seg reg">+00000</div>
+      <div id="dsky-r3" class="seg reg">+00000</div>
+      <span id="dsky-progLight" class="dlight prog">PROG</span>
+      <span class="lbl">DSKY</span>
+    </div>
+    <div class="inst side">
+      <div class="lights">
+        <span id="lt-master" class="lt red">MASTER<br>ALARM</span>
+        <span id="lt-desqty" class="lt amber">DES QTY</span>
+        <span id="lt-contact" class="lt blue">LUNAR<br>CONTACT</span>
+        <span id="lt-engine" class="lt amber">ENGINE<br>OFF</span>
+      </div>
+      <div class="qty">
+        <div><span class="dl">PRPLNT QTY %</span></div>
+        <div class="qrow"><span class="dl">FUEL</span><span id="qty-fuel" class="seg small">00.0</span><span class="dl">OXID</span><span id="qty-oxid" class="seg small">00.0</span></div>
+      </div>
+      <div class="kv"><span>THRUST</span><b id="thr">--</b></div>
+      <div class="kv"><span>ROD SET</span><b id="rod">AUTO</b></div>
+      <div class="kv" id="bingo-row"><span>TO BINGO</span><b id="bingo">--</b></div>
+      <div class="kv"><span>GET</span><b id="get">102:41:32</b></div>
+    </div>
+  </div>
+
+  <!-- Start card -->
+  <div id="start" class="overlay">
+    <div class="card">
+      <div class="switch" role="tablist" aria-label="Game mode">
+        <a href="../" class="sw">Explore</a>
+        <span class="sw on" aria-current="page">Realistic</span>
+      </div>
+      <h1>Land Eagle</h1>
+      <p class="sub">Apollo 11 · 20 July 1969 · Sea of Tranquility</p>
+      <p>Everything here is at real scale. Eagle is 7 m tall and weighs about 8½ tonnes. The fuel, the engine,
+        the gravity, the instruments and the computer alarms are all as they were.</p>
+      <p>You start three minutes from touchdown, 6,600 feet up and moving at 500 ft/s. The computer is flying.
+        It is steering you into West Crater, a crater the size of a football field with boulders around it.
+        Watch the instruments. When you're ready, press <kbd>P</kbd> to take over, as Armstrong did, and find somewhere smooth.</p>
+      <p class="warn">Touch down slower than 10 ft/s, drifting less than 4 ft/s, on level ground, before the fuel runs out. Anything else and Eagle is lost.</p>
+      <div class="btns">
+        <button id="go-p64" class="primary">Start: 3 minutes out</button>
+        <button id="go-p66" disabled title="Reach 460 ft once to unlock">Checkpoint: 460 ft</button>
+      </div>
+      <p class="note" id="cp-note">The 460 ft checkpoint unlocks once you get that low. It starts at the moment Armstrong took over.</p>
+      <p class="note">Keys: <kbd>P</kbd> take over · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> tilt · <kbd>↑</kbd><kbd>↓</kbd> descent rate · <kbd>C</kbd> view · <kbd>H</kbd> all controls</p>
+      <p id="touch-note" class="warn hidden">Realistic mode needs a keyboard. Try it on a computer, or go back to Explore.</p>
+    </div>
+  </div>
+
+  <!-- Result card -->
+  <div id="result" class="overlay hidden">
+    <div class="card">
+      <h2 id="res-title"></h2>
+      <p id="res-lead"></p>
+      <table id="res-table"></table>
+      <p id="res-history" class="note"></p>
+      <div class="btns">
+        <button id="res-p64" class="primary">Fly again from 3 minutes out</button>
+        <button id="res-p66">Retry from 460 ft</button>
+        <a class="btnlink" href="../">Back to Explore</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="paused" class="overlay hidden"><div class="card small"><h2>Paused</h2><p>Press <kbd>Esc</kbd> to carry on.</p>
+    <div class="btns"><button id="resume-btn" class="primary">Carry on</button><button id="restart-btn">Restart</button></div></div></div>
+  <div id="toast"></div>
+
+  <script type="module" src="js/main.js?v=20261217a"></script>
+</body>
+</html>
